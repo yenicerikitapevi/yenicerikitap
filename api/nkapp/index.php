@@ -731,16 +731,7 @@ if (preg_match('#^/pbatch/([^/]+)/([^/]+)/(\d+)$#i', $route, $m)) {
                 );
                 $book_id = (int)db_last_id();
 
-                if ($book_id > 0) {
-                    try {
-                        db_query("INSERT OR IGNORE INTO book_showcase (book_id, showcase_id) VALUES (?, 3)", [$book_id]);
-                        db_query("INSERT OR IGNORE INTO book_showcase (book_id, showcase_id) VALUES (?, 1)", [$book_id]);
-                    } catch (Throwable $ignore) {
-                        try {
-                            db_query("INSERT IGNORE INTO book_showcase (book_id, showcase_id) VALUES (?, 3), (?, 1)", [$book_id, $book_id]);
-                        } catch (Throwable $ignore2) {}
-                    }
-                }
+                // Yeni kitaplar vitrinlere elle eklenmez: ana sayfa vitrinleri kurallarla kendiliğinden dolar (_showcases.php)
             }
 
             // NadirKitap'taki görsel dosya adları (Toplu Görsel Yükleme eşleştirmesi için); görseller atlansa da kaydedilir
