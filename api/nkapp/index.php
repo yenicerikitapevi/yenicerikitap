@@ -449,6 +449,66 @@ function nk_hourly_limit_minutes($store_id, $n) {
     return $wait;
 }
 
+/**
+ * Gelen üründeki görsel adreslerinin dosya adları (küçük harf, sorgu dizesiz), NadirKitap sırasıyla (ilki kapak).
+ * Hem meta.image1..image10 hem meta.photoUrls (liste ya da ayraçlı metin) desteklenir.
+ */
+function nk_image_basenames($meta, $images = []) {
+    $urls = [];
+    for ($i = 1; $i <= 10; $i++) {
+        if (!empty($meta['image' . $i]) && is_string($meta['image' . $i])) $urls[] = $meta['image' . $i];
+    }
+    foreach (['photoUrls', 'photoUrl', 'photos'] as $k) {
+        if (empty($meta[$k])) continue;
+        $v = $meta[$k];
+        if (is_string($v)) {
+            $j = json_decode($v, true);
+            $v = is_array($j) ? $j : preg_split('/[\s|;]+/', $v, -1, PREG_SPLIT_NO_EMPTY);
+        }
+        if (is_array($v)) {
+            foreach ($v as $u) {
+                if (is_string($u)) $urls[] = $u;
+                elseif (is_array($u)) $urls[] = (string)($u['url'] ?? $u['src'] ?? '');
+            }
+        }
+    }
+    // Uygulama görseli gövdede base64 gönderirken özgün dosya adını da verebilir
+    if (is_array($images)) {
+        foreach ($images as $img) {
+            if (is_array($img)) {
+                foreach (['fileName', 'filename', 'name', 'url'] as $k) {
+                    if (!empty($img[$k]) && is_string($img[$k])) { $urls[] = $img[$k]; break; }
+                }
+            }
+        }
+    }
+    $out = [];
+    foreach ($urls as $u) {
+        $path = (string)parse_url(trim($u), PHP_URL_PATH);
+        $b = strtolower(rawurldecode(basename(str_replace('\\', '/', $path))));
+        if ($b !== '' && preg_match('/\.(jpe?g|png|webp|gif)$/', $b) && !in_array($b, $out, true)) $out[] = $b;
+    }
+    return $out;
+}
+
+/** Teşhis: uygulamanın gönderdiği meta anahtarlarını yalnızca bir kez kaydeder (günlüğü şişirmez) */
+function nk_log_meta_keys_once($meta) {
+    static $done = false;
+    if ($done || !is_array($meta)) return;
+    $done = true;
+    try {
+        if (setting('nk_meta_keys_seen', '') !== '') return;
+        $keys = implode(',', array_keys($meta));
+        $img = [];
+        foreach (['image1', 'photoUrls'] as $k) {
+            if (isset($meta[$k])) $img[] = $k . '=' . substr(json_encode($meta[$k], JSON_UNESCAPED_SLASHES), 0, 160);
+        }
+        db_query("DELETE FROM settings WHERE setting_key = 'nk_meta_keys_seen'");
+        db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('nk_meta_keys_seen', ?)", [substr($keys . ' | ' . implode(' ', $img), 0, 1500)]);
+    } catch (Throwable $e) {
+    }
+}
+
 function nk_clean_description($html) {
     $text = (string)$html;
     $text = preg_replace('/<br\s*\/?>/i', "\n", $text);
@@ -499,6 +559,8 @@ if (preg_match('#^/pbatch/([^/]+)/([^/]+)/(\d+)$#i', $route, $m)) {
             if (!is_array($meta)) continue;
 
             $nk_code = trim((string)($meta['sourceProductCode'] ?? ''));
+            nk_log_meta_keys_once($meta);
+            $nk_image_names = nk_image_basenames($meta, $images);
             $title = trim(html_entity_decode((string)($meta['name'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
             if ($title === '') continue;
             if (mb_strlen($title, 'UTF-8') > 195) {
@@ -679,6 +741,11 @@ if (preg_match('#^/pbatch/([^/]+)/([^/]+)/(\d+)$#i', $route, $m)) {
                         } catch (Throwable $ignore2) {}
                     }
                 }
+            }
+
+            // NadirKitap'taki görsel dosya adları (Toplu Görsel Yükleme eşleştirmesi için); görseller atlansa da kaydedilir
+            if ($book_id > 0 && $nk_image_names) {
+                db_query("UPDATE books SET nk_image_names = ? WHERE id = ?", [json_encode($nk_image_names, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $book_id]);
             }
 
             book_refresh_slug($book_id); // okunabilir adres (ad değiştiyse eskisi 301 ile yönlenir)
