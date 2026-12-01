@@ -132,6 +132,34 @@ function analytics_ids() {
 }
 
 /**
+ * Kaynak alan adını okunur ada çevirir. NULL/boş = referer yok, '(site)' = site içi gezinme.
+ */
+function analytics_ref_label($host) {
+    $h = strtolower(trim((string)$host));
+    if ($h === '') {
+        return 'Doğrudan (adres yazıldı / uygulama içi bağlantı)';
+    }
+    if ($h === '(site)') {
+        return 'Site içi gezinme';
+    }
+    $h = preg_replace('/^(www|m|l|lm|mobile)\./', '', $h);
+    if (preg_match('/(^|\.)google\./', $h) || $h === 'googleadservices.com') return 'Google';
+    if (preg_match('/(^|\.)instagram\.com$/', $h)) return 'Instagram';
+    if (preg_match('/(^|\.)(facebook\.com|fb\.com|fb\.me|fb\.watch)$/', $h)) return 'Facebook';
+    if (preg_match('/(^|\.)(t\.co|x\.com|twitter\.com)$/', $h)) return 'X (Twitter)';
+    if (preg_match('/(^|\.)bing\.com$/', $h)) return 'Bing';
+    if (preg_match('/(^|\.)yandex\./', $h)) return 'Yandex';
+    if (preg_match('/(^|\.)duckduckgo\.com$/', $h)) return 'DuckDuckGo';
+    if (preg_match('/(^|\.)nadirkitap\.com$/', $h)) return 'NadirKitap';
+    if (preg_match('/(^|\.)(whatsapp\.com|wa\.me)$/', $h)) return 'WhatsApp';
+    if (preg_match('/(^|\.)(youtube\.com|youtu\.be)$/', $h)) return 'YouTube';
+    if (preg_match('/(^|\.)(tiktok\.com)$/', $h)) return 'TikTok';
+    if (preg_match('/(^|\.)(t\.me|telegram\.org)$/', $h)) return 'Telegram';
+    if (preg_match('/(^|\.)pinterest\./', $h)) return 'Pinterest';
+    return $h;
+}
+
+/**
  * Sayfa görüntülemesini kaydeder. HTML çıktısından ÖNCE çağrılmalı (çerez yazar).
  * $page_type: home, category, detail, store, checkout, blog, contact, legal
  */
@@ -148,7 +176,7 @@ function track_view($page_type, $book_id = null, $store_id = null) {
         $ref = parse_url($_SERVER['HTTP_REFERER'] ?? '', PHP_URL_HOST) ?: '';
         $own = parse_url(SITE_URL, PHP_URL_HOST);
         if ($ref !== '' && strcasecmp(preg_replace('/^www\./i', '', $ref), preg_replace('/^www\./i', '', (string)$own)) === 0) {
-            $ref = ''; // site içi gezinme kaynak sayılmaz
+            $ref = '(site)'; // site içi gezinme: referer hiç yok (doğrudan) durumundan ayırt edilsin
         }
         db_query(
             "INSERT INTO analytics_events (event_type, page_type, book_id, store_id, visitor_hash, session_hash, referrer_host, created_at) VALUES ('view', ?, ?, ?, ?, ?, ?, ?)",

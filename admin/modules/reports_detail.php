@@ -31,7 +31,7 @@ $titles = ['views' => 'Son Sayfa Görüntülemeleri', 'sessions' => 'Ziyaretler'
                     <?php if (!$rows): ?><tr><td colspan="5" class="text-center text-muted py-4">Bu dönemde kayıt yok.</td></tr><?php endif; ?>
                     <?php foreach ($rows as $r): ?>
                         <tr><td class="ps-3 text-nowrap"><?= e($tr_time($r['created_at'])) ?></td><td><?= e($page_name($r)) ?><?= !$is_seller && $r['store_name'] && $r['page_type'] === 'store' ? ' <span class="text-muted">(' . e($r['store_name']) . ')</span>' : '' ?></td>
-                        <td class="fs-8"><?= e($r['referrer_host'] ?: 'Doğrudan / site içi') ?></td><td class="text-end"><?= $fmt_sec($r['duration_sec']) ?></td><td class="pe-3 font-monospace fs-8 text-muted">#<?= e(substr($r['session_hash'], 0, 6)) ?></td></tr>
+                        <td class="fs-8"><?= e(analytics_ref_label($r['referrer_host'])) ?></td><td class="text-end"><?= $fmt_sec($r['duration_sec']) ?></td><td class="pe-3 font-monospace fs-8 text-muted">#<?= e(substr($r['session_hash'], 0, 6)) ?></td></tr>
                     <?php endforeach; ?>
                 </tbody>
 <?php elseif ($detail === 'sessions'):
@@ -42,7 +42,7 @@ $titles = ['views' => 'Son Sayfa Görüntülemeleri', 'sessions' => 'Ziyaretler'
     foreach ($rows as $r) { $ids[] = (int)$r['first_id']; $ids[] = (int)$r['last_id']; }
     $ev = [];
     if ($ids) {
-        foreach (db_fetch_all("SELECT e.id, e.page_type, b.title as book_title FROM analytics_events e LEFT JOIN books b ON b.id = e.book_id WHERE e.id IN (" . implode(',', array_unique($ids)) . ")") as $x) $ev[$x['id']] = $x;
+        foreach (db_fetch_all("SELECT e.id, e.page_type, e.referrer_host, b.title as book_title FROM analytics_events e LEFT JOIN books b ON b.id = e.book_id WHERE e.id IN (" . implode(',', array_unique($ids)) . ")") as $x) $ev[$x['id']] = $x;
     }
     $carts = array_column(db_fetch_all("SELECT e.session_hash, COUNT(*) as cnt FROM analytics_events e WHERE {$ev_where} AND e.event_type = 'cart_add' GROUP BY e.session_hash", $ev_params), 'cnt', 'session_hash'); ?>
                 <thead class="table-light fs-8 sticky-top"><tr><th class="ps-3">Başlangıç</th><th>Giriş sayfası</th><th>Çıkış sayfası</th><th class="text-end">Sayfa</th><th class="text-end">Süre</th><th class="text-end">Sepet</th><th class="pe-3">Kaynak</th></tr></thead>
@@ -52,7 +52,7 @@ $titles = ['views' => 'Son Sayfa Görüntülemeleri', 'sessions' => 'Ziyaretler'
                         <tr><td class="ps-3 text-nowrap"><?= e($tr_time($r['started'])) ?><?= $tr_time($r['ended'], 'H:i') !== $tr_time($r['started'], 'H:i') ? ' – ' . e($tr_time($r['ended'], 'H:i')) : '' ?></td>
                         <td><?= e($page_name($ev[$r['first_id']] ?? [])) ?></td><td><?= (int)$r['pages'] > 1 ? e($page_name($ev[$r['last_id']] ?? [])) : '<span class="text-muted">aynı sayfa (hemen çıktı)</span>' ?></td>
                         <td class="text-end"><?= (int)$r['pages'] ?></td><td class="text-end"><?= $fmt_sec($r['secs']) ?></td><td class="text-end"><?= !empty($carts[$r['session_hash']]) ? '<span class="badge bg-warning text-dark">' . (int)$carts[$r['session_hash']] . '</span>' : '-' ?></td>
-                        <td class="pe-3 fs-8"><?= e($r['ref'] ?: 'Doğrudan') ?></td></tr>
+                        <td class="pe-3 fs-8"><?= e(analytics_ref_label($ev[$r['first_id']]['referrer_host'] ?? $r['ref'])) ?></td></tr>
                     <?php endforeach; ?>
                 </tbody>
 <?php elseif ($detail === 'cart'):
