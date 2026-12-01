@@ -18,3 +18,6 @@ uploads/
 
 # Composer paketleri (Docker içinde kurulur)
 vendor/
+
+# Sunucu kurulurken hazırlanan aktarım uygulaması tam paketi (Dockerfile app-bundle)
+downloads/kitapekapp-guncel.*

@@ -200,7 +200,7 @@ foreach ($setting_rows as $row) {
                         <div class="col-12">
                             <label class="form-label fw-semibold fs-7">Aktarım Uygulaması İndirme Adresi</label>
                             <input type="url" name="nk_app_download_url" class="form-control" placeholder="https://github.com/.../kitapekapp.zip ya da Google Drive bağlantısı" value="<?= e($s['nk_app_download_url'] ?? '') ?>">
-                            <div class="text-muted fs-8">Sahafların NadirKitap aktarım uygulamasını (kitapekapp) indireceği adres. Satıcı Paneli'nde "Aktarım uygulamasını indir" düğmesi bu adrese gider; boş bırakılırsa GitHub'daki 1.4.2 sürümü kullanılır.</div>
+                            <div class="text-muted fs-8">Sahafların NadirKitap aktarım uygulamasını (kitapekapp) indireceği adres. Normalde gerekmez: sunucu her kurulumda güncel tam paketi kendisi hazırlar ve Satıcı Paneli'ndeki tek indirme düğmesi ona gider. Bu adres yalnızca o paket hazırlanamazsa kullanılır (boşsa GitHub'daki 1.4.2 + ayrı güncelleme).</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Aktarım: saatte en fazla kitap</label>

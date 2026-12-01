@@ -8,6 +8,24 @@ RUN set -e; z=$(ls downloads/kitapekapp-*-guncelleme.zip | sort -V | tail -1); e
     && javac -encoding UTF-8 --release 17 -cp cleaner.jar WatermarkCli.java \
     && jar cf runner.jar WatermarkCli.class
 
+# Aktarım uygulaması TEK indirme dosyası: GitHub'daki 1.4.2 tam paketine downloads/ içindeki en yeni güncellemenin app/ klasörü
+# yerleştirilir ve /downloads/kitapekapp-guncel.zip olarak sunulur. İndirme başarısız olursa yapı durmaz (sayfa eski iki düğmeye döner).
+FROM alpine:3.20 AS app-bundle
+ARG KITAPEKAPP_BASE_URL=https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip
+RUN apk add --no-cache curl unzip zip
+COPY downloads/ /src/
+RUN mkdir -p /out && cd /tmp && ( set -e; \
+      upd=$(ls /src/kitapekapp-*-guncelleme.zip | sort -V | tail -1); \
+      v=$(basename "$upd" | sed 's/^kitapekapp-\(.*\)-guncelleme\.zip$/\1/'); \
+      curl -fsSL --retry 3 -o base.zip "$KITAPEKAPP_BASE_URL"; \
+      mkdir b && unzip -q base.zip -d b && rm base.zip; \
+      src=$(ls -d b/kitapekapp-* | head -1); mv "$src" "b/kitapekapp-$v"; \
+      rm -f b/kitapekapp-$v/app/kit-app-*-small.jar; \
+      unzip -q -o "$upd" 'app/*' -d "b/kitapekapp-$v"; \
+      printf 'KITAPEKAPP %s (Yeniceri Kitabevi aktarim uygulamasi)\r\n\r\n1. Zip dosyasina sag tiklayip "Tumunu ayikla" deyin (or. Masaustu). Zip in icinden ACMAYIN.\r\n2. Cikan klasorde kitapekapp-chrome.bat ile acin. Pencerenin altinda v%s yazar.\r\n3. Giris: Satici Paneli kullanici adiniz ve sifreniz, NadirKitap magaza kodunuz.\r\n\r\nNot: exe dosyalarinin adini degistirmeyin. Eski surum kuruluysa eski klasoru silip bunu kullanin.\r\n' "$v" "$v" > "b/kitapekapp-$v/OKU-KURULUM.txt"; \
+      cd b && zip -qr -6 /out/kitapekapp-guncel.zip "kitapekapp-$v" && printf '%s' "$v" > /out/kitapekapp-guncel.txt \
+    ) || (echo "UYARI: aktarim uygulamasi tam paketi hazirlanamadi" && rm -f /out/kitapekapp-guncel.*); ls -la /out
+
 FROM php:8.2-apache
 
 # Install SQLite and PDO extensions
@@ -33,6 +51,7 @@ COPY . /var/www/html/
 WORKDIR /var/www/html
 COPY --from=watermark-build /build/runner.jar /opt/watermark/runner.jar
 COPY --from=watermark-build /build/cleaner.jar /opt/watermark/cleaner.jar
+COPY --from=app-bundle /out/ /var/www/html/downloads/
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
 # Set permissions
