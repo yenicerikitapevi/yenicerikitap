@@ -16,6 +16,7 @@ $allowed_pages = [
     'Campaigns'    => 'campaigns.php',
     'Blog'         => 'blog.php',
     'BlogCategories' => 'blogcategories.php',
+    'BlogAi'       => 'blogai.php',
     'Catalog'      => 'catalog.php',
     'Members'      => 'members.php',
     'Orders'       => 'orders.php',
@@ -106,6 +107,10 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                     <i class="bi bi-journal-text"></i> Blog
                 </a>
 
+                <a href="index.php?p=BlogAi" class="nav-link <?= $current_p === 'BlogAi' ? 'active' : '' ?>">
+                    <i class="bi bi-robot"></i> Yapay Zekâ İncelemeleri
+                </a>
+
                 <a href="index.php?p=Catalog" class="nav-link <?= $current_p === 'Catalog' ? 'active' : '' ?>">
                     <i class="bi bi-tags"></i> Yazar & Yayınevi
                 </a>
@@ -182,6 +187,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                             'Campaigns' => 'Kampanyalar & Kuponlar',
                             'Blog' => 'Blog Yönetimi',
                             'BlogCategories' => 'Blog Kategorileri',
+                            'BlogAi' => 'Yapay Zekâ Kitap İncelemeleri',
                             'Members' => 'Müşteri & Üye Yönetimi',
                             'Orders' => 'Sipariş Operasyonları',
                             'Transactions' => 'Ödeme & Finans Takibi',

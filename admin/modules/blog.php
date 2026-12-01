@@ -53,6 +53,7 @@ if ($is_form) {
         }
         $in = function ($k, $max) { return mb_substr(trim((string)($_POST[$k] ?? '')), 0, $max, 'UTF-8'); };
         $old_cover = $post['cover_image'];
+        $old_status = $post['status'];
         $old_content = $post['content'];
 
         $post['title']       = $in('title', 200);
@@ -83,6 +84,9 @@ if ($is_form) {
 
         if ($post['title'] === '') $errors[] = 'Başlık boş olamaz.';
         if (trim(strip_tags($post['content'])) === '' && stripos($post['content'], '<img') === false && stripos($post['content'], '[kitap:') === false) $errors[] = 'Yazı metni boş olamaz.';
+
+        // Yapay zekâ taslağı: onay kutusu ve kalite kapısı olmadan yayına alınamaz
+        foreach (blogai_publish_errors($post, $old_status) as $ai_err) $errors[] = $ai_err;
 
         $remove_cover = !empty($_POST['remove_cover']);
         $has_upload = !empty($_FILES['cover']['name']);
@@ -236,6 +240,7 @@ if ($is_form):
         </div>
 
         <div class="col-lg-4">
+            <?= blogai_editor_panel($post) ?>
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold mb-3">Yayın</h6>
                 <div class="btn-group w-100 mb-3" role="group">
