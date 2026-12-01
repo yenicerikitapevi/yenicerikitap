@@ -245,7 +245,7 @@ function bp_shingles(array $tok, $n = 5) {
  *  - tekrarlanan 4'lü kelime dizileri çok fazlaysa
  *  - önceki yazılardan birine çok benziyorsa (5'li kelime dizilerinin kesişimi)
  */
-function bp_quality($html, $exclude_post_id = 0) {
+function bp_quality($html, $exclude_post_id = 0, $published_before = null) {
     $tok = bp_tokens($html);
     $n = count($tok);
     $reasons = [];
@@ -270,7 +270,10 @@ function bp_quality($html, $exclude_post_id = 0) {
         if ($mine) {
             $best = 0.0;
             $best_title = '';
-            foreach (db_fetch_all("SELECT id, title, content FROM blog_posts WHERE id <> ? AND status <> 'reddedildi' ORDER BY id DESC LIMIT 400", [(int)$exclude_post_id]) as $o) {
+            $others = $published_before !== null
+                ? db_fetch_all("SELECT id, title, content FROM blog_posts WHERE id <> ? AND status = 'yayinda' AND published_at IS NOT NULL AND published_at < ? ORDER BY id DESC LIMIT 400", [(int)$exclude_post_id, $published_before])
+                : db_fetch_all("SELECT id, title, content FROM blog_posts WHERE id <> ? AND status <> 'reddedildi' ORDER BY id DESC LIMIT 400", [(int)$exclude_post_id]);
+            foreach ($others as $o) {
                 $theirs = bp_shingles(bp_tokens($o['content']));
                 if (!$theirs) continue;
                 $sim = count(array_intersect_key($mine, $theirs)) / count($mine);
@@ -314,7 +317,8 @@ function bp_post_award($post_id) {
         }
         $words = (int)$p['word_count'];
         if ($words < bp_int('blogp_min_words')) return bp_award_deny($p, 'Yazı en az ' . bp_int('blogp_min_words') . ' kelime olmalı');
-        $q = bp_quality($p['content'], (int)$p['id']);
+        // Puan verirken yalnızca bu yazıdan ÖNCE yayınlanmış yazılarla karşılaştırılır (sonradan gelen kopya özgün yazarı puansız bırakmasın)
+        $q = bp_quality($p['content'], (int)$p['id'], $p['published_at']);
         if ($q['flag']) return bp_award_deny($p, 'Dolgu / kopya şüphesi: ' . implode('; ', $q['reasons']));
 
         $points = bp_points_for_words($words);
@@ -398,7 +402,8 @@ function bp_sweep($uid = null) {
 function bp_limits($uid, $net) {
     $bal = bp_balance($uid);
     $per = bp_per_tl();
-    $cap_tl = $net * bp_int('blogp_max_order_pct') / 100;
+    // En fazla %90: PayTR sepetinde her satıra en az 1 kuruş kalmalı (tam ücretsiz sipariş sepeti bozar)
+    $cap_tl = $net * min(90, bp_int('blogp_max_order_pct')) / 100;
     $cap_pts = (int)floor($cap_tl * $per + 1e-9);
     $max = max(0, min($bal['spendable'], $cap_pts));
     $min = bp_int('blogp_min_spend');

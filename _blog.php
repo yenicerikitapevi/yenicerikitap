@@ -212,6 +212,8 @@ function blog_sanitize_html($html, $ugc = false) {
                 if ($name === 'href') {
                     // yalnızca http(s), site içi yol, #, mailto, tel; "//site" ve "/\site" (başka siteye gider) yasak
                     $ok = preg_match('~^(https?://|#|mailto:|tel:)~i', $val) || (preg_match('~^/~', $val) && !preg_match('~^/[/\\\\]~', $val));
+                    // kullanıcı bilgisi içeren adres (https://site.com:x@baska.site) başka siteye gider ama site içi görünür: yasak
+                    if ($ok && preg_match('~^https?://[^/?#]*@~i', $val)) $ok = false;
                     if (!$ok) { $child->removeAttribute($attr->name); continue; }
                 } elseif ($name === 'src') {
                     $ok = preg_match('~^https?://~i', $val) || (preg_match('~^/~', $val) && !preg_match('~^/[/\\\\]~', $val));

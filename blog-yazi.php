@@ -19,7 +19,10 @@ if (!$post || (!$live && !$preview)) {
 if ($live) track_view('blog');
 
 // İçerik: kitap kartları + içindekiler
-[$html, $books] = blog_render_shortcodes($post['content']);
+// Üye yazılarında kitap kartı kısa kodu çalışmaz (iç içe yazılarak temizlemeden kaçırılmış olsa bile)
+[$html, $books] = (($post['author_type'] ?? '') === 'member')
+    ? [preg_replace('~\[kitap[^\]]*\]~i', '', $post['content']), []]
+    : blog_render_shortcodes($post['content']);
 [$html, $toc]   = blog_build_toc($html);
 $minutes = blog_reading_minutes($post['content']);
 $tags    = blog_tags_array($post['tags']);
