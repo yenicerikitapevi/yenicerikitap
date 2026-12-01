@@ -96,7 +96,6 @@ track_view('home');
                 <?php else: ?>
                     <a href="satici/login.php" class="text-warning font-semibold"><i class="bi bi-shop"></i> Sahaf Girişi</a>
                 <?php endif; ?>
-                <a href="admin/login.php" class="text-danger font-semibold d-none d-lg-inline"><i class="bi bi-lock-fill"></i> Admin Girişi</a>
             </div>
         </div>
     </div>
@@ -342,7 +341,6 @@ track_view('home');
                         <li class="mb-2"><a href="legal.php?p=on-bilgilendirme">Ön Bilgilendirme Formu</a></li>
                         <li class="mb-2"><a href="legal.php?p=gizlilik">Gizlilik & Çerez Politikası</a></li>
                         <li class="mb-2"><a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a></li>
-                        <li class="mb-2"><a href="admin/login.php">Yönetim Paneli Girişi</a></li>
                     </ul>
                 </div>
 
