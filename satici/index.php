@@ -428,7 +428,13 @@ if ($tab === 'dukkan') {
             </div>
 
             <!-- AKTARIM UYGULAMASI: indirme ve giriş bilgileri -->
-            <?php $app_url = trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip'; // Site Ayarları'nda adres girilmediyse GitHub sürümü ?>
+            <?php
+            // Tek indirme: sunucu kurulurken hazırlanan güncel tam paket (Dockerfile app-bundle). Yoksa eski düzen: 1.4.2 paketi + güncelleme dosyası.
+            $app_bundle = is_file(__DIR__ . '/../downloads/kitapekapp-guncel.zip');
+            $app_ver = $app_bundle ? trim((string)@file_get_contents(__DIR__ . '/../downloads/kitapekapp-guncel.txt')) : '';
+            $app_url = $app_bundle ? '/downloads/kitapekapp-guncel.zip?v=' . rawurlencode($app_ver)
+                : (trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip');
+            ?>
             <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white nk-panel" id="nk-aktarim" hidden>
                 <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div style="max-width: 760px;">
@@ -439,15 +445,18 @@ if ($tab === 'dukkan') {
                                 <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın ve <b>kitapekapp.exe</b> dosyasının adını değiştirmeyin; ikisi de "Error opening … kitapekapp.cfg" hatası verir.</div></li>
                             <li>Giriş bilgileri: <b>Kullanıcı adı</b> <code><?= e($store['username']) ?></code> • <b>Şifre</b> bu panelin şifresi • <b>NadirKitap kodu</b> <code><?= e($store['nadirkitap_code'] ?: '—') ?></code></li>
                             <li>Açılan Chrome penceresinde NadirKitap güvenlik doğrulaması çıkarsa siz tamamlayın, aktarım kendiliğinden devam eder.</li>
-                            <li><b>1.4.12 güncellemesi:</b> kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri gelir; görsellerdeki filigran daha iyi temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz. Uygulamayı indirip çıkardıktan sonra
-                                <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip">güncelleme dosyasını</a> da indirin; içindeki <b>app</b> klasörünü uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin.</li>
+                            <li><?= $app_bundle ? '<b>Sürüm ' . e($app_ver) . ':</b>' : '<b>1.4.12 güncellemesi:</b>' ?> kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri gelir; görsellerdeki filigran daha iyi temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz.
+                                <?php if ($app_bundle): ?>Eski bir sürüm kuruluysa eski klasörü silip bu paketi kullanın; ayrı güncelleme dosyası gerekmez.<?php else: ?>Uygulamayı indirip çıkardıktan sonra
+                                <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip">güncelleme dosyasını</a> da indirin; içindeki <b>app</b> klasörünü uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin.<?php endif; ?></li>
                         </ol>
                     </div>
                     <div class="text-center">
                         <?php if ($app_url !== ''): ?>
-                            <a href="<?= e($app_url) ?>" class="btn btn-dark fw-semibold px-4 py-2 rounded-3" target="_blank" rel="noopener"><i class="bi bi-download me-1"></i> Aktarım uygulamasını indir</a>
-                            <div class="text-muted fs-8 mt-1">Windows • yaklaşık 380 MB</div>
-                            <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip" class="btn btn-outline-dark btn-sm fw-semibold mt-2 rounded-3"><i class="bi bi-arrow-up-circle me-1"></i> 1.4.12 güncellemesi (195 KB)</a>
+                            <a href="<?= e($app_url) ?>" class="btn btn-dark fw-semibold px-4 py-2 rounded-3"<?= $app_bundle ? ' download' : ' target="_blank" rel="noopener"' ?>><i class="bi bi-download me-1"></i> Aktarım uygulamasını indir</a>
+                            <div class="text-muted fs-8 mt-1">Windows • <?= $app_bundle ? 'sürüm ' . e($app_ver) . ' • ' : '' ?>yaklaşık 370 MB</div>
+                            <?php if (!$app_bundle): ?>
+                                <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip" class="btn btn-outline-dark btn-sm fw-semibold mt-2 rounded-3"><i class="bi bi-arrow-up-circle me-1"></i> 1.4.12 güncellemesi (195 KB)</a>
+                            <?php endif; ?>
                         <?php else: ?>
                             <div class="text-muted fs-7">İndirme bağlantısı henüz eklenmedi;<br>site yöneticisinden isteyin.</div>
                         <?php endif; ?>
