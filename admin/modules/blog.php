@@ -109,7 +109,9 @@ if ($is_form) {
             try {
                 global $pdo;
                 $pdo->beginTransaction();
-                if ($post['is_featured']) {
+                // Diğerlerinin öne çıkarma işareti yalnızca bu yazı şu an yayındaysa kalkar (taslak/zamanlanmış yazı canlıdaki öne çıkanı boşa düşürmesin;
+                // birden çok işaretliyse blog_featured_post en yeni yayındakini gösterir)
+                if ($post['is_featured'] && $post['status'] === 'yayinda' && !empty($post['published_at']) && $post['published_at'] <= blog_now()) {
                     db_query("UPDATE blog_posts SET is_featured = 0 WHERE id <> ?", [$edit_id]);
                 }
                 if ($edit_id > 0) {

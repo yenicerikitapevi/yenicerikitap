@@ -23,8 +23,10 @@ if ($tagSlug !== '') $filters['tag_slug'] = $tagSlug;
 if ($q !== '')       $filters['q'] = $q;
 $isHome = !$filters && $catSlug === '';
 
-$featured = ($isHome && $page === 1) ? blog_featured_post() : null;
-if ($featured) $filters['exclude'] = $featured['id'];
+// Öne çıkan yazı her sayfada listeden çıkarılır (sayfalar arasında tekrar/atlama olmasın), büyük kart yalnızca 1. sayfada
+$featuredPost = $isHome ? blog_featured_post() : null;
+if ($featuredPost) $filters['exclude'] = $featuredPost['id'];
+$featured = ($page === 1) ? $featuredPost : null;
 
 $total = 0;
 $posts = ($catSlug !== '' && !$cat) ? [] : blog_posts_query($filters, $page, BLOG_PER_PAGE, $total);
@@ -58,6 +60,11 @@ $pageUrl = $base . ($q !== '' ? '?q=' . rawurlencode($q) : '');
 $canonical = $base . ($page > 1 ? '?sayfa=' . $page : '');
 $title_main = $isHome ? 'Blog - Okuma Rehberleri ve Kitap Önerileri' : $h1 . ' - Blog';
 $pages_n = (int)ceil($total / BLOG_PER_PAGE);
+// Bilinmeyen kategori/etiket ya da son sayfadan sonrası: 404 + noindex (boş sayfa dizine girmesin)
+$notFound = ($catSlug !== '' && !$cat)
+    || ($tagSlug !== '' && $q === '' && $total === 0)
+    || ($page > 1 && $page > $pages_n);
+if ($notFound) http_response_code(404);
 
 $crumbs = [['Ana Sayfa', ''], ['Blog', $isHome ? null : '/blog']];
 if ($cat) $crumbs[] = [$cat['name'], null];
@@ -74,7 +81,7 @@ track_view('blog');
         'title'       => seo_title($title_main . ($page > 1 ? ' - Sayfa ' . $page : '')),
         'description' => seo_description($lead),
         'canonical'   => $canonical,
-        'robots'      => ($q !== '' || ($catSlug !== '' && !$cat)) ? 'noindex,follow' : null,
+        'robots'      => ($q !== '' || $notFound) ? 'noindex,follow' : null,
         'prev'        => $page > 1 ? ($page === 2 ? $base : $base . '?sayfa=' . ($page - 1)) : null,
         'next'        => $page < $pages_n ? $base . '?sayfa=' . ($page + 1) : null,
         'jsonld'      => [jsonld_breadcrumb($crumbs)],

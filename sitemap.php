@@ -43,13 +43,13 @@ function sitemap_parts() {
     try {
         blog_ensure_schema();
         $now = blog_now();
-        $bl_latest = db_fetch("SELECT MAX(COALESCE(updated_at, published_at)) AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ?", [$now])['m'] ?? null;
+        $bl_latest = db_fetch("SELECT MAX(CASE WHEN updated_at > published_at THEN updated_at ELSE published_at END) AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ?", [$now])['m'] ?? null;
         if ($bl_latest) {
             $parts['blog'][] = ['blog', $bl_latest];
-            foreach (db_fetch_all("SELECT c.slug, MAX(COALESCE(p.updated_at, p.published_at)) AS m FROM blog_categories c JOIN blog_posts p ON p.category_id = c.id AND p.status = 'yayinda' AND p.published_at IS NOT NULL AND p.published_at <= ? GROUP BY c.id, c.slug", [$now]) as $bc) {
+            foreach (db_fetch_all("SELECT c.slug, MAX(CASE WHEN p.updated_at > p.published_at THEN p.updated_at ELSE p.published_at END) AS m FROM blog_categories c JOIN blog_posts p ON p.category_id = c.id AND p.status = 'yayinda' AND p.published_at IS NOT NULL AND p.published_at <= ? GROUP BY c.id, c.slug", [$now]) as $bc) {
                 $parts['blog'][] = [ltrim(blog_cat_url($bc['slug']), '/'), $bc['m']];
             }
-            foreach (db_fetch_all("SELECT slug, COALESCE(updated_at, published_at) AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ? ORDER BY published_at DESC", [$now]) as $bp) {
+            foreach (db_fetch_all("SELECT slug, CASE WHEN updated_at > published_at THEN updated_at ELSE published_at END AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ? ORDER BY published_at DESC", [$now]) as $bp) {
                 $parts['blog'][] = [ltrim(blog_url($bp['slug']), '/'), $bp['m']];
             }
         }
