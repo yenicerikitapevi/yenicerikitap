@@ -44,6 +44,9 @@ ErrorDocument 404 /404.php
     RewriteRule ^blog/rss/?$ blog-rss.php [L]
     RewriteRule ^blog/kategori/([^/]+)/?$ blog.php?kategori=$1 [L,QSA,B]
     RewriteRule ^blog/etiket/([^/]+)/?$ blog.php?etiket=$1 [L,QSA,B]
+    RewriteRule ^blog/yazi-gonder/?$ blog-yazi-gonder.php [L,QSA]
+    RewriteRule ^blog/yaz-kazan/?$ blog-yaz-kazan.php [L]
+    RewriteRule ^blog/puanlarim/?$ blog-puanlarim.php [L]
     RewriteRule ^blog/([^/]+)/?$ blog-yazi.php?slug=$1 [L,QSA,B]
 
     # 4) Eski site adresleri (Google'da kalanlar) → eşleştirilip 301

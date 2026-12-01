@@ -145,6 +145,8 @@ function paytr_cancel_order($order_id, $reason) {
     if ($updated) {
         db_query("UPDATE books SET stock = stock + (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id = ? AND book_id = books.id) WHERE id IN (SELECT book_id FROM order_items WHERE order_id = ?)", [$order_id, $order_id]);
         db_query("UPDATE transactions SET status = 'Başarısız', gateway_response = ? WHERE order_id = ?", [$reason, $order_id]);
+        // Puanla ödenen kısım üyeye iade edilir (puan kullanılmamış siparişte hiçbir şey yapmaz)
+        if (function_exists('bp_refund_order')) bp_refund_order($order_id);
     }
     return $updated > 0;
 }

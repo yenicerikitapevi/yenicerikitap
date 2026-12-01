@@ -259,7 +259,7 @@ $header_active = '';
         <?php else: ?>
             <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
                 <h1 class="h3 fw-extrabold mb-0"><i class="bi bi-person-circle text-danger me-2"></i>Hesabım</h1>
-                <div class="d-flex align-items-center gap-3 fs-7"><span class="text-muted"><?= e($user['email']) ?></span><a href="hesap.php?a=cikis" class="btn btn-outline-dark btn-sm rounded-pill"><i class="bi bi-box-arrow-right me-1"></i>Çıkış</a></div>
+                <div class="d-flex align-items-center gap-3 fs-7"><span class="text-muted"><?= e($user['email']) ?></span><?php if (bp_submit_on() || bp_points_on() || bp_pay_on()): ?><a href="/blog/puanlarim" class="text-danger fw-semibold"><i class="bi bi-journal-richtext me-1"></i>Yazılarım ve Puanlarım</a><?php endif; ?><a href="hesap.php?a=cikis" class="btn btn-outline-dark btn-sm rounded-pill"><i class="bi bi-box-arrow-right me-1"></i>Çıkış</a></div>
             </div>
 
             <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">

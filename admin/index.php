@@ -16,6 +16,7 @@ $allowed_pages = [
     'Campaigns'    => 'campaigns.php',
     'Blog'         => 'blog.php',
     'BlogCategories' => 'blogcategories.php',
+    'BlogPoints'   => 'blogpoints.php',
     'Catalog'      => 'catalog.php',
     'Members'      => 'members.php',
     'Orders'       => 'orders.php',
@@ -102,7 +103,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                     <i class="bi bi-gift"></i> Kampanyalar
                 </a>
 
-                <a href="index.php?p=Blog" class="nav-link <?= in_array($current_p, ['Blog', 'BlogCategories'], true) ? 'active' : '' ?>">
+                <a href="index.php?p=Blog" class="nav-link <?= in_array($current_p, ['Blog', 'BlogCategories', 'BlogPoints'], true) ? 'active' : '' ?>">
                     <i class="bi bi-journal-text"></i> Blog
                 </a>
 
@@ -182,6 +183,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                             'Campaigns' => 'Kampanyalar & Kuponlar',
                             'Blog' => 'Blog Yönetimi',
                             'BlogCategories' => 'Blog Kategorileri',
+                            'BlogPoints' => 'Blog: Üye Yazıları ve Puanlar',
                             'Members' => 'Müşteri & Üye Yönetimi',
                             'Orders' => 'Sipariş Operasyonları',
                             'Transactions' => 'Ödeme & Finans Takibi',

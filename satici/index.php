@@ -297,6 +297,9 @@ if ($tab === 'dukkan') {
                                     <span>Müşterinin ödediği kargo ücreti<?= $cust_carrier !== '' ? ' (' . e($cust_carrier) . ')' : '' ?><?= !$single ? ' <span class="text-secondary">— siparişin tamamı için</span>' : '' ?></span>
                                     <b class="text-dark"><?= $ship_amt > 0 ? format_price($ship_amt) : 'Ücretsiz kargo' ?></b>
                                 </div>
+                                <?php if ((float)($so['points_discount'] ?? 0) > 0): ?>
+                                    <div class="d-flex justify-content-between fs-8 text-muted pt-1"><span>Müşteri puan indirimi kullandı (Yeniçeri karşılar, hakedişinizi etkilemez)</span><b class="text-dark">-<?= format_price($so['points_discount']) ?></b></div>
+                                <?php endif; ?>
                                 <?php if ($single): ?>
                                     <div class="d-flex justify-content-between fs-8 text-muted pt-1"><span>Müşterinin ödediği toplam</span><b class="text-dark"><?= format_price($so['total_amount']) ?></b></div>
                                 <?php endif; ?>

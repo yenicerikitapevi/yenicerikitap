@@ -39,11 +39,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
             db_query("UPDATE transactions SET status = 'Onaylandı', gateway_response = 'Havale/EFT ödemesi yönetici tarafından onaylandı' WHERE order_id = ?", [$order_id]);
         }
 
+        // Puanla ödenen siparişte: iptalde puan iade edilir; iptalden geri alınırsa yeniden düşülür (bakiye yetmezse uyarı + kayıt)
+        $pts_warn = '';
+        if ($new_status === 'İptal' && $old_status !== 'İptal') {
+            $rf = bp_refund_order($order_id);
+            if ($rf > 0) log_action('Puan İade', 'Orders', $order_id, "{$ord['order_number']} iptal edildi; {$rf} puan üyeye iade edildi.");
+        } elseif ($old_status === 'İptal' && $new_status !== 'İptal') {
+            $rd = bp_redebit_order($order_id);
+            if ($rd['done']) {
+                log_action('Puan Yeniden Düşme', 'Orders', $order_id, "{$ord['order_number']} yeniden açıldı; {$rd['points']} puan tekrar düşüldü." . ($rd['shortfall'] > 0 ? " UYARI: bakiye yetersizdi, {$rd['shortfall']} puan eksiye geçti." : ''));
+                if ($rd['shortfall'] > 0) $pts_warn = " UYARI: Sipariş puanla ödenmişti; üyenin bakiyesi yetersiz olduğundan {$rd['shortfall']} puan eksiye geçti (puan kayıtlarına bakın).";
+            }
+        }
         db_query("UPDATE orders SET status = ?, tracking_number = ?, shipping_carrier = ?, tracking_url = ?, shipped_at = CASE WHEN ? = 'Kargolandı' AND shipped_at IS NULL THEN ? ELSE shipped_at END WHERE id = ?",
             [$new_status, $tracking_number, $carrier, $tracking_url, $new_status, date('Y-m-d H:i:s'), $order_id]);
         $pdo->commit();
         log_action('Sipariş Durumu Güncellendi', 'Orders', $order_id, "Sipariş {$ord['order_number']} durumu '{$new_status}' olarak değiştirildi. Kargo: " . (shipping_carriers()[$carrier]['name'] ?? '-') . " / {$tracking_number}");
-        $msg = "Sipariş #{$ord['order_number']} durumu güncellendi.";
+        $msg = "Sipariş #{$ord['order_number']} durumu güncellendi." . $pts_warn;
         // Kargolandı + takip numarası → müşteriye "kargoya verildi" e-postası (işaretliyse)
         if ($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '') {
             $sent = send_order_shipped($order_id, true);
@@ -64,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
             $msg .= $resent ? ' Sipariş e-postası müşteriye gönderildi.' : ' Sipariş e-postası gönderilemedi (Site Ayarları → E-posta kaydına bakın).';
             if (!$resent) $sent = false;
         }
-        set_flash(($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '' && empty($sent)) || (isset($resent) && !$resent) ? 'warning' : 'success', $msg);
+        set_flash(($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '' && empty($sent)) || (isset($resent) && !$resent) || $pts_warn !== '' ? 'warning' : 'success', $msg);
     }
     redirect('index.php?p=Orders');
 }
@@ -246,6 +258,7 @@ if ($orders) {
                                                         </tbody>
                                                         <tfoot class="fs-8">
                                                             <?php if ((float)($o['discount_amount'] ?? 0) > 0): ?><tr><td colspan="5" class="text-end text-success">İndirim<?= !empty($o['coupon_code']) ? ' (kupon ' . e($o['coupon_code']) . ')' : '' ?></td><td class="text-end text-success">-<?= format_price($o['discount_amount']) ?></td></tr><?php endif; ?>
+                                                            <?php if ((float)($o['points_discount'] ?? 0) > 0): ?><tr><td colspan="5" class="text-end text-success"><i class="bi bi-stars"></i> Puan indirimi (<?= bp_fmt($o['points_used']) ?> puan; sahaf hakedişini etkilemez)</td><td class="text-end text-success">-<?= format_price($o['points_discount']) ?></td></tr><?php endif; ?>
                                                             <tr><td colspan="5" class="text-end text-muted">Kargo<?= !empty($o['shipping_carrier']) ? ' (' . e(shipping_carriers()[$o['shipping_carrier']]['name'] ?? $o['shipping_carrier']) . ')' : '' ?></td><td class="text-end"><?= (float)$o['shipping_amount'] > 0 ? format_price($o['shipping_amount']) : 'Ücretsiz' ?></td></tr>
                                                             <tr><td colspan="5" class="text-end fw-bold">Toplam</td><td class="text-end fw-bold text-danger"><?= format_price($o['total_amount']) ?></td></tr>
                                                         </tfoot>
