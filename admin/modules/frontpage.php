@@ -10,11 +10,15 @@ $total_orders = db_fetch("SELECT COUNT(*) as cnt FROM orders")['cnt'] ?? 0;
 // Ciroya yalnızca ödemesi alınmış siparişler girer (ödeme bekleyen ve iptal edilenler hariç)
 $total_revenue = db_fetch("SELECT SUM(total_amount) as total FROM orders WHERE status NOT IN ('İptal', 'Ödeme Bekliyor')")['total'] ?? 0;
 
-$critical_stock_books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_name 
-                                      FROM books b 
-                                      LEFT JOIN authors a ON b.author_id = a.id 
-                                      LEFT JOIN publishers p ON b.publisher_id = p.id 
-                                      WHERE b.stock < 10 ORDER BY b.stock ASC");
+// Kritik stok yalnızca Yeniçeri'nin kendi satıştaki kitapları (sahaf kitapları genelde tek nüsha; hepsi listelenince
+// sayfa onlarca MB olup paneli kilitliyordu). En fazla 30 satır gösterilir, toplam sayı ayrıca verilir.
+$critical_where = "b.store_id IS NULL AND b.is_active = 1 AND b.stock < 10";
+$critical_total = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b WHERE {$critical_where}")['cnt'] ?? 0);
+$critical_stock_books = db_fetch_all("SELECT b.id, b.title, b.isbn, b.price, b.stock, a.name as author_name, p.name as publisher_name
+                                      FROM books b
+                                      LEFT JOIN authors a ON b.author_id = a.id
+                                      LEFT JOIN publishers p ON b.publisher_id = p.id
+                                      WHERE {$critical_where} ORDER BY b.stock ASC, b.id DESC LIMIT 30");
 
 $latest_orders = db_fetch_all("SELECT o.*, u.name as customer_name 
                                FROM orders o 
@@ -88,9 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
         <div class="card border-0 shadow-sm rounded-4 h-100">
             <div class="card-header bg-white border-0 pt-4 px-4 d-flex align-items-center justify-content-between">
                 <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-exclamation-triangle-fill text-danger"></i> Kritik Stoktaki Kitaplar (Stok < 10)
+                    <i class="bi bi-exclamation-triangle-fill text-danger"></i> Kritik Stoktaki Kitaplar (Yeniçeri, stok &lt; 10)
                 </h5>
-                <span class="badge bg-danger text-white rounded-pill px-3 py-2"><?= count($critical_stock_books) ?> Kitap</span>
+                <span class="badge bg-danger text-white rounded-pill px-3 py-2"><?= $critical_total ?> Kitap</span>
             </div>
             <div class="card-body px-4">
                 <?php if (empty($critical_stock_books)): ?>
@@ -142,6 +146,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
                             </tbody>
                         </table>
                     </div>
+                    <?php if ($critical_total > count($critical_stock_books)): ?>
+                        <div class="text-muted fs-8 pb-3">En düşük stoklu <?= count($critical_stock_books) ?> kitap gösteriliyor (toplam <?= $critical_total ?>). Tümü için <a href="index.php?p=Products">Kitap Yönetimi</a>.</div>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
