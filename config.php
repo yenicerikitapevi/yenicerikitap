@@ -600,7 +600,7 @@ function init_sqlite_db($db) {
     $db->exec("INSERT INTO showcases (id, title, slug, type, description, icon) VALUES
         (1, 'Vitrindekiler', 'vitrindekiler', 'grid', 'Öne çıkan en popüler eserler', 'bi-stars'),
         (2, 'Çok Satanlar', 'cok-satanlar', 'grid', 'En çok tercih edilen kitaplar', 'bi-fire'),
-        (3, 'Yeni Ürünler', 'yeni-urunler', 'grid', 'Rafımıza yeni eklenen taze eserler', 'bi-sparkles'),
+        (3, 'Yeni Ürünler', 'yeni-urunler', 'grid', 'Rafımıza yeni eklenen taze eserler', 'bi-lightbulb-fill'),
         (4, 'Tavsiye Kitaplar', 'tavsiye-kitaplar', 'scroll', 'Editörlerimizin özel önerileri', 'bi-hand-thumbs-up-fill'),
         (5, 'Seçtiklerimiz', 'sectiklerimiz', 'grid', 'Bu haftanın özel seçkileri', 'bi-award-fill'),
         (6, 'Çocuk Kitapları', 'cocuk-kitaplari', 'grid', 'Minik okurlar için eğitici kitaplar', 'bi-emoji-smile'),

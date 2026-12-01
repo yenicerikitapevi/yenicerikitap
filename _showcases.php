@@ -34,6 +34,8 @@ if ($sc_sqlite) {
     }
     if (!$first_time) return;
     $pdo->exec("UPDATE showcases SET sort_order = id");
+    // bi-sparkles kullanılan ikon sürümünde (1.11.1) yok, boş görünüyordu
+    $pdo->exec("UPDATE showcases SET icon = 'bi-lightbulb-fill' WHERE icon = 'bi-sparkles'");
     // Varsayılan kurallar id'ye değil slug/başlığa göre verilir: canlıdaki vitrin numaraları örnek verideki gibi olmayabilir.
     $by_slug = ['vitrindekiler' => 'most_viewed', 'cok-satanlar' => 'bestsellers', 'yeni-urunler' => 'newest', 'tavsiye-kitaplar' => 'random_daily',
                 'sectiklerimiz' => 'random_daily', 'haftanin-urunleri' => 'discounted'];
