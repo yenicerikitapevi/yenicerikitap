@@ -100,10 +100,11 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
                 </div>
                 <div class="col-6 text-end">
                     <table class="table table-sm table-borderless">
+                        <?php $pts_disc = (float)($order['points_discount'] ?? 0); ?>
                         <?php if ((float)($order['discount_amount'] ?? 0) > 0): ?>
                             <tr>
                                 <td>Ürün Toplamı:</td>
-                                <td class="fw-bold"><?= format_price($order['total_amount'] - $order['shipping_amount'] + $order['discount_amount']) ?></td>
+                                <td class="fw-bold"><?= format_price($order['total_amount'] - $order['shipping_amount'] + $order['discount_amount'] + $pts_disc) ?></td>
                             </tr>
                             <?php foreach ((json_decode((string)($order['campaign_summary'] ?? ''), true) ?: []) as $camp): if (!empty($camp['shipping'])) continue; ?>
                                 <tr class="text-success">
@@ -117,8 +118,14 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
                         <?php endif; ?>
                         <tr>
                             <td>Ara Toplam:</td>
-                            <td class="fw-bold"><?= format_price($order['total_amount'] - $order['shipping_amount']) ?></td>
+                            <td class="fw-bold"><?= format_price($order['total_amount'] - $order['shipping_amount'] + $pts_disc) ?></td>
                         </tr>
+                        <?php if ($pts_disc > 0): ?>
+                            <tr class="text-success">
+                                <td>Puan indirimi (<?= (int)$order['points_used'] ?> puan):</td>
+                                <td class="fw-bold">-<?= format_price($pts_disc) ?></td>
+                            </tr>
+                        <?php endif; ?>
                         <tr>
                             <td>Kargo Ücreti:</td>
                             <td class="fw-bold"><?= format_price($order['shipping_amount']) ?></td>

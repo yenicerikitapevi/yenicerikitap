@@ -14,6 +14,10 @@ $pages = [
     'kvkk'             => 'KVKK Aydınlatma Metni',
     'gizlilik'         => 'Gizlilik ve Çerez Politikası',
 ];
+// Puan programı koşulları yalnızca program (ayardan) açıksa listelenir
+if (bp_points_on() || bp_pay_on()) {
+    $pages['puan-programi'] = 'Yaz Kazan Puan Programı Koşulları';
+}
 $p = $_GET['p'] ?? 'mesafeli-satis';
 if (!isset($pages[$p])) {
     $p = 'mesafeli-satis';
@@ -232,6 +236,45 @@ track_view('legal');
                     <h2>8. Başvuru</h2>
                     <p>Haklarınıza ilişkin taleplerinizi, kimliğinizi tespit edici bilgilerle birlikte <?= e($email) ?> adresine e-posta ile veya <?= e($address) ?> adresine yazılı olarak iletebilirsiniz. Başvurunuz en geç 30 gün içinde ücretsiz olarak sonuçlandırılır.</p>
 
+<?php elseif ($p === 'puan-programi'): ?>
+<?php
+    $pp_per = bp_int('blogp_points_per_unit'); $pp_unit = max(1, bp_int('blogp_words_per_unit')); $pp_cap = bp_int('blogp_max_per_post');
+    $pp_hold = bp_int('blogp_hold_days'); $pp_min = bp_int('blogp_min_spend'); $pp_pct = bp_int('blogp_max_order_pct');
+?>
+                    <p>Bu koşullar, <?= e($brand) ?> blogunda "Yaz Kazan" programı kapsamında üyelerimizin yazılarıyla kazandığı puanların kazanılması, kullanılması ve iptali hakkındadır.</p>
+
+                    <h2>1. Puanın Kazanılması</h2>
+                    <ul>
+                        <li>Üye tarafından gönderilen yazı editör onayıyla blogda yayınlandığında, yazının kelime sayısına göre her <?= $pp_unit ?> kelime için <?= $pp_per ?> puan tanımlanır; yazı başına en fazla <?= bp_fmt($pp_cap) ?> puan verilir. Yazı en az <?= bp_int('blogp_min_words') ?> kelime olmalıdır.</li>
+                        <li>Üye başına ayda en fazla <?= bp_int('blogp_max_posts_month') ?> yazı gönderilebilir ve ayda en fazla <?= bp_fmt(bp_int('blogp_max_points_month')) ?> puan kazanılabilir.</li>
+                        <?php if (bp_cfg('blogp_need_paid_order') === '1'): ?><li>Puan kazanabilmek için üyenin ödemesi alınmış en az bir siparişi bulunmalıdır.</li><?php endif; ?>
+                        <li>Başka kaynaklardan alınmış, kopya, dolgu ya da tekrar metinler için puan verilmez. Yazı yayından kaldırılır ya da silinirse verilen puan geri alınır.</li>
+                        <li>Yazının sahibi olduğunuzu ve yayın iznini verdiğinizi kabul edersiniz; yayınlanan yazıda seçtiğiniz görünen ad (gerçek ad ya da takma ad) herkese açık gösterilir.</li>
+                    </ul>
+
+                    <h2>2. Bekleme Süresi ve Kullanım</h2>
+                    <ul>
+                        <li>Kazanılan puan, yayın tarihinden itibaren <?= $pp_hold ?> gün sonra harcanabilir hâle gelir.</li>
+                        <li><?= bp_per_tl() ?> puan 1 TL indirim değerindedir. Puanlar yalnızca <?= e($brand) ?> internet sitesindeki alışverişlerde, ödeme sayfasında kullanılabilir.</li>
+                        <li>Bir siparişte en az <?= bp_fmt($pp_min) ?> puan kullanılabilir; kullanılacak puanın değeri, siparişin ara toplamının (kampanya ve kupon indirimi sonrası, kargo hariç) en fazla %<?= $pp_pct ?>'ini geçemez. Kargo ücreti puanla ödenmez.</li>
+                        <li>Puan indirimi, sahaf (alt dükkân) kitaplarında satıcının hakedişini etkilemez; indirimi <?= e($brand) ?> karşılar.</li>
+                    </ul>
+
+                    <h2>3. Nakit Değeri Yoktur</h2>
+                    <p>Puanlar para değildir; nakde, havaleye ya da başka bir ödeme aracına çevrilemez, başka üyeye devredilemez, satılamaz.</p>
+
+                    <h2>4. Sipariş İptali ve İade</h2>
+                    <ul>
+                        <li>Puan kullanılarak verilen sipariş iptal edilir ya da ödeme alınamazsa, kullanılan puan hesaba iade edilir.</li>
+                        <li>İptal edilen sipariş yeniden açılırsa iade edilen puan tekrar düşülür. Bu sırada bakiye yetersizse bakiye eksiye geçebilir; eksi bakiye yeni puan kazanılana kadar harcanamaz.</li>
+                        <li>Siparişin bir kısmının iadesinde puan otomatik iade edilmez; durum müşteri hizmetlerimizce ayrıca değerlendirilir.</li>
+                    </ul>
+
+                    <h2>5. Süre ve Değişiklik</h2>
+                    <p>Puanlara ayrıca bir son kullanma süresi uygulanmaz. <?= e($brand) ?>, programı değiştirme, durdurma ya da sona erdirme hakkını saklı tutar; programı sona erdirmesi hâlinde bu durum internet sitesinde önceden duyurulur ve duyuru tarihinde hesapta bulunan, harcanabilir puanların kullanılması için makul bir süre tanınır. Kötüye kullanım (sahte hesap, kopya içerik, puan hareketlerinin manipülasyonu) tespit edilirse ilgili puanlar iptal edilebilir.</p>
+
+                    <h2>6. İletişim</h2>
+                    <p>Puanlarınızla ilgili sorular için <?= e($email) ?> adresine yazabilir veya <?= e($phone) ?> numarasından bize ulaşabilirsiniz.</p>
 <?php elseif ($p === 'gizlilik'): ?>
                     <h2>Gizlilik</h2>
                     <p><?= e($brand) ?> olarak ziyaretçilerimizin ve müşterilerimizin gizliliğine önem veriyoruz. Sitemiz üzerinden paylaştığınız kişisel veriler yalnızca siparişlerinizin yerine getirilmesi ve sorularınızın yanıtlanması amacıyla kullanılır; reklam veya pazarlama amacıyla üçüncü kişilerle paylaşılmaz ya da satılmaz. Ayrıntılı bilgi için <a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a>'ni inceleyebilirsiniz.</p>

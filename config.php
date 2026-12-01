@@ -703,6 +703,7 @@ require_once __DIR__ . '/_payouts.php';
 require_once __DIR__ . '/_bulk_images.php';
 require_once __DIR__ . '/_blog.php';
 require_once __DIR__ . '/_blogai.php';
+require_once __DIR__ . '/_blog_points.php';
 
 /**
  * Sahaf kitapları için kondisyon (durum) tanımları; vitrinde "Kondisyon durumuna dikkat ediniz" kutusunda gösterilir.
