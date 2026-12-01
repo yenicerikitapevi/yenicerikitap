@@ -53,6 +53,7 @@ foreach ($home_stores as &$hs) {
     $hs['covers'] = db_fetch_all("SELECT id, title, slug, cover_image FROM books WHERE store_id = ? AND is_active = 1 AND cover_image IS NOT NULL AND cover_image != '' ORDER BY id DESC LIMIT 4", [$hs['id']]);
 }
 unset($hs);
+$blog_home_posts = blog_home_posts(3);
 track_view('home');
 ?>
 <!DOCTYPE html>
@@ -72,6 +73,7 @@ track_view('home');
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="<?= asset_v('assets/css/style.css') ?>">
+    <?php if ($blog_home_posts): ?><link rel="stylesheet" href="<?= asset_v('assets/css/blog.css') ?>"><?php endif; ?>
 </head>
 <body class="store">
 
@@ -229,6 +231,9 @@ track_view('home');
         </section>
     <?php endforeach; ?>
 
+    <!-- 5a. BLOGDAN SON YAZILAR (yayında yazı yoksa hiç görünmez) -->
+    <?= blog_home_section($blog_home_posts) ?>
+
     <!-- 5b. SAHAFLAR (her biri kendi sayfasında) -->
     <?php if ($home_stores): ?>
     <section class="py-5 bg-white border-top">
@@ -324,6 +329,7 @@ track_view('home');
                     <ul class="list-unstyled fs-7">
                         <li class="mb-2"><a href="index.php">Anasayfa</a></li>
                         <li class="mb-2"><a href="category.php">Tüm Kitaplar</a></li>
+                        <li class="mb-2"><a href="/blog">Blog</a></li>
                         <li class="mb-2"><a href="contact.php">İletişim & Konum</a></li>
                     </ul>
                 </div>

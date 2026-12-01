@@ -1,7 +1,7 @@
 <?php
 /**
  * TOPLU GÖRSEL YÜKLEME (admin/modules/bulkimages.php sayfası kullanır)
- *  action=match  : names[] (klasördeki göreli yollar) → hangi dosya hangi kitaba gider (dosya adındaki NadirKitap kodu ya da ISBN)
+ *  action=match  : names[] (klasördeki göreli yollar) → hangi dosya hangi kitaba gider (NadirKitap'taki görsel dosya adı, dosya adındaki NadirKitap kodu ya da ISBN)
  *  action=upload : run, mode, files[] + book[] + seq[] → görselleri kaydeder; kitabın görsel listesini bu çalıştırmada ilk kez görünce
  *                  'replace' modunda eski görsellerin yerine koyar, sonrakileri ekler (kapak + en fazla 7 ek görsel)
  *  action=undo   : run → bu çalıştırmada değişen kitapların eski görsellerini geri yükler
@@ -45,16 +45,21 @@ if ($action === 'match') {
     $names = array_slice(array_values(array_filter($names, 'is_string')), 0, 50000);
     $scope = $seller_store !== null ? 'store:' . $seller_store : (string)($_POST['scope'] ?? 'yeniceri');
     $mode = ($_POST['mode'] ?? 'replace') === 'empty' ? 'empty' : 'replace';
-    [$by_nk, $by_isbn, $books] = bimg_index($scope);
+    [$by_nk, $by_isbn, $books, $by_name] = bimg_index($scope);
     // Yarıda kalan yüklemeye devam: o çalıştırmada başlanmış kitaplar 'yalnızca görselsizler' modunda da tamamlanır
     $in_run = $run !== '' ? array_flip(array_map('intval', array_column(db_fetch_all("SELECT book_id FROM bulk_image_log WHERE run_id = ? AND undone_at IS NULL", [$run]), 'book_id'))) : [];
     $files = [];
     $unmatched = [];
+    $unmatched_nk = 0;
     foreach ($names as $i => $path) {
         if (!preg_match('/\.(jpe?g|png|webp)$/i', $path)) continue;
-        $bid = bimg_match_path($path, $by_nk, $by_isbn);
-        if ($bid) $files[$bid][] = ['i' => $i, 'path' => $path];
-        else $unmatched[] = $path;
+        // Önce NadirKitap'taki görsel adı (kitabın listesindeki sırası korunur), sonra ISBN / NadirKitap kodu kuralları
+        $pos = null;
+        $bn = bimg_basename_key($path);
+        if (isset($by_name[$bn])) { $bid = $by_name[$bn][0]; $pos = $by_name[$bn][1]; }
+        else $bid = bimg_match_path($path, $by_nk, $by_isbn);
+        if ($bid) $files[$bid][] = ['i' => $i, 'path' => $path, 'pos' => $pos];
+        else { $unmatched[] = $path; if (preg_match('/^kitap-d_/', $bn)) $unmatched_nk++; }
     }
     $plan = [];
     $skipped_has = 0;
@@ -65,6 +70,11 @@ if ($action === 'match') {
         if ($mode === 'empty' && $has && !isset($in_run[$bid])) { $skipped_has++; continue; }
         // Sıra: ek numarası olmayan (5550001.jpg) kapak, sonra _2, (3)…; eşitse dosya yolu
         usort($list, function ($a, $c) {
+            // NadirKitap adıyla eşleşenler kitabın NadirKitap'taki sırasına göre (image1 = kapak); onlar koda göre eşleşenlerden önce gelir
+            if ($a['pos'] !== null || $c['pos'] !== null) {
+                $d = ($a['pos'] ?? 1000) <=> ($c['pos'] ?? 1000);
+                if ($d) return $d;
+            }
             $d = bimg_order_key($a['path']) <=> bimg_order_key($c['path']);
             if ($d) return $d;
             $na = preg_replace('/\.[a-z0-9]+$/i', '', basename(str_replace('\\', '/', $a['path'])));
@@ -79,7 +89,7 @@ if ($action === 'match') {
         $sample[] = ['title' => $books[$bid]['title'], 'code' => $books[$bid]['nadirkitap_code'] ?: $books[$bid]['isbn'], 'n' => count($files[$bid]), 'has' => bimg_has_images($books[$bid])];
     }
     bimg_out(['ok' => true, 'plan' => $plan, 'books' => count($files), 'books_planned' => count(array_unique(array_column($plan, 'book'))), 'skipped_has' => $skipped_has,
-        'over' => $over, 'unmatched' => count($unmatched), 'unmatched_sample' => array_slice($unmatched, 0, 30), 'sample' => $sample,
+        'over' => $over, 'unmatched' => count($unmatched), 'unmatched_nk' => $unmatched_nk, 'unmatched_sample' => array_slice($unmatched, 0, 30), 'sample' => $sample,
         'free_mb' => (int)(bimg_free() / 1048576)]);
 }
 
@@ -154,7 +164,12 @@ bimg_out(['ok' => false, 'message' => 'Bilinmeyen işlem.'], 400);
 
 // ---------------------------------------------------------------------------
 
-/** Kapsamdaki kitaplar: NadirKitap kodu ve ISBN (rakam/X) dizinleri */
+/** Dosya yolunun küçük harfli dosya adı (NadirKitap görsel adı karşılaştırması için) */
+function bimg_basename_key($path) {
+    return strtolower(basename(str_replace('\\', '/', (string)$path)));
+}
+
+/** Kapsamdaki kitaplar: NadirKitap kodu, ISBN (rakam/X) ve NadirKitap görsel adı [kitap, sıra] dizinleri */
 function bimg_index($scope) {
     $where = '1=1';
     $params = [];
@@ -167,8 +182,15 @@ function bimg_index($scope) {
     $by_nk = [];
     $by_isbn = [];
     $books = [];
-    foreach (db_fetch_all("SELECT id, title, isbn, nadirkitap_code, cover_image, extra_images FROM books WHERE {$where}", $params) as $b) {
+    $by_name = [];
+    foreach (db_fetch_all("SELECT id, title, isbn, nadirkitap_code, cover_image, extra_images, nk_image_names FROM books WHERE {$where}", $params) as $b) {
         $books[(int)$b['id']] = $b;
+        if (!empty($b['nk_image_names'])) {
+            foreach ((array)(json_decode((string)$b['nk_image_names'], true) ?: []) as $pos => $nm) {
+                $nm = strtolower((string)$nm);
+                if ($nm !== '' && !isset($by_name[$nm])) $by_name[$nm] = [(int)$b['id'], (int)$pos];
+            }
+        }
         $nk = trim((string)$b['nadirkitap_code']);
         if ($nk !== '') $by_nk[$nk] = $by_nk[$nk] ?? (int)$b['id'];
         $is = strtoupper(preg_replace('/[^0-9Xx]/', '', (string)$b['isbn']));
@@ -176,7 +198,7 @@ function bimg_index($scope) {
             foreach (bimg_isbn_forms($is) as $form) $by_isbn[$form] = $by_isbn[$form] ?? (int)$b['id'];
         }
     }
-    return [$by_nk, $by_isbn, $books];
+    return [$by_nk, $by_isbn, $books, $by_name];
 }
 
 /**

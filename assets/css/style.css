@@ -365,6 +365,16 @@ header {
     justify-content: space-between;
 }
 
+.stat-card-link {
+    cursor: pointer;
+    transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease;
+}
+.stat-card-link:hover {
+    box-shadow: 0 8px 22px rgba(0,0,0,0.10);
+    transform: translateY(-2px);
+    border-color: #d1d5db;
+}
+
 .stat-icon {
     width: 56px;
     height: 56px;

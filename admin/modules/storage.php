@@ -125,6 +125,13 @@ foreach ($files as $name => [$size, $mtime]) {
         $orphan_n++;
     }
 }
+// Blog görselleri (uploads/blog/YYYY/MM): kullanılmayan görsel temizliği yalnızca uploads kökündeki dosyalara bakar, bu klasöre dokunmaz
+$blog_size = 0; $blog_n = 0;
+if (is_dir(UPLOAD_DIR . '/blog')) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(UPLOAD_DIR . '/blog', FilesystemIterator::SKIP_DOTS)) as $bf) {
+        if ($bf->isFile()) { $blog_size += $bf->getSize(); $blog_n++; }
+    }
+}
 $webp_files = storage_upload_files($webp_dir);
 $webp_size = array_sum(array_column($webp_files, 0));
 
@@ -163,6 +170,8 @@ foreach (['books', 'analytics_events', 'nk_run_codes', 'action_logs', 'orders', 
                 <tr class="<?= $orphan_n ? 'table-warning' : '' ?>"><td class="ps-3 fw-semibold">↳ Kullanılmayan görseller</td><td class="text-end fw-bold"><?= $fmt_bytes($orphan_size) ?></td>
                     <td class="fs-8 text-muted"><?= number_format($orphan_n, 0, ',', '.') ?> dosya hiçbir kitapta kullanılmıyor (yeniden aktarım ya da silinen kitaplardan kalmış).<?= $recent_n ? ' Son 1 saatte yazılan ' . $recent_n . ' dosyaya dokunulmaz.' : '' ?></td>
                     <td class="pe-3 text-end"><?php if ($orphan_n): ?><form method="POST" class="d-inline" onsubmit="return confirm('Hiçbir kitapta kullanılmayan <?= $orphan_n ?> görsel silinsin mi? Geri alınamaz.');"><input type="hidden" name="op" value="orphans"><button class="btn btn-sm btn-danger">Sil</button></form><?php endif; ?></td></tr>
+                <tr><td class="ps-3 fw-semibold">Blog görselleri</td><td class="text-end"><?= $fmt_bytes($blog_size) ?></td>
+                    <td class="fs-8 text-muted"><?= number_format($blog_n, 0, ',', '.') ?> dosya (blog kapakları ve yazı içi görseller; "Kullanılmayan görseller" temizliği bunlara dokunmaz, yazı silinince / görsel değişince kendiliğinden silinir)</td><td class="pe-3"></td></tr>
                 <tr><td class="ps-3 fw-semibold">WebP önbelleği</td><td class="text-end"><?= $fmt_bytes($webp_size) ?></td>
                     <td class="fs-8 text-muted"><?= number_format(count($webp_files), 0, ',', '.') ?> dosya. Sayfaların hızlı açılması için üretilen kopyalar; silinirse ziyaret edildikçe yeniden üretilir.</td>
                     <td class="pe-3 text-end"><?php if ($webp_files): ?><form method="POST" class="d-inline" onsubmit="return confirm('WebP önbelleği silinsin mi? Görseller ziyaret edildikçe yeniden üretilir.');"><input type="hidden" name="op" value="webp"><button class="btn btn-sm btn-outline-danger">Sil</button></form><?php endif; ?></td></tr>

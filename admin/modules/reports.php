@@ -188,7 +188,36 @@ if ($scope_store > 0) {
 
 // --- Trafik kaynakları ---
 $referrers = db_fetch_all("SELECT COALESCE(e.referrer_host, '') as host, COUNT(*) as cnt FROM analytics_events e
-    WHERE {$ev_where} AND e.event_type = 'view' GROUP BY host ORDER BY cnt DESC LIMIT 15", $ev_params);
+    WHERE {$ev_where} AND e.event_type = 'view' GROUP BY host ORDER BY cnt DESC LIMIT 60", $ev_params);
+// Aynı okunur ada düşen alan adlarını birleştir (google.com + google.com.tr → Google)
+$ref_merged = [];
+foreach ($referrers as $r) {
+    $lb = analytics_ref_label($r['host']);
+    $ref_merged[$lb] = ($ref_merged[$lb] ?? 0) + (int)$r['cnt'];
+}
+arsort($ref_merged);
+$referrers = [];
+foreach (array_slice($ref_merged, 0, 15, true) as $lb => $cnt) {
+    $referrers[] = ['label' => $lb, 'cnt' => $cnt];
+}
+
+// --- Ziyaretler nereden geldi: her oturumun İLK görüntülemesinin kaynağı ---
+$entry_src = [];
+$entry_total = 0;
+try {
+    $rows_src = db_fetch_all("SELECT COALESCE(f.referrer_host, '') as host, COUNT(*) as cnt
+        FROM analytics_events f
+        JOIN (SELECT MIN(e.id) as fid FROM analytics_events e WHERE {$ev_where} AND e.event_type = 'view' GROUP BY e.session_hash) x ON x.fid = f.id
+        GROUP BY host", $ev_params);
+    foreach ($rows_src as $r) {
+        $lb = analytics_ref_label($r['host']);
+        $entry_src[$lb] = ($entry_src[$lb] ?? 0) + (int)$r['cnt'];
+        $entry_total += (int)$r['cnt'];
+    }
+    arsort($entry_src);
+} catch (Throwable $e) {
+    $entry_src = [];
+}
 
 // --- Alt dükkân karşılaştırması (yalnızca yönetici) ---
 $stores_report = [];
@@ -414,16 +443,35 @@ $period_labels = ['1' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', '
                         <?php if (!$referrers): ?><tr><td colspan="2" class="text-center text-muted py-3">Kayıt yok</td></tr><?php endif; ?>
                         <?php foreach ($referrers as $r): ?>
                             <tr>
-                                <td class="ps-3"><?= $r['host'] === '' ? '<span class="text-muted">Doğrudan / site içi</span>' : e($r['host']) ?></td>
+                                <td class="ps-3"><?= e($r['label']) ?></td>
                                 <td class="text-end pe-3"><?= $num($r['cnt']) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                <div class="text-muted fs-8 px-3 py-2">Site içi gezinme ayrımı yeni kayıtlarda yapılır; eski kayıtlar "Doğrudan" görünür.</div>
             </div>
         </div>
     </div>
 </div>
+
+<?php if ($entry_total > 0): ?>
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white border-0 p-3 pb-0">
+            <h6 class="fw-bold mb-0"><i class="bi bi-signpost-split text-danger me-1"></i>Ziyaretler Nereden Geldi</h6>
+            <div class="text-muted fs-8">Her ziyaretin (oturumun) ilk sayfasına giriş kaynağı; toplam <?= $num($entry_total) ?> ziyaret.</div>
+        </div>
+        <div class="card-body p-3">
+            <?php foreach (array_slice($entry_src, 0, 12, true) as $lb => $cnt): $pct = $cnt * 100 / $entry_total; ?>
+                <div class="d-flex align-items-center gap-2 mb-2 fs-7">
+                    <div style="width: 38%; min-width: 120px;" class="text-truncate"><?= e($lb) ?></div>
+                    <div class="progress flex-grow-1" style="height: 10px;"><div class="progress-bar bg-danger" style="width: <?= round($pct, 1) ?>%"></div></div>
+                    <div class="text-end" style="width: 105px;"><strong><?= number_format($pct, 1, ',', '.') ?>%</strong> <span class="text-muted">(<?= $num($cnt) ?>)</span></div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if ($stores_report): ?>
     <div class="card border-0 shadow-sm rounded-4 mb-4">

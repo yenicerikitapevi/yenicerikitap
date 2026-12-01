@@ -2,7 +2,7 @@
 /**
  * SİTE HARİTASI (/sitemap.xml) — veritabanından üretilir.
  * Toplam adres SITEMAP_LIMIT'i aşınca otomatik olarak sitemap index'e geçer:
- *   /sitemap.xml → /sitemap-pages.xml, /sitemap-categories.xml, /sitemap-authors.xml, /sitemap-books-1.xml, -2 ...
+ *   /sitemap.xml → /sitemap-pages.xml, /sitemap-categories.xml, /sitemap-authors.xml, /sitemap-blog.xml, /sitemap-books-1.xml, -2 ...
  */
 require_once __DIR__ . '/config.php';
 
@@ -19,7 +19,7 @@ $iso = function ($dt) {
 
 function sitemap_parts() {
     global $iso;
-    $parts = ['pages' => [], 'categories' => [], 'authors' => [], 'books' => []];
+    $parts = ['pages' => [], 'categories' => [], 'authors' => [], 'blog' => [], 'books' => []];
     $latest = db_fetch("SELECT MAX(COALESCE(updated_at, created_at)) as m FROM books WHERE is_active = 1")['m'] ?? null;
 
     $parts['pages'][] = ['', $latest];
@@ -38,6 +38,23 @@ function sitemap_parts() {
     }
     foreach (db_fetch_all("SELECT a.slug, a.name, MAX(COALESCE(b.updated_at, b.created_at)) as m FROM authors a JOIN books b ON b.author_id = a.id AND b.is_active = 1 GROUP BY a.id, a.slug, a.name") as $a) {
         $parts['authors'][] = [author_path($a), $a['m']];
+    }
+    // Blog: ana sayfa, yayında yazısı olan kategoriler ve yayındaki yazılar (zamanlanmış / taslak yazılar yok)
+    try {
+        blog_ensure_schema();
+        $now = blog_now();
+        $bl_latest = db_fetch("SELECT MAX(CASE WHEN updated_at > published_at THEN updated_at ELSE published_at END) AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ?", [$now])['m'] ?? null;
+        if ($bl_latest) {
+            $parts['blog'][] = ['blog', $bl_latest];
+            foreach (db_fetch_all("SELECT c.slug, MAX(CASE WHEN p.updated_at > p.published_at THEN p.updated_at ELSE p.published_at END) AS m FROM blog_categories c JOIN blog_posts p ON p.category_id = c.id AND p.status = 'yayinda' AND p.published_at IS NOT NULL AND p.published_at <= ? GROUP BY c.id, c.slug", [$now]) as $bc) {
+                $parts['blog'][] = [ltrim(blog_cat_url($bc['slug']), '/'), $bc['m']];
+            }
+            foreach (db_fetch_all("SELECT slug, CASE WHEN updated_at > published_at THEN updated_at ELSE published_at END AS m FROM blog_posts WHERE status = 'yayinda' AND published_at IS NOT NULL AND published_at <= ? ORDER BY published_at DESC", [$now]) as $bp) {
+                $parts['blog'][] = [ltrim(blog_url($bp['slug']), '/'), $bp['m']];
+            }
+        }
+    } catch (Throwable $e) {
+        // blog tabloları okunamazsa harita yine de üretilir
     }
     foreach (db_fetch_all("SELECT id, slug, COALESCE(updated_at, created_at) as m FROM books WHERE is_active = 1 ORDER BY id") as $b) {
         $parts['books'][] = [book_path($b), $b['m']];
@@ -59,14 +76,14 @@ $total = array_sum(array_map('count', $parts));
 $part = $_GET['part'] ?? '';
 
 if ($part === '' && $total <= SITEMAP_LIMIT) {
-    echo sitemap_urlset(array_merge($parts['pages'], $parts['categories'], $parts['authors'], $parts['books']));
+    echo sitemap_urlset(array_merge($parts['pages'], $parts['categories'], $parts['authors'], $parts['blog'], $parts['books']));
     exit;
 }
 
 if ($part === '') {
     // Sitemap index
     $files = [];
-    foreach (['pages', 'categories', 'authors'] as $k) {
+    foreach (['pages', 'categories', 'authors', 'blog'] as $k) {
         if ($parts[$k]) $files[] = ['sitemap-' . $k . '.xml', max(array_column($parts[$k], 1))];
     }
     foreach (array_chunk($parts['books'], SITEMAP_LIMIT) as $i => $chunk) {

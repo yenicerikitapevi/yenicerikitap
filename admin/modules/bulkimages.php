@@ -21,6 +21,7 @@ $bimg_runs = db_fetch_all("SELECT run_id, COUNT(*) AS books, MIN(created_at) AS 
         Bilgisayarınızdaki fotoğraf klasörünü seçin; her fotoğraf <b>dosya adındaki NadirKitap kodu ya da ISBN'e</b> göre kitabına eşlenir
         (ör. <code>5296984.jpg</code>, <code>5296984_2.jpg</code>, <code>9789753420012-arka.jpg</code> ya da <code>5296984/1.jpg</code> gibi kod adlı alt klasörler).
         Aynı kitabın fotoğrafları dosya adı sırasıyla dizilir; ilki kapak olur (en fazla 8). Önce eşleşme özeti gösterilir, onaylayınca yüklenir.
+        NadirKitap'tan indirilen <code>Kitap-D_…</code> adlı fotoğraflar, kitap aktarım uygulamasıyla en az bir kez güncellendiyse eşleşir.
         Zip açmanıza gerek yok, klasörü doğrudan seçin.
     </p>
 </div>
@@ -146,6 +147,9 @@ $bimg_runs = db_fetch_all("SELECT run_id, COUNT(*) AS books, MIN(created_at) AS 
                 h += '<div class="fs-7 fw-semibold mb-1">Örnek eşleşmeler</div><ul class="fs-8 mb-3">';
                 r.sample.forEach(function (s) { h += '<li>' + esc(s.title) + ' <span class="text-muted">(' + esc(s.code || '') + ') — ' + s.n + ' fotoğraf' + (s.has ? ', şu an görseli var' : '') + '</span></li>'; });
                 h += '</ul>';
+            }
+            if (r.unmatched_nk > 5 && r.unmatched_nk >= r.unmatched / 2) {
+                h += '<div class="alert alert-warning fs-7"><i class="bi bi-info-circle me-1"></i> Bu adlar NadirKitap görsel adları. Eşleşmesi için kitaplarınızı aktarım uygulamasıyla \'Daha önce aktarılmış kitapları da yeniden güncelle\' işaretli olarak bir kez aktarın.</div>';
             }
             if (r.unmatched_sample.length) {
                 h += '<details class="fs-8 mb-3"><summary class="text-danger">Eşleşmeyen dosyalardan örnekler (' + r.unmatched + ')</summary><ul class="mb-0 mt-1">';

@@ -90,7 +90,8 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
         'translator'      => 'TEXT',
         'publish_place'   => 'TEXT',
         'extra_images'    => 'TEXT',
-        'source_url'      => 'TEXT'
+        'source_url'      => 'TEXT',
+        'nk_image_names'  => 'TEXT'
     ];
     foreach ($nk_cols as $col_name => $col_type) {
         if (!in_array($col_name, $existing_cols, true)) {
@@ -114,7 +115,8 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
         'translator'      => 'VARCHAR(150) NULL',
         'publish_place'   => 'VARCHAR(100) NULL',
         'extra_images'    => 'TEXT NULL',
-        'source_url'      => 'TEXT NULL'
+        'source_url'      => 'TEXT NULL',
+        'nk_image_names'  => 'TEXT NULL'
     ];
     foreach ($nk_cols as $col_name => $col_type) {
         if (!in_array($col_name, $existing_cols, true)) {
@@ -699,6 +701,8 @@ require_once __DIR__ . '/_store_orders.php';
 require_once __DIR__ . '/_shipping_label.php';
 require_once __DIR__ . '/_payouts.php';
 require_once __DIR__ . '/_bulk_images.php';
+require_once __DIR__ . '/_blog.php';
+require_once __DIR__ . '/_blogai.php';
 
 /**
  * Sahaf kitapları için kondisyon (durum) tanımları; vitrinde "Kondisyon durumuna dikkat ediniz" kutusunda gösterilir.

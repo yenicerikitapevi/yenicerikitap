@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
 
 <div class="row g-3 mb-4">
     <div class="col-md-3">
-        <div class="stat-card">
+        <div class="stat-card stat-card-link position-relative">
             <div>
                 <div class="text-muted fs-7 fw-semibold">Toplam Ciro</div>
                 <div class="fs-4 fw-extrabold text-dark mt-1"><?= format_price($total_revenue) ?></div>
@@ -42,10 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
             <div class="stat-icon bg-danger bg-opacity-10 text-danger">
                 <i class="bi bi-wallet2"></i>
             </div>
+            <a href="index.php?p=Transactions" class="stretched-link" aria-label="Ayrıntıya git"></a>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="stat-card">
+        <div class="stat-card stat-card-link position-relative">
             <div>
                 <div class="text-muted fs-7 fw-semibold">Toplam Sipariş</div>
                 <div class="fs-4 fw-extrabold text-dark mt-1"><?= $total_orders ?></div>
@@ -53,10 +54,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
             <div class="stat-icon bg-dark text-white">
                 <i class="bi bi-bag-check-fill"></i>
             </div>
+            <a href="index.php?p=Orders" class="stretched-link" aria-label="Ayrıntıya git"></a>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="stat-card">
+        <div class="stat-card stat-card-link position-relative">
             <div>
                 <div class="text-muted fs-7 fw-semibold">Aktif Müşteri</div>
                 <div class="fs-4 fw-extrabold text-dark mt-1"><?= $total_users ?></div>
@@ -64,10 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
             <div class="stat-icon bg-danger bg-opacity-10 text-danger">
                 <i class="bi bi-people-fill"></i>
             </div>
+            <a href="index.php?p=Members" class="stretched-link" aria-label="Ayrıntıya git"></a>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="stat-card">
+        <div class="stat-card stat-card-link position-relative">
             <div>
                 <div class="text-muted fs-7 fw-semibold">Katalogdaki Kitap</div>
                 <div class="fs-4 fw-extrabold text-dark mt-1"><?= $total_books ?></div>
@@ -75,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
             <div class="stat-icon bg-dark text-white">
                 <i class="bi bi-book-half"></i>
             </div>
+            <a href="index.php?p=Products" class="stretched-link" aria-label="Ayrıntıya git"></a>
         </div>
     </div>
 </div>
