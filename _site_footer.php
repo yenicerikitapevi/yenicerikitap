@@ -38,7 +38,6 @@ if (!defined('SITE_URL')) exit;
                         <li class="mb-2"><a href="legal.php?p=on-bilgilendirme">Ön Bilgilendirme Formu</a></li>
                         <li class="mb-2"><a href="legal.php?p=gizlilik">Gizlilik & Çerez Politikası</a></li>
                         <li class="mb-2"><a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a></li>
-                        <li class="mb-2"><a href="admin/login.php">Yönetim Paneli Girişi</a></li>
                     </ul>
                 </div>
 

@@ -12,7 +12,7 @@ $publishers = db_fetch_all("SELECT * FROM publishers ORDER BY name ASC");
 $categories = db_fetch_all("SELECT * FROM categories ORDER BY name ASC");
 $categories = categories_for_select($categories); // numaralı NadirKitap kategorileri adıyla ve sonda
 $numeric_cat_count = count(array_filter($categories, function ($c) { return $c['is_numeric']; }));
-$showcases = db_fetch_all("SELECT * FROM showcases ORDER BY id ASC");
+$showcases = db_fetch_all("SELECT * FROM showcases ORDER BY sort_order ASC, id ASC");
 $stores_all = db_fetch_all("SELECT id, name FROM stores ORDER BY name ASC");
 
 /**
