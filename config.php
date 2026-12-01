@@ -699,6 +699,7 @@ require_once __DIR__ . '/_store_orders.php';
 require_once __DIR__ . '/_shipping_label.php';
 require_once __DIR__ . '/_payouts.php';
 require_once __DIR__ . '/_bulk_images.php';
+require_once __DIR__ . '/_blog.php';
 
 /**
  * Sahaf kitapları için kondisyon (durum) tanımları; vitrinde "Kondisyon durumuna dikkat ediniz" kutusunda gösterilir.

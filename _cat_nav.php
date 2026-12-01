@@ -18,6 +18,9 @@ $nav_active = isset($nav_active) ? (string)$nav_active : '';
                 <li class="nav-item">
                     <a class="nav-link fw-bold" href="magaza.php"><i class="bi bi-shop me-1 text-danger"></i> Alt Dükkanlar (Sahaflar)</a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link <?= $nav_active === 'blog' ? 'active' : '' ?>" href="/blog"><i class="bi bi-journal-text me-1 text-danger"></i> Blog</a>
+                </li>
                 <?php foreach ($nav_top as $ncat): ?>
                     <li class="nav-item cat-nav-cat">
                         <a class="nav-link <?= $nav_active !== '' && $nav_active === (string)$ncat['id'] ? 'active' : '' ?>" href="<?= e(category_path($ncat)) ?>">
