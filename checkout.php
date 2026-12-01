@@ -18,6 +18,10 @@ if (!empty($_SESSION['customer_user'])) {
 }
 $paytr_token = '';
 $payment_result = $_GET['odeme'] ?? '';
+// Puanla ödeme (Yaz Kazan): yalnızca ayardan AÇIKSA ve üye girişliyse devreye girer; kapalıyken sayfa hiç değişmez
+$pts_member = bp_pay_on() ? bp_member() : null;
+$pts_used = 0;
+$pts_discount = 0.0;
 
 // Kartla ödeme yalnızca PayTR mağaza bilgileri girildiyse sunulur
 $card_enabled = paytr_enabled();
@@ -92,6 +96,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
 
                 $shipping = $quote['shipping'];
                 $order_total = $quote['total'];
+                if ($pts_member && (int)($_POST['points_use'] ?? 0) > 0) {
+                    // Puan yalnızca girişli üye, kendi hesabına verdiği siparişte kullanılabilir; indirim sunucuda hesaplanır
+                    if ((int)$pts_member['id'] !== (int)$user_id) {
+                        throw new BlogPointsException('Puan kullanmak için siparişi giriş yaptığınız hesabın e-posta adresiyle vermelisiniz.');
+                    }
+                    $plan = bp_plan((int)$pts_member['id'], (int)$_POST['points_use'], $quote['net']);
+                    $pts_used = $plan['points'];
+                    $pts_discount = $plan['discount'];
+                    $order_total = round($order_total - $pts_discount, 2);
+                }
                 $applied_campaigns = $quote['applied'];
                 if ($quote['free_shipping']) {
                     $applied_campaigns[] = $quote['free_shipping'];
@@ -105,6 +119,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                 db_query("INSERT INTO orders (order_number, user_id, total_amount, shipping_amount, status, payment_method, shipping_address, discount_amount, coupon_code, campaign_summary, shipping_carrier) VALUES (?, ?, ?, ?, 'Ödeme Bekliyor', ?, ?, ?, ?, ?, ?)",
                     [$new_order_number, $user_id, $order_total, $shipping, $payment_method, $form['address'], $quote['discount'], $form['coupon_code'] !== '' ? mb_strtoupper($form['coupon_code'], 'UTF-8') : null, $applied_campaigns ? json_encode($applied_campaigns, JSON_UNESCAPED_UNICODE) : null, $quote['shipping_option'] !== '' ? $quote['shipping_option'] : null]);
                 $order_id = db_last_id();
+                if ($pts_used > 0) {
+                    // Sipariş kaydıyla AYNI işlemde: bakiye kilit altında yeniden kontrol edilir, defterde bu sipariş için tek harcama yazılır
+                    db_query("UPDATE orders SET points_used = ?, points_discount = ? WHERE id = ?", [$pts_used, $pts_discount, $order_id]);
+                    bp_spend((int)$pts_member['id'], $pts_used, $order_id, $quote['net'], $new_order_number);
+                }
                 foreach ($applied_campaigns as $ac) {
                     db_query("UPDATE campaigns SET used_count = used_count + 1 WHERE id = ?", [$ac['id']]);
                 }
@@ -131,12 +150,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                 if ($payment_method === 'Kredi Kartı') {
                     // Stok sipariş için ayrıldı; ödeme sonucu PayTR bildirimiyle (paytr_callback.php) kesinleşir
                     $basket = [];
+                    if ($pts_discount > 0) {
+                        // Puan indirimi satırlara dağıtılır; sepet toplamı ödenecek tutara kuruşu kuruşuna eşit olur
+                        $basket = bp_paytr_basket($lines, $shipping, $pts_discount);
+                    } else {
                     foreach ($lines as $line) {
                         // İndirimli satırlar tek kalem olarak net tutarla gönderilir (sepet toplamı ödeme tutarıyla aynı kalsın)
                         $basket[] = $line['discount'] > 0 ? [$line['title'] . ' (x' . $line['qty'] . ', kampanyalı)', $line['net'], 1] : [$line['title'], $line['price'], $line['qty']];
                     }
                     if ($shipping > 0) {
                         $basket[] = ['Kargo Ücreti', $shipping, 1];
+                    }
                     }
 
                     $res = paytr_get_token([
@@ -168,6 +192,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                     }
                 }
             }
+        } catch (BlogPointsException $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $errors[] = $ex->getMessage();
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -176,6 +205,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
             $errors[] = 'Siparişiniz şu an oluşturulamadı. Lütfen birkaç dakika sonra tekrar deneyin.';
         }
     }
+}
+
+// Puan kutusu: yalnızca puanla ödeme açık, üye girişli ve harcanabilir puanı en az sınır kadarsa
+$pts_ui = false;
+$pts_lim = null;
+if ($pts_member) {
+    bp_sweep((int)$pts_member['id']);
+    $pts_lim = bp_limits((int)$pts_member['id'], 0);
+    $pts_ui = $pts_lim['spendable'] >= $pts_lim['min'];
+}
+// Canlı özet betiğine eklenen parçalar: puanla ödeme kapalıyken boş kalır (sayfa baytı baytına aynı)
+$pts_js_row = '';
+$pts_js_fd = $pts_js_after = $pts_js_bind = "\n"; // PHP kapanış etiketinden sonraki satır sonunu yuttuğu için kapalıyken satır sonu buradan gelir
+$pts_total_expr = 'q.total';
+if ($pts_ui) {
+    $pts_total_expr = '(q.points ? q.points.total : q.total)';
+    $pts_js_fd = " fd.append('points_use', (document.getElementById('pointsInput') || {}).value || '0');\n";
+    $pts_js_row = "if (q.points && q.points.discount > 0) { html += `<div class=\"d-flex justify-content-between fs-7 mb-1 text-success\"><span><i class=\"bi bi-stars me-1\"></i>Puan indirimi (\${q.points.used} puan)</span><span>-\${money(q.points.discount)}</span></div>`; } ";
+    $pts_js_after = " const pm = document.getElementById('pointsMsg'); if (pm && q.points) { window.__pointsMax = q.points.max; pm.className = 'fs-8 mb-4 ' + (q.points.error ? 'text-danger' : 'text-muted'); pm.textContent = q.points.error || (q.points.max >= q.points.min ? 'Bu siparişte en fazla ' + q.points.max.toLocaleString('tr-TR') + ' puan kullanılabilir.' : 'Bu siparişte puan kullanılamıyor (en az ' + q.points.min.toLocaleString('tr-TR') + ' puan gerekir).'); }\n";
+    $pts_js_bind = " const pi = document.getElementById('pointsInput'); if (pi) { let pt; pi.addEventListener('input', () => { clearTimeout(pt); pt = setTimeout(refreshQuote, 400); }); const pb = document.getElementById('btnPointsAll'); if (pb) pb.addEventListener('click', () => { pi.value = window.__pointsMax || 0; refreshQuote(); }); }\n";
 }
 
 $bank_name    = setting('bank_name');
@@ -341,6 +390,17 @@ track_view('checkout');
                                 <button type="button" class="btn btn-outline-dark" id="btnApplyCoupon">Uygula</button>
                             </div>
                             <div id="couponMsg" class="fs-8 mb-4"></div>
+<?php if ($pts_ui): ?>
+                            <h5 class="fw-bold text-dark mt-2 mb-3"><i class="bi bi-stars text-danger me-2"></i> Puanlarınız</h5>
+                            <div class="border rounded-3 p-3 mb-1 bg-light">
+                                <div class="fs-7 mb-2">Harcanabilir puanınız: <b><?= bp_fmt($pts_lim['spendable']) ?></b> (<?= e(format_price(bp_points_to_tl($pts_lim['spendable']))) ?>). En az <?= bp_fmt($pts_lim['min']) ?> puan, ara toplamın (kargo hariç) en fazla %<?= (int)$pts_lim['pct'] ?>'i kadar kullanabilirsiniz.</div>
+                                <div class="input-group input-group-sm" style="max-width: 360px;">
+                                    <input type="number" name="points_use" id="pointsInput" class="form-control" min="0" step="1" placeholder="Kullanılacak puan" value="<?= e((string)(int)($_POST['points_use'] ?? '')) !== '0' ? e((string)(int)($_POST['points_use'] ?? '')) : '' ?>">
+                                    <button type="button" class="btn btn-outline-dark" id="btnPointsAll">Tümünü kullan</button>
+                                </div>
+                            </div>
+                            <div id="pointsMsg" class="fs-8 mb-4"></div>
+<?php endif; ?>
 
                             <div class="form-check mb-3">
                                 <input class="form-check-input" type="checkbox" name="accept_terms" value="1" id="acceptTerms" required>
@@ -403,7 +463,7 @@ track_view('checkout');
                 fd.append('cart_data', JSON.stringify(cart));
                 fd.append('coupon_code', couponInput ? couponInput.value.trim() : '');
                 const shipSel = document.querySelector('.js-ship:checked');
-                fd.append('shipping_option', shipSel ? shipSel.value : '');
+                fd.append('shipping_option', shipSel ? shipSel.value : '');<?= $pts_js_fd ?>
                 let q;
                 try {
                     const res = await fetch('cart_quote.php', { method: 'POST', body: fd, credentials: 'same-origin' });
@@ -429,14 +489,14 @@ track_view('checkout');
                 } else if (q.shipping > 0 && q.free_limit > q.net) {
                     html += `<div class="fs-8 text-muted mb-1">${money(q.free_limit - q.net)} daha ekleyin, kargo bedava olsun.</div>`;
                 }
-                html += `<div class="d-flex justify-content-between fs-5 fw-bold text-danger mt-2"><span>Toplam:</span><span>${money(q.total)}</span></div>`;
+                <?= $pts_js_row ?>html += `<div class="d-flex justify-content-between fs-5 fw-bold text-danger mt-2"><span>Toplam:</span><span>${money(<?= $pts_total_expr ?>)}</span></div>`;
                 if (q.discount > 0) {
                     html += `<div class="fs-7 text-success text-end">Toplam kazancınız: ${money(q.discount + (q.free_shipping ? q.free_shipping.amount : 0))}</div>`;
                 }
                 if (q.offers && q.offers.length) {
                     html += '<div class="mt-3 p-2 bg-warning bg-opacity-10 border border-warning rounded-3 fs-8"><div class="fw-bold mb-1"><i class="bi bi-megaphone-fill me-1"></i>Geçerli kampanyalar</div>' + q.offers.map(o => '• ' + escapeHtml(o)).join('<br>') + '</div>';
                 }
-                container.innerHTML = html;
+                container.innerHTML = html;<?= $pts_js_after ?>
                 if (couponMsg) {
                     const msgs = { ok: ['text-success', 'Kupon uygulandı.'], invalid: ['text-danger', 'Kupon kodu geçersiz veya süresi dolmuş.'], not_applicable: ['text-warning', 'Kupon geçerli ama sepetiniz kampanya şartlarını karşılamıyor.'] };
                     const m = msgs[q.coupon_status];
@@ -448,7 +508,7 @@ track_view('checkout');
             const applyBtn = document.getElementById('btnApplyCoupon');
             if (applyBtn) applyBtn.addEventListener('click', refreshQuote);
             if (couponInput) couponInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); refreshQuote(); } });
-            document.querySelectorAll('.js-ship').forEach(r => r.addEventListener('change', refreshQuote));
+            document.querySelectorAll('.js-ship').forEach(r => r.addEventListener('change', refreshQuote));<?= $pts_js_bind ?>
         });
     </script>
     <?= track_script() ?>

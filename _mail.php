@@ -251,10 +251,14 @@ function order_items_html($o) {
         $rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #f0f0f0">' . e($it['title'] ?: 'Kitap #' . $it['book_id']) . ' <span style="color:#888">× ' . (int)$it['quantity'] . '</span></td>'
             . '<td align="right" style="padding:8px 0;border-bottom:1px solid #f0f0f0;white-space:nowrap">' . e(format_price($it['total'])) . '</td></tr>';
     }
-    $sub = (float)$o['total_amount'] - (float)$o['shipping_amount'];
+    $pd = (float)($o['points_discount'] ?? 0);
+    $sub = (float)$o['total_amount'] - (float)$o['shipping_amount'] + $pd; // ara toplam puan indiriminden önceki tutardır
     $rows .= '<tr><td style="padding:6px 0;color:#666">Ara toplam</td><td align="right" style="padding:6px 0">' . e(format_price($sub)) . '</td></tr>';
     if ((float)($o['discount_amount'] ?? 0) > 0) {
         $rows .= '<tr><td style="padding:2px 0;color:#198754">Kampanya indirimi (dahil)</td><td align="right" style="padding:2px 0;color:#198754">-' . e(format_price($o['discount_amount'])) . '</td></tr>';
+    }
+    if ($pd > 0) {
+        $rows .= '<tr><td style="padding:2px 0;color:#198754">Puan indirimi (' . (int)$o['points_used'] . ' puan)</td><td align="right" style="padding:2px 0;color:#198754">-' . e(format_price($pd)) . '</td></tr>';
     }
     $rows .= '<tr><td style="padding:6px 0;color:#666">Kargo</td><td align="right" style="padding:6px 0">' . ((float)$o['shipping_amount'] > 0 ? e(format_price($o['shipping_amount'])) : 'Ücretsiz') . '</td></tr>';
     $rows .= '<tr><td style="padding:10px 0;font-weight:bold;font-size:16px;border-top:2px solid #222">Toplam</td><td align="right" style="padding:10px 0;font-weight:bold;font-size:16px;color:#dc3545;border-top:2px solid #222">' . e(format_price($o['total_amount'])) . '</td></tr>';
@@ -267,6 +271,7 @@ function order_items_text($o) {
         $t .= '- ' . ($it['title'] ?: 'Kitap #' . $it['book_id']) . ' x' . (int)$it['quantity'] . ': ' . format_price($it['total']) . "\n";
     }
     if ((float)($o['discount_amount'] ?? 0) > 0) $t .= 'Kampanya indirimi (dahil): -' . format_price($o['discount_amount']) . "\n";
+    if ((float)($o['points_discount'] ?? 0) > 0) $t .= 'Puan indirimi (' . (int)$o['points_used'] . ' puan): -' . format_price($o['points_discount']) . "\n";
     $t .= 'Kargo: ' . ((float)$o['shipping_amount'] > 0 ? format_price($o['shipping_amount']) : 'Ücretsiz') . "\n";
     return $t . 'TOPLAM: ' . format_price($o['total_amount']) . "\n";
 }

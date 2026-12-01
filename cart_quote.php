@@ -30,7 +30,24 @@ foreach (campaigns_active() as $c) {
     }
 }
 
-echo json_encode($quote + [
+// Puanla ödeme (yalnızca ayardan açıksa ve üye girişliyse): sunucu, istenen puanın indirimini ve kuralları hesaplar
+$points_part = [];
+if (bp_pay_on() && ($pts_user = bp_member())) {
+    $lim = bp_limits((int)$pts_user['id'], $quote['net']);
+    $used = 0;
+    $disc = 0.0;
+    $perr = '';
+    try {
+        $plan = bp_plan((int)$pts_user['id'], (int)($_POST['points_use'] ?? 0), $quote['net']);
+        $used = $plan['points'];
+        $disc = $plan['discount'];
+    } catch (BlogPointsException $ex) {
+        $perr = $ex->getMessage();
+    }
+    $points_part = ['points' => ['spendable' => $lim['spendable'], 'min' => $lim['min'], 'max' => $lim['max'], 'used' => $used, 'discount' => $disc, 'error' => $perr, 'total' => round($quote['total'] - $disc, 2)]];
+}
+
+echo json_encode($quote + $points_part + [
     'lines'      => array_map(function ($l) {
         return ['id' => (int)$l['id'], 'title' => $l['title'], 'qty' => $l['qty'], 'price' => $l['price'], 'total' => $l['total'], 'discount' => $l['discount'], 'net' => $l['net']];
     }, $lines),
