@@ -30,9 +30,21 @@ if ($sc_sqlite) {
     ];
     $first_time = !in_array('auto_rule', $have, true);
     foreach ($cols as $c => $t) {
-        if (!in_array($c, $have, true)) $pdo->exec("ALTER TABLE showcases ADD COLUMN {$c} {$t}");
+        // Yayından hemen sonra aynı anda gelen istekler aynı sütunu eklemeye çalışırsa ikincisi hata vermesin
+        if (!in_array($c, $have, true)) { try { $pdo->exec("ALTER TABLE showcases ADD COLUMN {$c} {$t}"); } catch (Throwable $e) {} }
     }
     if (!$first_time) return;
+    // Eski aktarım her yeni kitabı Vitrindekiler ve Yeni Ürünler'e elle ekliyordu (binlerce satır): elle seçilen sayılıp otomatik
+    // doldurmanın önüne geçmesinler. Sahaf kitaplarının bu iki vitrindeki bağları silinir; Yeniçeri kitaplarından 24'ten fazla
+    // bağ varsa (elle seçilmiş olamayacak kadar çok) onlar da silinir.
+    try {
+        foreach ($pdo->query("SELECT id FROM showcases WHERE slug IN ('vitrindekiler', 'yeni-urunler')")->fetchAll() as $lr) {
+            $sid = (int)$lr['id'];
+            $pdo->exec("DELETE FROM book_showcase WHERE showcase_id = {$sid} AND book_id IN (SELECT id FROM books WHERE store_id IS NOT NULL)");
+            $left = (int)$pdo->query("SELECT COUNT(*) FROM book_showcase WHERE showcase_id = {$sid}")->fetchColumn();
+            if ($left > 24) $pdo->exec("DELETE FROM book_showcase WHERE showcase_id = {$sid}");
+        }
+    } catch (Throwable $e) {}
     $pdo->exec("UPDATE showcases SET sort_order = id");
     // bi-sparkles kullanılan ikon sürümünde (1.11.1) yok, boş görünüyordu
     $pdo->exec("UPDATE showcases SET icon = 'bi-lightbulb-fill' WHERE icon = 'bi-sparkles'");
@@ -183,8 +195,11 @@ function showcase_candidates($sc, $home_scope, $use_cache = true) {
         if ($age < 3600) return $ids;
         // Süresi dolmuş: eski liste hemen sunulur; yenilemeyi tek bir istek, yanıt gittikten sonra yapar
         if ($age < 86400 * 2) {
+            // mod_php'de yanıt erken kapatılamaz: kapanış işi ziyaretçiyi bekletir. Bu yüzden bir istek en fazla BİR bölümü yeniler.
+            if (!empty($GLOBALS['showcase_rebuild_queued'])) return $ids;
             $lock = db_query("UPDATE showcase_cache SET lock_at = ? WHERE showcase_id = ? AND lock_at < ?", [$now, (int)$sc['id'], $now - 120]);
             if ($lock->rowCount() > 0) {
+                $GLOBALS['showcase_rebuild_queued'] = true;
                 register_shutdown_function(function () use ($sc, $home_scope) {
                     if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
                     showcase_cache_rebuild($sc, $home_scope);
@@ -200,12 +215,16 @@ function showcase_cache_rebuild($sc, $home_scope) {
     try {
         $ids = showcase_compute_candidates($sc, $home_scope);
         $key = md5(implode('|', [(string)$sc['auto_rule'], $sc['rule_value'] ?? '', (int)!empty($sc['only_cover']), $home_scope, $sc['auto_rule'] === 'random_daily' ? date('Ymd') : '']));
-        db_query("DELETE FROM showcase_cache WHERE showcase_id = ?", [(int)$sc['id']]);
-        db_query("INSERT INTO showcase_cache (showcase_id, cache_key, book_ids, built_at, lock_at) VALUES (?, ?, ?, ?, 0)", [(int)$sc['id'], $key, implode(',', $ids), time()]);
-        return $ids;
     } catch (Throwable $e) {
         return [];
     }
+    // Yazma başarısız olsa da hesaplanan liste döner (bölüm boş görünmesin). Süreler 0-10 dk kaydırılır: bölümler aynı anda bayatlamasın.
+    try {
+        global $pdo;
+        $verb = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR REPLACE' : 'REPLACE';
+        db_query("{$verb} INTO showcase_cache (showcase_id, cache_key, book_ids, built_at, lock_at) VALUES (?, ?, ?, ?, 0)", [(int)$sc['id'], $key, implode(',', $ids), time() - mt_rand(0, 600)]);
+    } catch (Throwable $e) {}
+    return $ids;
 }
 
 /**
@@ -225,6 +244,11 @@ function showcase_books($sc, $home_scope, $opts = []) {
     if (count($ids) < $limit && (string)($sc['auto_rule'] ?? '') !== '') {
         $have = array_flip($ids);
         $cand = showcase_candidates($sc, $home_scope, $opts['cache'] ?? true);
+        // Önbellekteki adaylardan satılmış/kaldırılmış olanlar ŞİMDİ elenir (sonra kesilirse bölüm eksik kalırdı)
+        if ($cand) {
+            $live = array_flip(array_map('intval', array_column(db_fetch_all("SELECT b.id FROM books b WHERE b.id IN (" . implode(',', array_map('intval', $cand)) . ") AND {$f}"), 'id')));
+            $cand = array_values(array_filter($cand, function ($id) use ($live) { return isset($live[(int)$id]); }));
+        }
         foreach ([false, true] as $allow_shown) { // önce henüz gösterilmemişler, yetmezse tekrar edilenler
             foreach ($cand as $id) {
                 if (count($ids) >= $limit) break 2;
