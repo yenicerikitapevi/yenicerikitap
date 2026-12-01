@@ -29,13 +29,22 @@ ErrorDocument 404 /404.php
 
     # 2) Site haritası
     RewriteRule ^sitemap\.xml$ sitemap.php [L,QSA]
-    RewriteRule ^sitemap-(books|pages|categories|authors)(?:-(\d+))?\.xml$ sitemap.php?part=$1&n=$2 [L,QSA]
+    RewriteRule ^sitemap-(books|pages|categories|authors|blog)(?:-(\d+))?\.xml$ sitemap.php?part=$1&n=$2 [L,QSA]
 
     # 3) Okunabilir adresler
     RewriteRule ^kitap/([^/]+)/?$ detail.php?slug=$1 [L,QSA,B]
     RewriteRule ^kategori/(.+?)/?$ category.php?slug=$1 [L,QSA,B]
     RewriteRule ^yazar/([^/]+)/?$ yazar.php?slug=$1 [L,QSA,B]
     RewriteRule ^siparis-takip/?$ siparis-takip.php [L,QSA]
+
+    # Blog: eski /blog.php adresi /blog'a 301 (THE_REQUEST yalnızca tarayıcının istediği adrese bakar, iç yönlendirmede döngü olmaz)
+    RewriteCond %{THE_REQUEST} \s/blog\.php[?\s]
+    RewriteRule ^blog\.php$ /blog [R=301,L]
+    RewriteRule ^blog/?$ blog.php [L,QSA]
+    RewriteRule ^blog/rss/?$ blog-rss.php [L]
+    RewriteRule ^blog/kategori/([^/]+)/?$ blog.php?kategori=$1 [L,QSA,B]
+    RewriteRule ^blog/etiket/([^/]+)/?$ blog.php?etiket=$1 [L,QSA,B]
+    RewriteRule ^blog/([^/]+)/?$ blog-yazi.php?slug=$1 [L,QSA,B]
 
     # 4) Eski site adresleri (Google'da kalanlar) → eşleştirilip 301
     RewriteRule ^(urun|sayfa)(?:/(.*))?$ legacy.php?type=$1&path=$2 [L,QSA,B]
