@@ -129,6 +129,7 @@ $step_keys = array_keys($steps);
                 <?php foreach ($order['items'] as $it): ?>
                     <div class="d-flex justify-content-between fs-7 py-1 border-bottom"><span><?= e($it['title'] ?: 'Kitap #' . $it['book_id']) ?> <span class="text-muted">× <?= (int)$it['quantity'] ?></span></span><span class="fw-semibold"><?= format_price($it['total']) ?></span></div>
                 <?php endforeach; ?>
+                <?php if ((float)($order['points_discount'] ?? 0) > 0): ?><div class="d-flex justify-content-between fs-7 pt-2 text-success"><span><i class="bi bi-stars me-1"></i>Puan indirimi (<?= (int)$order['points_used'] ?> puan)</span><span>-<?= format_price($order['points_discount']) ?></span></div><?php endif; ?>
                 <div class="d-flex justify-content-between fs-7 pt-2"><span>Kargo</span><span><?= (float)$order['shipping_amount'] > 0 ? format_price($order['shipping_amount']) : 'Ücretsiz' ?></span></div>
                 <div class="d-flex justify-content-between fw-bold pt-1"><span>Toplam</span><span class="text-danger"><?= format_price($order['total_amount']) ?></span></div>
                 <div class="fs-8 text-muted mt-3"><b>Teslimat adresi:</b> <?= e($order['shipping_address']) ?></div>

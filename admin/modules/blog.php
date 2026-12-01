@@ -12,6 +12,25 @@ $now = blog_now();
 /* ------------------------------------------------------------------ */
 /* İşlemler                                                            */
 /* ------------------------------------------------------------------ */
+// Üye yazısını onayla / reddet (red nedeni zorunlu)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(($_POST['action'] ?? ''), ['approve', 'reject'], true)) {
+    if (!blog_csrf_ok()) {
+        set_flash('danger', 'Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.');
+        redirect($base_url);
+    }
+    $pid = (int)($_POST['id'] ?? 0);
+    if ($_POST['action'] === 'approve') {
+        $r = bp_review_approve($pid);
+        if ($r['ok']) log_action('Üye Yazısı Onaylandı', 'Blog', $pid, $r['msg']);
+        set_flash($r['ok'] ? ($r['warn'] ? 'warning' : 'success') : 'danger', $r['msg'] . ($r['warn'] ? ' ' . implode(' | ', $r['warn']) : ''));
+    } else {
+        $r = bp_review_reject($pid, (string)($_POST['reason'] ?? ''));
+        if ($r['ok']) log_action('Üye Yazısı Reddedildi', 'Blog', $pid, mb_substr((string)($_POST['reason'] ?? ''), 0, 200, 'UTF-8'));
+        set_flash($r['ok'] ? 'success' : 'danger', $r['msg']);
+    }
+    redirect($base_url . '&durum=bekleyen');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
     if (!blog_csrf_ok()) {
         set_flash('danger', 'Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.');
@@ -19,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     }
     $del = db_fetch("SELECT id, title, cover_image, content FROM blog_posts WHERE id = ?", [(int)($_POST['id'] ?? 0)]);
     if ($del) {
+        bp_post_revoke((int)$del['id']); // üye yazısıysa verilen puan geri alınır (kayıt defterde kalır)
         db_query("DELETE FROM blog_posts WHERE id = ?", [$del['id']]);
         blog_delete_image($del['cover_image']);
         foreach (blog_content_images($del['content']) as $img) blog_delete_image($img);
@@ -46,6 +66,8 @@ if ($is_form) {
         }
         $post = array_merge($post, $row);
     }
+    $is_member_post = $edit_id > 0 && ($post['author_type'] ?? '') === 'member';
+    $old_status = (string)$post['status'];
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save') {
         if (!blog_csrf_ok()) {
@@ -63,8 +85,10 @@ if ($is_form) {
         $post['seo_title']   = $in('seo_title', 70);
         $post['seo_description'] = $in('seo_description', 170);
         $post['is_featured'] = !empty($_POST['is_featured']) ? 1 : 0;
-        $post['status']      = (($_POST['status'] ?? '') === 'yayinda') ? 'yayinda' : 'taslak';
-        $post['content']     = blog_sanitize_html((string)($_POST['content'] ?? ''));
+        // 'onay_bekliyor' / 'reddedildi' yalnızca yazı zaten o durumdaysa korunabilir
+        $st_in = (string)($_POST['status'] ?? '');
+        $post['status']      = $st_in === 'yayinda' ? 'yayinda' : (in_array($old_status, ['onay_bekliyor', 'reddedildi'], true) && $st_in === $old_status ? $old_status : 'taslak');
+        $post['content']     = blog_sanitize_html((string)($_POST['content'] ?? ''), $is_member_post);
         $cat = (int)($_POST['category_id'] ?? 0);
         $post['category_id'] = ($cat > 0 && db_fetch("SELECT id FROM blog_categories WHERE id = ?", [$cat])) ? $cat : null;
 
@@ -140,10 +164,22 @@ if ($is_form) {
                 if (!in_array($img, $kept, true)) blog_delete_image($img);
             }
             log_action($edit_id ? 'Blog Yazısı Güncellendi' : 'Blog Yazısı Eklendi', 'Blog', $saved_id, $post['title'] . ' (' . $post['status'] . ')');
+            $pt_warn = '';
+            if ($is_member_post) {
+                // Üye yazısı: yayındaysa puan ver, yayından kalktıysa geri al; onay bekleyen yazı buradan yayınlandıysa üyeye haber ver
+                $aw = bp_sync_post($saved_id);
+                if ($aw && $aw['status'] === 'verildi' && !empty($aw['new'])) $pt_warn = ' ' . bp_fmt($aw['points']) . ' puan tanımlandı.';
+                elseif ($aw && in_array($aw['status'], ['verilmedi', 'bekliyor'], true)) $pt_warn = ' Puan verilmedi: ' . $aw['note'] . '.';
+                if ($post['status'] === 'yayinda' && in_array($old_status, ['onay_bekliyor', 'reddedildi'], true)) {
+                    try { bp_notify_member_review($saved_id, true, '', $aw); } catch (Throwable $ex) { error_log('[Yeniceri] ' . $ex->getMessage()); }
+                }
+            }
             if ($post['status'] === 'taslak') $msg = 'Taslak kaydedildi.';
+            elseif ($post['status'] === 'onay_bekliyor') $msg = 'Yazı onay bekliyor durumunda kaydedildi.';
+            elseif ($post['status'] === 'reddedildi') $msg = 'Yazı reddedilmiş olarak kaydedildi.';
             elseif ($post['published_at'] > $now) $msg = 'Yazı ' . blog_local($post['published_at'], 'd.m.Y H:i') . ' tarihinde yayınlanacak.';
             else $msg = 'Yazı yayında.';
-            set_flash('success', $msg);
+            set_flash('success', $msg . $pt_warn);
             redirect($base_url . '&edit=' . $saved_id);
         }
         $post['cover_image'] = $old_cover; // hata varsa eski kapak bilgisi korunur
@@ -246,7 +282,10 @@ if ($is_form):
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold mb-3">Yayın</h6>
                 <div class="btn-group w-100 mb-3" role="group">
-                    <input type="radio" class="btn-check" name="status" id="stT" value="taslak" <?= $post['status'] !== 'yayinda' ? 'checked' : '' ?>><label class="btn btn-outline-secondary" for="stT">Taslak</label>
+                    <?php if (in_array($post['status'], ['onay_bekliyor', 'reddedildi'], true)): ?>
+                        <input type="radio" class="btn-check" name="status" id="stO" value="<?= e($post['status']) ?>" checked><label class="btn btn-outline-warning" for="stO"><?= $post['status'] === 'onay_bekliyor' ? 'Onay bekliyor' : 'Reddedildi' ?></label>
+                    <?php endif; ?>
+                    <input type="radio" class="btn-check" name="status" id="stT" value="taslak" <?= !in_array($post['status'], ['yayinda', 'onay_bekliyor', 'reddedildi'], true) ? 'checked' : '' ?>><label class="btn btn-outline-secondary" for="stT">Taslak</label>
                     <input type="radio" class="btn-check" name="status" id="stY" value="yayinda" <?= $post['status'] === 'yayinda' ? 'checked' : '' ?>><label class="btn btn-outline-danger" for="stY">Yayınla</label>
                 </div>
                 <label class="form-label fs-7 fw-semibold" for="blPub">Yayın tarihi <span class="text-muted fw-normal">(Türkiye saati)</span></label>
@@ -255,7 +294,9 @@ if ($is_form):
                 <?php if ($edit_id): ?>
                     <div class="fs-8 mb-3">
                         Durum:
-                        <?php if ($post['status'] !== 'yayinda'): ?><span class="badge bg-secondary">Taslak</span>
+                        <?php if ($post['status'] === 'onay_bekliyor'): ?><span class="badge bg-warning text-dark">Onay bekliyor</span>
+                        <?php elseif ($post['status'] === 'reddedildi'): ?><span class="badge bg-danger">Reddedildi</span>
+                        <?php elseif ($post['status'] !== 'yayinda'): ?><span class="badge bg-secondary">Taslak</span>
                         <?php elseif ($post['published_at'] > $now): ?><span class="badge bg-warning text-dark">Zamanlanmış</span>
                         <?php else: ?><span class="badge bg-success">Yayında</span><?php endif; ?>
                     </div>
@@ -263,6 +304,17 @@ if ($is_form):
                 <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_featured" value="1" id="blFeat" <?= $post['is_featured'] ? 'checked' : '' ?>><label class="form-check-label fs-7" for="blFeat">Blog ana sayfasında öne çıkar <span class="text-muted">(tek yazı)</span></label></div>
                 <button class="btn btn-danger rounded-pill w-100" type="submit">Kaydet</button>
             </div>
+
+            <?php if ($is_member_post): ?>
+                <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 fs-8">
+                    <h6 class="fw-bold mb-2">Üye yazısı</h6>
+                    <div>Üye no: <b>#<?= (int)$post['author_user_id'] ?></b> · yazıda görünen ad: <b><?= e($post['author_name']) ?></b></div>
+                    <?php if (!empty($post['quality_flag'])): ?><div class="text-danger mt-1"><b>Kalite uyarısı:</b> <?= e($post['quality_flag']) ?> (puan verilmez; yayınlayabilirsiniz)</div><?php endif; ?>
+                    <?php if (!empty($post['review_note'])): ?><div class="mt-1">Red nedeni: <?= e($post['review_note']) ?></div><?php endif; ?>
+                    <?php if (($post['points_status'] ?? '') === 'verildi'): ?><div class="mt-1 text-success">Verilen puan: <?= bp_fmt($post['points_awarded']) ?></div><?php elseif (!empty($post['points_note'])): ?><div class="mt-1 text-muted">Puan: <?= e($post['points_note']) ?></div><?php endif; ?>
+                    <div class="text-muted mt-1">Dış bağlantılar rel="nofollow ugc noopener" ile yayınlanır.</div>
+                </div>
+            <?php endif; ?>
 
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold mb-3">Kapak görseli</h6>
@@ -465,6 +517,7 @@ $ara = trim(sanitize($_GET['q'] ?? ''));
 $where = ['1=1'];
 $args = [];
 if ($durum === 'taslak')     { $where[] = "p.status = 'taslak'"; }
+elseif ($durum === 'bekleyen') { $where[] = "p.status = 'onay_bekliyor'"; }
 elseif ($durum === 'yayinda') { $where[] = "p.status = 'yayinda' AND p.published_at <= ?"; $args[] = $now; }
 elseif ($durum === 'planli')  { $where[] = "p.status = 'yayinda' AND p.published_at > ?"; $args[] = $now; }
 else { $durum = ''; }
@@ -474,7 +527,8 @@ if ($ara !== '') {
     foreach ($vars as $v) { $or[] = "p.title LIKE ? ESCAPE '\\'"; $args[] = '%' . addcslashes($v, '%_\\') . '%'; }
     $where[] = '(' . implode(' OR ', $or) . ')';
 }
-$posts = db_fetch_all("SELECT p.id, p.title, p.slug, p.status, p.published_at, p.updated_at, p.is_featured, p.cover_image, p.word_count, c.name AS cat_name
+bp_sweep();
+$posts = db_fetch_all("SELECT p.id, p.title, p.slug, p.status, p.published_at, p.updated_at, p.is_featured, p.cover_image, p.word_count, p.author_type, p.author_name, p.author_user_id, p.quality_flag, p.points_status, p.points_awarded, c.name AS cat_name
                        FROM blog_posts p LEFT JOIN blog_categories c ON c.id = p.category_id
                        WHERE " . implode(' AND ', $where) . " ORDER BY COALESCE(p.published_at, p.updated_at) DESC, p.id DESC", $args);
 $counts = [
@@ -482,8 +536,9 @@ $counts = [
     'yayinda' => (int)db_fetch("SELECT COUNT(*) AS c FROM blog_posts WHERE status = 'yayinda' AND published_at <= ?", [$now])['c'],
     'planli' => (int)db_fetch("SELECT COUNT(*) AS c FROM blog_posts WHERE status = 'yayinda' AND published_at > ?", [$now])['c'],
     'taslak' => (int)db_fetch("SELECT COUNT(*) AS c FROM blog_posts WHERE status = 'taslak'")['c'],
+    'bekleyen' => (int)db_fetch("SELECT COUNT(*) AS c FROM blog_posts WHERE status = 'onay_bekliyor'")['c'],
 ];
-$tabs = ['' => 'Tümü', 'yayinda' => 'Yayında', 'planli' => 'Zamanlanmış', 'taslak' => 'Taslak'];
+$tabs = ['' => 'Tümü', 'yayinda' => 'Yayında', 'planli' => 'Zamanlanmış', 'taslak' => 'Taslak', 'bekleyen' => 'Onay bekleyen'];
 ?>
 <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
@@ -491,6 +546,7 @@ $tabs = ['' => 'Tümü', 'yayinda' => 'Yayında', 'planli' => 'Zamanlanmış', '
         <p class="text-muted fs-7 mb-0">Yazılar <a href="/blog" target="_blank" rel="noopener">/blog</a> adresinde yayınlanır. Zamanlanmış yazılar tarihi gelince kendiliğinden görünür.</p>
     </div>
     <div class="d-flex gap-2">
+        <a href="index.php?p=BlogPoints" class="btn btn-outline-dark btn-sm rounded-pill px-3"><i class="bi bi-stars me-1"></i>Üye yazıları ve puanlar</a>
         <a href="index.php?p=BlogCategories" class="btn btn-outline-dark btn-sm rounded-pill px-3"><i class="bi bi-tags me-1"></i>Kategoriler</a>
         <a href="<?= e($base_url) ?>&new=1" class="btn btn-danger btn-sm rounded-pill px-3"><i class="bi bi-plus-lg me-1"></i>Yeni yazı</a>
     </div>
@@ -522,14 +578,19 @@ $tabs = ['' => 'Tümü', 'yayinda' => 'Yayında', 'planli' => 'Zamanlanmış', '
                     <td>
                         <a href="<?= e($base_url . '&edit=' . (int)$p['id']) ?>" class="fw-bold text-dark text-decoration-none"><?= e($p['title']) ?></a>
                         <?php if ($p['is_featured']): ?> <span class="badge bg-danger bg-opacity-10 text-danger">Öne çıkan</span><?php endif; ?>
-                        <div class="fs-8 text-muted"><?= (int)$p['word_count'] ?> kelime</div>
+                        <div class="fs-8 text-muted"><?= (int)$p['word_count'] ?> kelime<?= $p['author_type'] === 'member' ? ' · <i class="bi bi-person"></i> üye #' . (int)$p['author_user_id'] . ' (' . e($p['author_name']) . ')' : '' ?></div>
+                        <?php if (!empty($p['quality_flag']) && $p['status'] === 'onay_bekliyor'): ?><div class="fs-8 text-danger"><i class="bi bi-exclamation-triangle"></i> <?= e($p['quality_flag']) ?></div><?php endif; ?>
                     </td>
-                    <td><?= $p['status'] === 'taslak' ? '<span class="badge bg-secondary">Taslak</span>' : ($live ? '<span class="badge bg-success">Yayında</span>' : '<span class="badge bg-warning text-dark">Zamanlanmış</span>') ?></td>
+                    <td><?= $p['status'] === 'onay_bekliyor' ? '<span class="badge bg-warning text-dark">Onay bekliyor</span>' : ($p['status'] === 'reddedildi' ? '<span class="badge bg-danger">Reddedildi</span>' : ($p['status'] === 'taslak' ? '<span class="badge bg-secondary">Taslak</span>' : ($live ? '<span class="badge bg-success">Yayında</span>' : '<span class="badge bg-warning text-dark">Zamanlanmış</span>'))) ?></td>
                     <td><?= e($p['cat_name'] ?: '-') ?></td>
                     <td class="text-nowrap"><?= e($p['published_at'] ? blog_local($p['published_at'], 'd.m.Y H:i') : blog_local($p['updated_at'], 'd.m.Y H:i')) ?></td>
                     <td class="pe-3 text-end text-nowrap">
                         <a class="btn btn-sm btn-outline-dark" href="<?= e($base_url . '&edit=' . (int)$p['id']) ?>">Düzenle</a>
                         <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" href="<?= e(blog_url($p['slug'])) ?>"><?= $live ? 'Gör' : 'Önizle' ?></a>
+                        <?php if ($p['status'] === 'onay_bekliyor'): ?>
+                            <form method="POST" class="d-inline"><input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="approve"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><button class="btn btn-sm btn-success">Onayla</button></form>
+                            <form method="POST" class="d-inline" onsubmit="var r = prompt('Red nedeni (üyeye e-postayla iletilir):'); if (!r || !r.trim()) return false; this.reason.value = r; return true;"><input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="reject"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="reason" value=""><button class="btn btn-sm btn-outline-warning">Reddet</button></form>
+                        <?php endif; ?>
                         <form method="POST" class="d-inline" onsubmit="return confirm('Bu yazı ve görselleri kalıcı olarak silinsin mi?');">
                             <input type="hidden" name="csrf" value="<?= e($csrf) ?>"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                             <button class="btn btn-sm btn-outline-danger">Sil</button>

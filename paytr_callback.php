@@ -48,6 +48,13 @@ if ($_POST['status'] === 'success') {
         db_query("UPDATE orders SET status = 'Hazırlanıyor' WHERE id = ?", [$order['id']]);
         db_query("UPDATE transactions SET status = 'Onaylandı', gateway_response = ? WHERE order_id = ?", [$msg . ' - İPTAL SONRASI GELDİ, STOĞU KONTROL EDİN', $order['id']]);
         log_action('PayTR Geç Ödeme', 'Orders', $order['id'], "Otomatik iptal edilen {$order['order_number']} siparişine ödeme geldi; sipariş yeniden açıldı, stoğu kontrol edin.");
+        // İptalde iade edilen puan, sipariş yeniden açıldığı için tekrar düşülür (bakiye yetmezse eksiye geçer, kayıt düşülür)
+        if ((int)($order['points_used'] ?? 0) > 0) {
+            $rd = bp_redebit_order($order['id']);
+            if ($rd['done'] && $rd['shortfall'] > 0) {
+                log_action('Puan Yeniden Düşme: Bakiye Yetersiz', 'Orders', $order['id'], "{$order['order_number']} geç ödeme ile yeniden açıldı; {$rd['points']} puan tekrar düşüldü, üyenin bakiyesi {$rd['shortfall']} puan eksiye geçti.");
+            }
+        }
     }
 } else {
     $reason = 'PayTR RED - Kod: ' . ($_POST['failed_reason_code'] ?? '-') . ' - ' . ($_POST['failed_reason_msg'] ?? '');

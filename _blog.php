@@ -171,8 +171,8 @@ function blog_site_host() {
     return strtolower((string)parse_url(CANONICAL_URL, PHP_URL_HOST));
 }
 
-/** Editörden gelen HTML'i izin verilen etiket ve özelliklere göre temizler (beyaz liste) */
-function blog_sanitize_html($html) {
+/** Editörden gelen HTML'i izin verilen etiket ve özelliklere göre temizler (beyaz liste). $ugc: üye yazısı (dış bağlantılara rel="nofollow ugc noopener") */
+function blog_sanitize_html($html, $ugc = false) {
     $allowed = [
         'p' => [], 'br' => [], 'hr' => [], 'h2' => [], 'h3' => [], 'h4' => [],
         'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [], 's' => [],
@@ -191,7 +191,7 @@ function blog_sanitize_html($html) {
     $root = $doc->getElementById('blog-root');
     if (!$root) return '';
 
-    $walk = function (DOMNode $node) use (&$walk, $allowed, $drop, $host) {
+    $walk = function (DOMNode $node) use (&$walk, $allowed, $drop, $host, $ugc) {
         for ($i = $node->childNodes->length - 1; $i >= 0; $i--) {
             $child = $node->childNodes->item($i);
             if ($child instanceof DOMComment || $child instanceof DOMProcessingInstruction || $child instanceof DOMCdataSection) { $node->removeChild($child); continue; }
@@ -212,6 +212,8 @@ function blog_sanitize_html($html) {
                 if ($name === 'href') {
                     // yalnızca http(s), site içi yol, #, mailto, tel; "//site" ve "/\site" (başka siteye gider) yasak
                     $ok = preg_match('~^(https?://|#|mailto:|tel:)~i', $val) || (preg_match('~^/~', $val) && !preg_match('~^/[/\\\\]~', $val));
+                    // kullanıcı bilgisi içeren adres (https://site.com:x@baska.site) başka siteye gider ama site içi görünür: yasak
+                    if ($ok && preg_match('~^https?://[^/?#]*@~i', $val)) $ok = false;
                     if (!$ok) { $child->removeAttribute($attr->name); continue; }
                 } elseif ($name === 'src') {
                     $ok = preg_match('~^https?://~i', $val) || (preg_match('~^/~', $val) && !preg_match('~^/[/\\\\]~', $val));
@@ -235,7 +237,7 @@ function blog_sanitize_html($html) {
                 $href = $child->getAttribute('href');
                 if (preg_match('~^https?://([^/:?#]+)~i', $href, $m) && strcasecmp(preg_replace('/^www\./i', '', $m[1]), preg_replace('/^www\./i', '', $host)) !== 0) {
                     $child->setAttribute('target', '_blank');
-                    $child->setAttribute('rel', 'noopener noreferrer nofollow');
+                    $child->setAttribute('rel', $ugc ? 'nofollow ugc noopener' : 'noopener noreferrer nofollow');
                 } else {
                     $child->removeAttribute('rel');
                     if ($child->getAttribute('target') !== '_blank') $child->removeAttribute('target');

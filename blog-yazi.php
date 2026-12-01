@@ -19,7 +19,10 @@ if (!$post || (!$live && !$preview)) {
 if ($live) track_view('blog');
 
 // İçerik: kitap kartları + içindekiler
-[$html, $books] = blog_render_shortcodes($post['content']);
+// Üye yazılarında kitap kartı kısa kodu çalışmaz (iç içe yazılarak temizlemeden kaçırılmış olsa bile)
+[$html, $books] = (($post['author_type'] ?? '') === 'member')
+    ? [preg_replace('~\[kitap[^\]]*\]~i', '', $post['content']), []]
+    : blog_render_shortcodes($post['content']);
 [$html, $toc]   = blog_build_toc($html);
 $minutes = blog_reading_minutes($post['content']);
 $tags    = blog_tags_array($post['tags']);
@@ -59,7 +62,7 @@ $posting = [
     'url' => $url, 'mainEntityOfPage' => $url, 'inLanguage' => 'tr-TR',
     'datePublished' => $post['published_at'] ? gmdate('c', strtotime($post['published_at'] . ' UTC')) : null,
     'dateModified'  => gmdate('c', strtotime(($post['updated_at'] ?: $post['published_at']) . ' UTC')),
-    'author'    => ['@type' => 'Organization', 'name' => $author],
+    'author'    => ['@type' => ($post['author_type'] ?? '') === 'member' ? 'Person' : 'Organization', 'name' => $author],
     'publisher' => ['@type' => 'Organization', 'name' => SEO_BRAND, 'logo' => ['@type' => 'ImageObject', 'url' => abs_url('assets/images/logo_horizontal.png')]],
     'timeRequired' => 'PT' . $minutes . 'M',
 ];
@@ -116,7 +119,7 @@ $pubDate = $post['published_at'] ?: $post['created_at'];
         <?php if ($preview): ?>
             <div class="bl-preview">
                 <strong>Önizleme:</strong> bu yazı henüz yayında değil
-                (<?= $post['status'] === 'yayinda' ? e(blog_local($post['published_at'], 'd.m.Y H:i')) . ' tarihinde yayınlanacak' : 'taslak' ?>); ziyaretçiler göremez.
+                (<?= $post['status'] === 'yayinda' ? e(blog_local($post['published_at'], 'd.m.Y H:i')) . ' tarihinde yayınlanacak' : ($post['status'] === 'onay_bekliyor' ? 'üye yazısı, onay bekliyor' : ($post['status'] === 'reddedildi' ? 'reddedildi' : 'taslak')) ?>); ziyaretçiler göremez.
                 <a href="/admin/index.php?p=Blog&amp;edit=<?= (int)$post['id'] ?>">Düzenle</a>
             </div>
         <?php endif; ?>
@@ -131,7 +134,7 @@ $pubDate = $post['published_at'] ?: $post['created_at'];
             <h1><?= e($post['title']) ?></h1>
             <?php if ($post['excerpt']): ?><p class="bl-lead"><?= e($post['excerpt']) ?></p><?php endif; ?>
             <div class="bl-byline">
-                <strong><?= e($author) ?></strong><span>·</span>
+                <strong><?= e($author) ?></strong><?php if (($post['author_type'] ?? '') === 'member'): ?><span>·</span><span>Okur yazısı</span><?php endif; ?><span>·</span>
                 <time datetime="<?= e(gmdate('c', strtotime($pubDate . ' UTC'))) ?>"><?= e(blog_date_tr($pubDate)) ?></time><span>·</span>
                 <span><?= (int)$minutes ?> dk okuma</span>
             </div>
