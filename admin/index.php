@@ -10,6 +10,7 @@ $allowed_pages = [
     'FrontPage'    => 'frontpage.php',
     'Reports'      => 'reports.php',
     'Products'     => 'products.php',
+    'Showcases'    => 'showcases.php',
     'BulkImport'   => 'bulkimport.php',
     'BulkImages'   => 'bulkimages.php',
     'Stores'       => 'stores.php',
@@ -85,6 +86,10 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
 
                 <a href="index.php?p=Products" class="nav-link <?= $current_p === 'Products' ? 'active' : '' ?>">
                     <i class="bi bi-book"></i> Kitap Yönetimi
+                </a>
+
+                <a href="index.php?p=Showcases" class="nav-link <?= $current_p === 'Showcases' ? 'active' : '' ?>">
+                    <i class="bi bi-stars"></i> Ana Sayfa Vitrinleri
                 </a>
 
                 <a href="index.php?p=BulkImport" class="nav-link <?= $current_p === 'BulkImport' ? 'active' : '' ?>">
@@ -182,6 +187,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                             'FrontPage' => 'Genel Bakış & İstatistikler',
                             'Reports' => 'Raporlar & Trafik Analizi',
                             'Products' => 'Kitap & Katalog Yönetimi',
+                            'Showcases' => 'Ana Sayfa Vitrinleri',
                             'BulkImport' => "Excel'den Toplu Kitap Ekle",
                             'BulkImages' => 'Toplu Görsel Yükleme',
                             'Stores' => 'Alt Dükkanlar & Satıcı Yönetimi',

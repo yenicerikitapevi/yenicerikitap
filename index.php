@@ -14,19 +14,15 @@ foreach ($settings_rows as $row) {
 // Ana sayfa yalnızca Yeniçeri Kitabevi'nin kendi kitaplarını gösterir; sahaf kitapları kendi vitrin sayfalarında
 // (Site Ayarları → "Ana sayfada sahaf kitaplarını da göster" ile değiştirilebilir)
 $home_scope = setting('home_show_store_books', '0') === '1' ? '' : ' AND b.store_id IS NULL';
-$showcases = db_fetch_all("SELECT * FROM showcases ORDER BY id ASC");
+// Bölümler sıra numarasına göre; her biri elle eklenenler + kurala göre otomatik kitaplarla dolar (boş bölüm gösterilmez)
+$showcases = db_fetch_all("SELECT * FROM showcases WHERE is_active = 1 ORDER BY sort_order ASC, id ASC");
 $showcase_books = [];
+$GLOBALS['showcase_shown'] = [];
 foreach ($showcases as $sc) {
-    $books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_name, s.name as store_name, s.slug as store_slug 
-                           FROM books b 
-                           JOIN book_showcase bs ON b.id = bs.book_id 
-                           LEFT JOIN authors a ON b.author_id = a.id 
-                           LEFT JOIN publishers p ON b.publisher_id = p.id 
-                           LEFT JOIN stores s ON b.store_id = s.id 
-                           WHERE bs.showcase_id = ? AND b.is_active = 1{$home_scope} 
-                           ORDER BY b.id DESC LIMIT 8", [$sc['id']]);
-    $showcase_books[$sc['id']] = $books;
+    $showcase_books[$sc['id']] = showcase_books($sc, $home_scope);
 }
+$showcases = array_values(array_filter($showcases, function ($sc) use ($showcase_books) { return !empty($showcase_books[$sc['id']]); }));
+$first_showcase_id = $showcases ? (int)$showcases[0]['id'] : 0;
 
 $collections = db_fetch_all("SELECT * FROM collections ORDER BY id ASC");
 $collection_books = [];
@@ -41,7 +37,13 @@ foreach ($collections as $col) {
 }
 // Sağdaki öne çıkan kitap: "Seçtiklerimiz" vitrininden, yoksa en yeni indirimli, yoksa en yeni kitap (sabit örnek metin yerine gerçek ürün)
 $featured_sql = "SELECT b.*, a.name as author_name FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.is_active = 1 AND b.stock > 0{$home_scope}";
-$featured = db_fetch($featured_sql . " AND b.id IN (SELECT book_id FROM book_showcase WHERE showcase_id = 5) ORDER BY b.id DESC LIMIT 1")
+// "Seçtiklerimiz" bölümünün (yoksa ilk bölümün) ilk kitabı
+$featured = null;
+foreach ($showcases as $sc) {
+    if ($sc['slug'] === 'sectiklerimiz' && $showcase_books[$sc['id']]) { $featured = $showcase_books[$sc['id']][0]; break; }
+}
+if (!$featured && $showcases) $featured = $showcase_books[$showcases[0]['id']][0];
+$featured = $featured
     ?: db_fetch($featured_sql . " AND b.old_price > b.price ORDER BY b.id DESC LIMIT 1")
     ?: db_fetch($featured_sql . " ORDER BY b.id DESC LIMIT 1");
 // Kitabı olmayan koleksiyonlar gösterilmez
@@ -154,7 +156,7 @@ track_view('home');
                             <h1 class="display-6 fw-extrabold text-white mb-2">Okuma Tutkunlarına Özel Fırsatlar!</h1>
                             <p class="text-light opacity-75 mb-4 fs-6">Klasik romanlar, tarih serileri ve dünya edebiyatının başyapıtlarında cazip fiyat avantajları.</p>
                             <div>
-                                <a href="#showcase_1" class="btn btn-danger btn-lg rounded-pill px-4 fw-bold shadow-lg">
+                                <a href="#showcase_<?= $first_showcase_id ?: 1 ?>" class="btn btn-danger btn-lg rounded-pill px-4 fw-bold shadow-lg">
                                     <i class="bi bi-bag-fill me-1"></i> Vitrindekileri Keşfet
                                 </a>
                             </div>
@@ -207,7 +209,7 @@ track_view('home');
                     <h3 class="section-title">
                         <i class="bi <?= e($sc['icon']) ?> text-danger me-2"></i> <?= e($sc['title']) ?>
                     </h3>
-                    <a href="category.php" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold">Tümünü Gör</a>
+                    <a href="<?= e(showcase_view_all_url($sc)) ?>" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold">Tümünü Gör</a>
                 </div>
 
                 <?php if ($sc['type'] === 'scroll'): ?>
