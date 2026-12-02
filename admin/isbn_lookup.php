@@ -17,15 +17,16 @@ try {
     $ih_site_db = false;
 }
 
-ih_require_admin();
+$ih_actor = ih_require_admin_or_store();
+$ih_is_store = $ih_actor['role'] === 'store';
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close(); // uzun arama sırasında panelin diğer sayfalarını kilitlemesin
 }
 
-/** Bu ISBN sitede kayıtlı mı? */
+/** Bu ISBN sitede kayıtlı mı? (Sahafa yalnızca kendi dükkânının kaydı gösterilir; diğer satıcıların kayıtları gizlidir.) */
 function ih_existing_book($isbn)
 {
-    global $ih_site_db;
+    global $ih_site_db, $ih_actor, $ih_is_store;
     if (!$ih_site_db) return null;
     try {
         $cands = [$isbn];
@@ -37,8 +38,16 @@ function ih_existing_book($isbn)
             $cands[] = $core . ($c === 10 ? 'X' : (string)$c);
         }
         $ph = implode(',', array_fill(0, count($cands), '?'));
-        $b = db_fetch("SELECT id, title, slug FROM books WHERE REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph) ORDER BY id LIMIT 1", $cands);
+        $sql = "SELECT id, title, slug FROM books WHERE REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph)";
+        if ($ih_is_store) {
+            $sql .= " AND store_id = ?";
+            $cands[] = (int)$ih_actor['store_id'];
+        }
+        $b = db_fetch($sql . " ORDER BY id LIMIT 1", $cands);
         if (!$b) return null;
+        if ($ih_is_store) {
+            return ['id' => (int)$b['id'], 'title' => $b['title'], 'edit_url' => 'kitap.php?id=' . (int)$b['id'], 'url' => null];
+        }
         return [
             'id' => (int)$b['id'], 'title' => $b['title'],
             'edit_url' => 'index.php?p=Products&action=edit&id=' . (int)$b['id'],
@@ -67,7 +76,7 @@ if (isset($_GET['config'])) {
     $cfg = ih_config();
     ih_json([
         'ok' => true,
-        'autosave' => $ih_site_db && function_exists('setting') && setting('isbn_autosave', '0') === '1',
+        'autosave' => !$ih_is_store && $ih_site_db && function_exists('setting') && setting('isbn_autosave', '0') === '1',
         'ai_enabled' => !empty($cfg['anthropic_api_key']) && is_file(dirname(__DIR__) . '/vendor/autoload.php'),
     ]);
 }
@@ -76,9 +85,12 @@ if (!function_exists('curl_init') || !class_exists('DOMDocument')) {
     ih_json(['ok' => false, 'error' => 'Sunucuda php-curl veya php-xml (dom) eklentisi kapalı.'], 500);
 }
 
-// Yerel yardımcılı arama: POST (JSON) {isbn, relay: 1, pages: {adres: {code, url, body}}}
+// Yerel yardımcılı arama: POST (JSON) {isbn, relay: 1, pages: {adres: {code, url, body}}}  (yalnızca yönetici)
 $relay = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($ih_is_store) {
+        ih_json(['ok' => false, 'error' => 'Geçersiz istek.'], 400);
+    }
     $relay = json_decode((string)file_get_contents('php://input'), true);
     if (!is_array($relay) || empty($relay['relay'])) {
         ih_json(['ok' => false, 'error' => 'Geçersiz istek.'], 400);
@@ -88,6 +100,11 @@ $raw = $relay ? (string)($relay['isbn'] ?? '') : (isset($_GET['isbn']) ? (string
 $isbn = ih_normalize_isbn($raw);
 if (!$isbn) {
     ih_json(['ok' => false, 'error' => 'Geçersiz ISBN (13 haneli ISBN-13 ya da ISBN-10 girin).'], 400);
+}
+// Sahaf başına saatlik arama sınırı (Site Ayarları → isbn_store_lookup_hourly, varsayılan 120)
+if ($ih_is_store) {
+    $lim = $ih_site_db && function_exists('setting') ? (int)setting('isbn_store_lookup_hourly', '120') : 120;
+    ih_store_limit($ih_actor, 'lookup', $lim, 'hour');
 }
 $pages = $relay && is_array($relay['pages'] ?? null) ? $relay['pages'] : [];
 if ($relay) {

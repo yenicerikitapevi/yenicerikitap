@@ -10,7 +10,12 @@ ini_set('display_errors', '0');
 @set_time_limit(40);
 require __DIR__ . '/isbn_helper/lib.php';
 
-ih_require_admin();
+$ih_actor = ih_require_admin_or_store();
+ih_store_limit($ih_actor, 'cover', 300, 'hour');
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+$ih_https_only = $ih_actor['role'] === 'store';
 
 if (!function_exists('imagecreatefromstring') || !function_exists('curl_init')) {
     ih_json(['ok' => false, 'error' => 'Sunucuda php-gd veya php-curl eklentisi kapalı.'], 500);
@@ -27,16 +32,12 @@ $urls = array_slice(array_values(array_unique($urls)), 0, 6);
 if (!$urls) {
     ih_json(['ok' => false, 'error' => 'Geçerli kapak adresi yok.'], 400);
 }
-$reqs = [];
-foreach ($urls as $i => $x) {
-    $p = parse_url($x);
-    $reqs['c' . $i] = ['url' => $x, 'headers' => ['Referer: ' . $p['scheme'] . '://' . $p['host'] . '/', 'Accept: image/*,*/*;q=0.8']];
-}
-$got = ih_fetch_many($reqs);
+// Yönetici: eski davranış (paralel indirme, yeniden deneme). Sahaf: SSRF korumalı sıralı indirme.
+// Yönetici ve sahaf: yönlendirmeleri her adımda denetleyen güvenli indirme (iç ağa yönlendirilemez)
 $best = null;
 $bestScore = -1;
 foreach ($urls as $i => $x) {
-    $r = $got['c' . $i];
+    $r = ih_fetch_cover_safe($x, $ih_https_only);
     if ($r['code'] !== 200 || strlen($r['body']) > 15 * 1024 * 1024) {
         continue;
     }

@@ -137,9 +137,8 @@ if ($d && !empty($d['covers']) && function_exists('imagecreatefromstring')) {
         $p = parse_url($u);
         $reqs['c' . $i] = ['url' => $u, 'headers' => ['Referer: ' . $p['scheme'] . '://' . $p['host'] . '/', 'Accept: image/*,*/*;q=0.8']];
     }
-    $got = $reqs ? ih_fetch_many($reqs) : [];
-    foreach ($reqs as $k => $_) {
-        $r = $got[$k] ?? null;
+    foreach ($reqs as $k => $q) {
+        $r = ih_fetch_cover_safe($q['url']); // yönlendirmeler denetlenir
         if (!$r || $r['code'] !== 200 || strlen($r['body']) > 15 * 1024 * 1024) continue;
         $im = ih_load_image($r['body']);
         if (!$im) continue;
@@ -154,9 +153,8 @@ if ($d && !empty($d['covers']) && function_exists('imagecreatefromstring')) {
 }
 
 if ($cover === 'book_placeholder.svg' && $cover_url !== '' && function_exists('imagecreatefromstring') && ih_public_url($cover_url)) {
-    $p = parse_url($cover_url);
-    $got = ih_fetch_many(['x' => ['url' => $cover_url, 'headers' => ['Referer: ' . $p['scheme'] . '://' . $p['host'] . '/', 'Accept: image/*,*/*;q=0.8']]]);
-    $r = $got['x'] ?? null;
+    // Excel'deki adres: yönlendirmeler her adımda denetlenen güvenli indirme (iç ağa yönlendirilemez)
+    $r = function_exists('ih_fetch_cover_safe') ? ih_fetch_cover_safe($cover_url) : null;
     if ($r && $r['code'] === 200 && strlen($r['body']) <= 15 * 1024 * 1024 && ($im = ih_load_image($r['body']))) {
         $out = ih_to_600x900($im);
         if (!is_dir(UPLOAD_DIR)) @mkdir(UPLOAD_DIR, 0775, true);
