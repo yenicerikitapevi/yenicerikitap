@@ -102,8 +102,18 @@ track_view('blog');
     <div class="container">
         <div class="bl-hero">
             <?php if (!$isHome): ?><div class="bl-crumb"><a href="/">Ana Sayfa</a><span>/</span><a href="/blog">Blog</a></div><?php endif; ?>
-            <h1><?= e($h1) ?></h1>
-            <p><?= e($lead) ?></p>
+            <div class="bl-hero-row">
+                <div>
+                    <h1><?= e($h1) ?></h1>
+                    <p><?= e($lead) ?></p>
+                </div>
+                <?php if (function_exists('bp_submit_on') && bp_submit_on()): // Üye yazı gönderimi açıkken ?>
+                    <div class="bl-write-cta">
+                        <a href="/blog/yazi-gonder" class="bl-write-btn"><i class="bi bi-pencil-square"></i> Sen de yaz</a>
+                        <?php if (bp_points_on()): ?><a href="/blog/yaz-kazan" class="bl-write-more">Yaz, puan kazan</a><?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
 
         <div class="bl-tools">
