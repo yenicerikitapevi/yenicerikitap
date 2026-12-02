@@ -185,6 +185,16 @@ $pubDate = $post['published_at'] ?: $post['created_at'];
                     <?php endforeach; ?>
                 </div>
 
+                <?php if (function_exists('bp_submit_on') && bp_submit_on()): // Üye yazı gönderimi açıkken ?>
+                    <div class="bl-write-box">
+                        <div>
+                            <strong>Siz de yazın</strong>
+                            <span>Okuduğunuz bir kitabı, sevdiğiniz bir yazarı ya da sahaf anılarınızı paylaşın; editörümüz okuyup yayınlar.<?= bp_points_on() ? ' Yayınlanan yazılara alışverişte kullanabileceğiniz puan verilir.' : '' ?></span>
+                        </div>
+                        <a href="/blog/yazi-gonder" class="bl-write-btn"><i class="bi bi-pencil-square"></i> Yazı gönder</a>
+                    </div>
+                <?php endif; ?>
+
                 <?php if ($prev || $next): ?>
                     <nav class="bl-prevnext" aria-label="Diğer yazılar">
                         <?php if ($prev): ?><a href="<?= e(blog_url($prev['slug'])) ?>"><small>&lsaquo; Önceki yazı</small><strong><?= e($prev['title']) ?></strong></a><?php else: ?><span></span><?php endif; ?>
