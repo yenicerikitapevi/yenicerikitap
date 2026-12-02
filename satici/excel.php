@@ -97,9 +97,9 @@ $limit = si_hourly_limit();
                     <select id="xSheet" class="form-select"></select>
                 </div>
                 <div class="col-lg-3">
-                    <label class="form-label fw-semibold fs-7" for="xCat">Varsayılan kategori *</label>
+                    <label class="form-label fw-semibold fs-7" for="xCat">Kategori</label>
                     <select id="xCat" class="form-select">
-                        <option value="">-- Kategori Seçiniz --</option>
+                        <option value="">Otomatik (Excel'deki kategoriden)</option>
                         <?php foreach ($categories as $c): ?><option value="<?= (int)$c['id'] ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
                     </select>
                 </div>
@@ -278,7 +278,6 @@ $limit = si_hourly_limit();
         $('xStart').addEventListener('click', async () => {
             readMap();
             if (!('title' in map) || !('price' in map)) return alert('Kitap Adı ve Fiyat sütunlarını eşlemelisiniz.');
-            if (!$('xCat').value) return alert('Varsayılan kategoriyi seçin.');
             const todo = [...document.querySelectorAll('#xBody tr')].filter(tr => tr.querySelector('.x-row').checked).map(tr => +tr.dataset.i);
             if (!todo.length) return alert('Seçili satır yok.');
             const lookup = LOOKUP_ON && $('xLookup') && $('xLookup').checked;

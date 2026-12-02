@@ -235,6 +235,22 @@ function si_category_id($name) {
     return $k !== '' && isset($map[$k]) ? $map[$k] : 0;
 }
 
+/** Eşleşmeyen kitaplar için "Diğer" kategorisi (yoksa oluşturulur) */
+function si_other_category_id() {
+    static $id = null;
+    if ($id !== null) return $id;
+    foreach (db_fetch_all("SELECT id, name FROM categories") as $c) {
+        if (ih_norm($c['name']) === ih_norm('Diğer')) return $id = (int)$c['id'];
+    }
+    try {
+        db_query("INSERT INTO categories (name, slug) VALUES (?, ?)", ['Diğer', 'diger']);
+        return $id = (int)db_last_id();
+    } catch (Throwable $e) {
+        $r = db_fetch("SELECT id FROM categories WHERE slug = 'diger'");
+        return $id = (int)($r['id'] ?? 0);
+    }
+}
+
 /** Kondisyon metnini standart kondisyonlardan birine eşler ("cok iyi" → "Çok İyi"); tanınmazsa '' */
 function si_condition($text) {
     $k = ih_norm($text);
@@ -355,14 +371,21 @@ function si_process_row($store_id, array $r, array $o) {
             'message' => 'Zaten kayıtlı (atlandı): "' . $ex['title'] . '"'];
     }
 
-    // Kategori: Excel'deki ad → bulunamazsa seçilen varsayılan kategori
-    $category_id = si_category_id($r['category'] ?? '');
+    // Kategori: Excel'deki ad birebir → Excel'deki ada/kitap adına en yakın kategori (NadirKitap'taki "Edebiyat > Roman" gibi yollar dahil)
+    // → seçilen varsayılan → "Diğer"
+    $xcat = trim((string)($r['category'] ?? ''));
+    $category_id = si_category_id($xcat);
     $cat_note = '';
+    if (!$category_id && function_exists('guess_category') && ($g = guess_category($xcat, (string)($r['summary'] ?? ''), $title))) {
+        $category_id = (int)$g[0];
+        $cat_note = ' • kategori: ' . $g[1];
+    }
     if (!$category_id) {
         $category_id = (int)($o['default_category_id'] ?? 0);
-        if (trim((string)($r['category'] ?? '')) !== '') $cat_note = ' • kategori "' . mb_substr(trim($r['category']), 0, 40, 'UTF-8') . '" bulunamadı, varsayılan kullanıldı';
+        if (!$category_id || !db_fetch("SELECT id FROM categories WHERE id = ?", [$category_id])) $category_id = si_other_category_id();
+        if ($xcat !== '') $cat_note = ' • kategori "' . mb_substr($xcat, 0, 40, 'UTF-8') . '" eşleşmedi';
     }
-    if (!$category_id || !db_fetch("SELECT id FROM categories WHERE id = ?", [$category_id])) { $res['message'] = 'Kategori yok (Excel\'de eşleşen kategori yok ve varsayılan seçilmedi)'; return $res; }
+    if (!$category_id) { $res['message'] = 'Kategori bulunamadı'; return $res; }
 
     $cond = si_condition($r['condition'] ?? '');
     $cond_note = '';
