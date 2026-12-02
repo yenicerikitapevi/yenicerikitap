@@ -1,6 +1,6 @@
 <?php
 /**
- * ISBN Yardımcısı – fotoğraftan kitap tanıma (yalnızca giriş yapmış yönetici).
+ * ISBN Yardımcısı – fotoğraftan kitap tanıma (giriş yapmış yönetici ya da aktif sahaf).
  * POST photo=<resim>  →  JSON
  *   { ok, ai, isbn, isbn_candidates[], fields{title, author, publisher, translator, year, original_title},
  *     image_kind, cover_data (600x900 JPEG, data: URL), note }
@@ -16,7 +16,7 @@ try {
     require_once __DIR__ . '/../config.php'; // oturum
 } catch (Throwable $e) {
 }
-ih_require_admin();
+$ih_actor = ih_require_admin_or_store();
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
@@ -90,6 +90,9 @@ if ($key === '' || !is_file($autoload)) {
     ]);
 }
 require_once $autoload;
+
+// Sahaf başına günlük Claude çağrısı sınırı (Site Ayarları → isbn_store_photo_daily, varsayılan 40)
+ih_store_limit($ih_actor, 'photo', function_exists('setting') ? (int)setting('isbn_store_photo_daily', '40') : 40, 'day');
 
 $schema = [
     'type' => 'object',

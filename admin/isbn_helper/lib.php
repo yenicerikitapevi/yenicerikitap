@@ -85,6 +85,88 @@ function ih_require_admin()
     }
 }
 
+/**
+ * Yönetici YA DA aktif sahaf oturumu. Dönüş: ['role' => 'admin'] | ['role' => 'store', 'store_id' => N, 'name' => ...] | null
+ * Sahaf oturumu site oturumundan ($_SESSION['store_user']) ve stores.is_active=1 kontrolüyle doğrulanır.
+ */
+function ih_actor()
+{
+    static $actor = false;
+    if ($actor !== false) {
+        return $actor;
+    }
+    $actor = null;
+    // Site oturumunu ve veritabanını yükle (yüklüyse bir şey yapmaz)
+    if (!function_exists('db_fetch')) {
+        try {
+            require_once dirname(__DIR__, 2) . '/config.php';
+        } catch (Throwable $e) {
+        }
+    }
+    if (ih_is_admin()) {
+        return $actor = ['role' => 'admin'];
+    }
+    if (function_exists('db_fetch') && isset($_SESSION['store_user']['id'])) {
+        try {
+            $st = db_fetch("SELECT id, name, is_active FROM stores WHERE id = ?", [(int)$_SESSION['store_user']['id']]);
+        } catch (Throwable $e) {
+            $st = null;
+        }
+        if ($st && !empty($st['is_active'])) {
+            $actor = ['role' => 'store', 'store_id' => (int)$st['id'], 'name' => (string)$st['name']];
+        }
+    }
+    return $actor;
+}
+
+/** Yönetici ya da aktif sahaf değilse 401 JSON hatası verir; aksi halde kimliği döndürür */
+function ih_require_admin_or_store()
+{
+    $a = ih_actor();
+    if (!$a) {
+        $d = isset($GLOBALS['ih_auth_info']) ? $GLOBALS['ih_auth_info'] : '';
+        ih_json(['ok' => false, 'error' => 'Yetkisiz: önce yönetim ya da satıcı paneline giriş yapın.' . ($d ? ' (' . $d . ')' : ''), 'auth' => false], 401);
+    }
+    return $a;
+}
+
+/**
+ * Sahaf kullanım sınırı. $kind: 'photo' (günlük) | 'lookup' (saatlik) | 'cover' (saatlik).
+ * Sınır aşıldıysa Türkçe JSON hata verir (429); aksi halde sayacı bir artırır. Yönetici için sınır yoktur.
+ */
+function ih_store_limit($actor, $kind, $max, $period)
+{
+    if (!$actor || $actor['role'] !== 'store' || $max <= 0 || !function_exists('db_query')) {
+        return;
+    }
+    global $pdo;
+    try {
+        $sqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $pdo->exec($sqlite
+            ? "CREATE TABLE IF NOT EXISTS isbn_usage (store_id INTEGER NOT NULL, kind TEXT NOT NULL, bucket TEXT NOT NULL, cnt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (store_id, kind, bucket))"
+            : "CREATE TABLE IF NOT EXISTS isbn_usage (store_id INT NOT NULL, kind VARCHAR(20) NOT NULL, bucket VARCHAR(16) NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (store_id, kind, bucket)) CHARACTER SET utf8mb4");
+        $bucket = $period === 'day' ? date('Ymd') : date('YmdH');
+        $sid = (int)$actor['store_id'];
+        $row = db_fetch("SELECT cnt FROM isbn_usage WHERE store_id = ? AND kind = ? AND bucket = ?", [$sid, $kind, $bucket]);
+        $cnt = $row ? (int)$row['cnt'] : 0;
+        if ($cnt >= $max) {
+            $what = $kind === 'photo' ? 'Fotoğraftan tanıma' : ($kind === 'lookup' ? 'ISBN ile bilgi arama' : 'Kapak getirme');
+            ih_json(['ok' => false, 'limit' => true, 'error' => $what . ' sınırına ulaştınız (' . ($period === 'day' ? 'günde' : 'saatte') . ' en fazla ' . $max . ' kez). '
+                . ($period === 'day' ? 'Yarın tekrar deneyebilir' : 'Bir saat sonra tekrar deneyebilir') . ', bilgileri elle de girebilirsiniz.'], 429);
+        }
+        if ($row) {
+            db_query("UPDATE isbn_usage SET cnt = cnt + 1 WHERE store_id = ? AND kind = ? AND bucket = ?", [$sid, $kind, $bucket]);
+        } else {
+            db_query("INSERT INTO isbn_usage (store_id, kind, bucket, cnt) VALUES (?, ?, ?, 1)", [$sid, $kind, $bucket]);
+        }
+        if (mt_rand(1, 50) === 1) { // eski sayaçları temizle
+            db_query("DELETE FROM isbn_usage WHERE bucket < ?", [date('Ymd', time() - 3 * 86400)]);
+        }
+    } catch (PDOException $e) {
+        // sayaç yazılamazsa (ör. eşzamanlı ekleme) isteği engelleme
+    }
+}
+
 /* ===================== HTTP ===================== */
 
 define('IH_UA', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36');
@@ -1462,6 +1544,66 @@ function ih_public_url($url)
         }
     }
     return true;
+}
+
+/**
+ * Kapak görselini güvenli indirir (SSRF korumalı): yalnızca genel IP'lere, yönlendirmeler elle ve her adımda yeniden doğrulanarak,
+ * DNS yanıtı sabitlenerek, en fazla 15 MB. $httpsOnly true ise yalnızca https. Dönüş: ['code'=>, 'body'=>, 'url'=>]
+ */
+function ih_fetch_cover_safe($url, $httpsOnly = false)
+{
+    $cfg = ih_config();
+    $max = 15 * 1024 * 1024;
+    for ($hop = 0; $hop < 4; $hop++) {
+        $p = parse_url($url);
+        if (!$p || empty($p['host']) || !ih_public_url($url)) {
+            return ['code' => 0, 'body' => '', 'url' => $url];
+        }
+        $scheme = strtolower($p['scheme']);
+        if ($httpsOnly && $scheme !== 'https') {
+            return ['code' => 0, 'body' => '', 'url' => $url];
+        }
+        $port = isset($p['port']) ? (int)$p['port'] : ($scheme === 'https' ? 443 : 80);
+        $host = $p['host'];
+        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (array)@gethostbynamel($host);
+        if (!$ips) {
+            return ['code' => 0, 'body' => '', 'url' => $url];
+        }
+        $body = '';
+        $loc = '';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, array_replace(ih_curl_base($cfg), [
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_HTTPHEADER     => ['Referer: ' . $scheme . '://' . $host . '/', 'Accept: image/*,*/*;q=0.8'],
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE        => [$host . ':' . $port . ':' . $ips[0]],   // doğruladığımız IP'ye bağlan (DNS değiştirme saldırısına karşı)
+            CURLOPT_RETURNTRANSFER => false,
+            CURLOPT_HEADERFUNCTION => function ($c, $h) use (&$loc) {
+                if (stripos($h, 'location:') === 0) {
+                    $loc = trim(substr($h, 9));
+                }
+                return strlen($h);
+            },
+            CURLOPT_WRITEFUNCTION  => function ($c, $d) use (&$body, $max) {
+                $body .= $d;
+                return strlen($body) > $max ? 0 : strlen($d);
+            },
+        ]));
+        curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($code >= 300 && $code < 400 && $loc !== '') {
+            if (!preg_match('#^https?://#i', $loc)) {   // göreli yönlendirme
+                $base = $scheme . '://' . $host . (isset($p['port']) ? ':' . $p['port'] : '');
+                $loc = $loc[0] === '/' ? $base . $loc : $base . rtrim(dirname(isset($p['path']) ? $p['path'] : '/'), '/') . '/' . $loc;
+            }
+            $url = $loc;
+            continue;
+        }
+        return ['code' => $code, 'body' => $body, 'url' => $url];
+    }
+    return ['code' => 0, 'body' => '', 'url' => $url];
 }
 
 function ih_cover_scale_fit($im, $W, $H)

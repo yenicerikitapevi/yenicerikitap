@@ -27,8 +27,13 @@
     autoNewAuthor: true,             // yazar listede birebir yoksa "+ Yeni yazar" olarak eklenir
     autoNewPublisher: true,          // yayınevi listede birebir yoksa "+ Yeni yayınevi" olarak eklenir
     showcaseIds: ['3'],              // varsayılan işaretlenecek vitrin(ler)in numarası
-    fillCover: true
+    fillCover: true,
+    // Satıcı (sahaf) paneli: mode 'store' → yazar/yayınevi düz metin kutularıdır, yerel yardımcı/vitrin/otomatik kayıt yoktur.
+    mode: 'admin',
+    textFields: null                 // örn. { author: 'author', publisher: 'publisher' } (yoksa yönetim formundaki seçim kutuları)
   }, window.ISBN_HELPER_CONFIG || {});
+  var STORE = cfg.mode === 'store';
+  if (STORE && !cfg.textFields) cfg.textFields = { author: 'author', publisher: 'publisher' };
 
   /* ---------------- yardımcılar ---------------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -142,7 +147,7 @@
   var form = null, panel = null, ui = {}, lastData = null, scanner = null, scanning = false;
 
   function findForm() {
-    var f = $('input[name="save_book"]');
+    var f = STORE ? null : $('input[name="save_book"]');
     if (f && f.form) return f.form;
     var c = $('input[name="cover_file"]');
     return c ? c.form : null;
@@ -168,6 +173,7 @@
       '<div id="ih-status" style="margin-top:8px;font-size:14px" aria-live="polite"></div>' +
       '<div id="ih-result"></div>';
     form.insertBefore(panel, form.firstChild);
+    if (STORE) { var rl = panel.querySelector('#ih-relay'); if (rl) rl.style.display = 'none'; }
     ui.isbn = $('#ih-isbn', panel); ui.go = $('#ih-go', panel); ui.cam = $('#ih-cam', panel); ui.file = $('#ih-file', panel);
     ui.reader = $('#ih-reader', panel); ui.status = $('#ih-status', panel); ui.result = $('#ih-result', panel);
 
@@ -234,7 +240,7 @@
     }
     var res = await fetch(url, opts);
     var txt = await res.text(), data;
-    try { data = JSON.parse(txt); } catch (e) { throw new Error(res.status === 403 || /login|password/i.test(txt) ? 'Oturum geçersiz görünüyor. Panele yeniden giriş yapıp sayfayı yenileyin.' : 'Sunucu beklenmeyen bir yanıt verdi (HTTP ' + res.status + ').'); }
+    try { data = JSON.parse(txt); } catch (e) { throw new Error(res.status === 403 || res.status === 401 || /login|password/i.test(txt) ? 'Oturum geçersiz görünüyor. Panele yeniden giriş yapıp sayfayı yenileyin.' : 'Sunucu beklenmeyen bir yanıt verdi (HTTP ' + res.status + ').'); }
     if (!res.ok && !data.error) throw new Error('HTTP ' + res.status);
     return data;
   }
@@ -246,6 +252,7 @@
   function relayWanted() { try { return localStorage.getItem('ih_relay') === '1'; } catch (e) { return false; } }
   function relayWant(on) { try { on ? localStorage.setItem('ih_relay', '1') : localStorage.removeItem('ih_relay'); } catch (e) {} }
   async function relayAlive() {
+    if (STORE) return false;
     if (!relayWanted()) { relayState = { ok: false, at: 0 }; renderRelayBadge(); return false; }
     if (relayState.ok !== null && relayState.at && Date.now() - relayState.at < 30000) return relayState.ok;
     var ok = false;
@@ -282,6 +289,7 @@
   }
   function renderRelayBadge() {
     var el = document.getElementById('ih-relay');
+    if (STORE) { if (el) el.style.display = 'none'; return; }
     if (!el) return;
     if (!relayWanted()) {
       el.innerHTML = '⚪ D&R ve Kitapyurdu sunucuyu engelleyebilir. Fiyatlarını bu bilgisayar üzerinden almak için: ' +
@@ -353,6 +361,23 @@
     }, 1000);
   }
 
+  /** Alan adları: yönetimde seçim kutusu (author_id), satıcı formunda düz metin (author) */
+  function entName(kind, usedNew) {
+    if (cfg.textFields) return cfg.textFields[kind];
+    var base = kind === 'author' ? 'author_id' : 'publisher_id';
+    return field(base) && field(base).value === '__new' ? (kind === 'author' ? 'new_author_name' : 'new_publisher_name') : base;
+  }
+  /** Yazar/yayınevi doldur: düz metin kutusu varsa doğrudan yazılır, yoksa seçim kutusu eşleştirilir */
+  function chooseAny(kind, name, label, matcher) {
+    if (cfg.textFields) {
+      var el = field(cfg.textFields[kind]);
+      if (!el || !name) return null;
+      el.value = name; fire(el, 'input'); fire(el, 'change');
+      return '✔ ' + label + ': <b>' + esc(name) + '</b> (yazımı kontrol edin)';
+    }
+    return chooseEntity(field(kind + '_id'), 'new_' + kind + '_name', name, { label: label, auto: kind === 'author' ? cfg.autoNewAuthor : cfg.autoNewPublisher, match: matcher });
+  }
+
   /** Yazar/yayınevi: listede birebir aynı ad varsa o seçilir, yoksa "+ Yeni" ile eklenir (benzer adlar eşleştirilmez). */
   function chooseEntity(sel, newInputName, name, opts) {
     if (!sel || !name) return null;
@@ -402,6 +427,7 @@
   }
 
   function checkShowcases() {
+    if (STORE) return;
     (cfg.showcaseIds || []).forEach(function (id) {
       var cb = form.querySelector('input[type=checkbox][name="showcases[]"][value="' + id + '"]');
       if (cb && !cb.checked) { cb.checked = true; fire(cb, 'change'); }
@@ -438,18 +464,17 @@
     if (d.suggested_price != null) notes.push('💰 Satış fiyatı: <b>' + tl(d.suggested_price) + '</b> (' + esc(d.suggested_source || '') + ')' + (d.suggested_old_price ? ', eski fiyat ' + tl(d.suggested_old_price) : ''));
     else notes.push('⚠ <b>Dikkat:</b> hiçbir sitede fiyat bulunamadı, fiyatı elle girin.');
 
-    var a = chooseEntity(field('author_id'), 'new_author_name', trTitle(d.author), { label: 'Yazar', auto: cfg.autoNewAuthor, match: matchAuthor });
-    notes.push(a || '⚠ <b>Dikkat:</b> yazar bulunamadı, elle seçin.');
-    if (a) markFromMeta(d, field('author_id').value === '__new' ? 'new_author_name' : 'author_id', 'author');
-    var p = chooseEntity(field('publisher_id'), 'new_publisher_name', trTitle(d.publisher), { label: 'Yayınevi', auto: cfg.autoNewPublisher, match: matchOption });
-    notes.push(p || '⚠ <b>Dikkat:</b> yayınevi bulunamadı, elle seçin.');
-    if (p) markFromMeta(d, field('publisher_id').value === '__new' ? 'new_publisher_name' : 'publisher_id', 'publisher');
+    var a = chooseAny('author', trTitle(d.author), 'Yazar', matchAuthor);
+    notes.push(a || '⚠ <b>Dikkat:</b> yazar bulunamadı, elle ' + (cfg.textFields ? 'yazın' : 'seçin') + '.');
+    if (a) markFromMeta(d, entName('author'), 'author');
+    var p = chooseAny('publisher', trTitle(d.publisher), 'Yayınevi', matchOption);
+    notes.push(p || '⚠ <b>Dikkat:</b> yayınevi bulunamadı, elle ' + (cfg.textFields ? 'yazın' : 'seçin') + '.');
+    if (p) markFromMeta(d, entName('publisher'), 'publisher');
     var cm = d.field_meta && d.field_meta.category;
     notes.push(chooseCategory(trTitle(d.category), cm ? 'kaynak: ' + esc(cm.source) : '', d.category_guess));
     checkShowcases();
     var AIMAP = { title: 'title', original_title: 'original_title', year: 'year',
-      author: field('author_id') && field('author_id').value === '__new' ? 'new_author_name' : 'author_id',
-      publisher: field('publisher_id') && field('publisher_id').value === '__new' ? 'new_publisher_name' : 'publisher_id' };
+      author: entName('author'), publisher: entName('publisher') };
     Object.keys(aiUsed).forEach(function (k) { mark(AIMAP[k], true, 'fotoğraftan okundu — kontrol edin'); });
 
     if (cfg.fillCover) {
@@ -472,10 +497,10 @@
     if (setVal('translator', trTitle(f.translator))) mark('translator', true, src);
     if (f.year && setVal('year', f.year)) mark('year', true, src);
     if (isbn) setVal('isbn', isbn);
-    var a = chooseEntity(field('author_id'), 'new_author_name', trTitle(f.author), { label: 'Yazar', auto: cfg.autoNewAuthor, match: matchAuthor });
-    if (a) { notes.push(a); mark(field('author_id').value === '__new' ? 'new_author_name' : 'author_id', true, src); }
-    var p = chooseEntity(field('publisher_id'), 'new_publisher_name', trTitle(f.publisher), { label: 'Yayınevi', auto: cfg.autoNewPublisher, match: matchOption });
-    if (p) { notes.push(p); mark(field('publisher_id').value === '__new' ? 'new_publisher_name' : 'publisher_id', true, src); }
+    var a = chooseAny('author', trTitle(f.author), 'Yazar', matchAuthor);
+    if (a) { notes.push(a); mark(entName('author'), true, src); }
+    var p = chooseAny('publisher', trTitle(f.publisher), 'Yayınevi', matchOption);
+    if (p) { notes.push(p); mark(entName('publisher'), true, src); }
     notes.push(chooseCategory('', ''));
     checkShowcases();
     if (ai.cover_data) notes.push(await usePhotoCover(ai.cover_data));
@@ -667,7 +692,7 @@
       var fd = new FormData(); fd.append('photo', small, 'foto.jpg');
       var res = await fetch(cfg.photoApi, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });
       var txt = await res.text();
-      try { ai = JSON.parse(txt); } catch (e) { throw new Error(res.status === 403 ? 'Oturum geçersiz; panele yeniden giriş yapın.' : 'Sunucu beklenmeyen bir yanıt verdi (HTTP ' + res.status + ').'); }
+      try { ai = JSON.parse(txt); } catch (e) { throw new Error((res.status === 403 || res.status === 401) ? 'Oturum geçersiz; panele yeniden giriş yapın.' : 'Sunucu beklenmeyen bir yanıt verdi (HTTP ' + res.status + ').'); }
     } catch (e) { if (my === seq) { busy(false); status('Hata: ' + esc(e.message), 'err'); } return; }
     if (my !== seq) return;
     busy(false);

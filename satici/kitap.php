@@ -211,6 +211,10 @@ if (!$book && $_SERVER['REQUEST_METHOD'] !== 'POST') {
         </form>
         <div class="mt-4"><?= condition_guide_html($f['condition_text']) ?></div>
     </main>
+    <?php if (!$book): // ISBN yardımcısı yalnızca yeni kitap eklerken: barkod, ISBN ile doldurma, fotoğraftan tanıma ?>
+    <script>window.ISBN_HELPER_CONFIG = { mode: 'store', textFields: { author: 'author', publisher: 'publisher' }, fillCover: true };</script>
+    <script src="../admin/isbn_helper/isbn-helper.js?v=9" defer></script>
+    <?php endif; ?>
     <script>
         document.getElementById('coverFile').addEventListener('change', function () {
             if (this.files[0]) document.getElementById('coverPreview').src = URL.createObjectURL(this.files[0]);

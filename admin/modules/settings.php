@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'company_legal_name', 'company_tax_office', 'company_tax_number', 'company_mersis',
         'payment_merchant_id', 'payment_api_key', 'payment_merchant_salt', 'paytr_test_mode',
         'nk_store_code', 'nk_api_key', 'nk_app_download_url', 'nk_hourly_limit', 'nk_request_interval_ms',
-        'home_show_store_books', 'isbn_autosave', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email'
+        'home_show_store_books', 'isbn_autosave', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email'
     ];
     // Gizli anahtarlar sayfada gösterilmez; alan boş bırakılırsa kayıtlı değer korunur
     $secret_keys = ['payment_api_key', 'payment_merchant_salt', 'smtp_pass'];
@@ -36,8 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
             if ($key === 'paytr_test_mode') {
                 $val = ($val === '0') ? '0' : '1';
             }
-            if (in_array($key, ['nk_hourly_limit', 'nk_request_interval_ms'], true) && trim((string)$val) === '') {
+            if (in_array($key, ['nk_hourly_limit', 'nk_request_interval_ms', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly'], true) && trim((string)$val) === '') {
                 continue; // boş bırakılırsa kayıtlı değer (ya da varsayılan) kalır
+            }
+            if (in_array($key, ['nk_hourly_limit', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly'], true) && $key !== 'nk_hourly_limit') {
+                $val = (string)max(0, (int)$val);
             }
             if ($key === 'nk_hourly_limit') {
                 $val = (string)max(0, (int)$val);
@@ -227,6 +230,16 @@ foreach ($setting_rows as $row) {
                                 <label class="form-check-label fw-semibold fs-7" for="isbnAutosave">ISBN yardımcısı: fotoğraftan sonra otomatik kaydet</label>
                                 <div class="text-muted fs-8">Kapalıyken (önerilen) yardımcı yalnızca formu doldurur, Kaydet'e siz basarsınız. Açıkken fotoğrafla eklenen kitapta ad, yazar, yayınevi, fiyat ve kategori (formda zorunlu) bulunduysa 3 sn sonra kaydedilir (iptal edilebilir). Aynı ISBN zaten kayıtlıysa kaydedilmez.</div>
                             </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-7">Sahaf ISBN yardımcısı: günlük fotoğraf sınırı</label>
+                            <input type="number" min="0" name="isbn_store_photo_daily" class="form-control" value="<?= e($s['isbn_store_photo_daily'] ?? '40') ?>" placeholder="40">
+                            <div class="text-muted fs-8">Her sahaf için günde en fazla bu kadar "fotoğraftan tanı" (Claude, maliyetli). Varsayılan 40; 0 = sınırsız.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-7">Sahaf ISBN yardımcısı: saatlik arama sınırı</label>
+                            <input type="number" min="0" name="isbn_store_lookup_hourly" class="form-control" value="<?= e($s['isbn_store_lookup_hourly'] ?? '120') ?>" placeholder="120">
+                            <div class="text-muted fs-8">Her sahaf için saatte en fazla bu kadar "ISBN ile doldur" araması. Varsayılan 120; 0 = sınırsız.</div>
                         </div>
                         <div class="col-12"><small class="text-muted">Sosyal medya adresleri Google'daki işletme bilgisine (Organization / sameAs) eklenir. Boş bırakılanlar kullanılmaz.</small></div>
 
