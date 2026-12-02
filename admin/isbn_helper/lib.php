@@ -147,23 +147,21 @@ function ih_store_limit($actor, $kind, $max, $period)
             : "CREATE TABLE IF NOT EXISTS isbn_usage (store_id INT NOT NULL, kind VARCHAR(20) NOT NULL, bucket VARCHAR(16) NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (store_id, kind, bucket)) CHARACTER SET utf8mb4");
         $bucket = $period === 'day' ? date('Ymd') : date('YmdH');
         $sid = (int)$actor['store_id'];
-        $row = db_fetch("SELECT cnt FROM isbn_usage WHERE store_id = ? AND kind = ? AND bucket = ?", [$sid, $kind, $bucket]);
-        $cnt = $row ? (int)$row['cnt'] : 0;
-        if ($cnt >= $max) {
+        // Tek adımda koşullu artırma: aynı anda gelen istekler sınırı aşamaz
+        db_query($sqlite ? "INSERT OR IGNORE INTO isbn_usage (store_id, kind, bucket, cnt) VALUES (?, ?, ?, 0)"
+                         : "INSERT IGNORE INTO isbn_usage (store_id, kind, bucket, cnt) VALUES (?, ?, ?, 0)", [$sid, $kind, $bucket]);
+        $won = db_query("UPDATE isbn_usage SET cnt = cnt + 1 WHERE store_id = ? AND kind = ? AND bucket = ? AND cnt < ?", [$sid, $kind, $bucket, (int)$max])->rowCount() > 0;
+        if (!$won) {
             $what = $kind === 'photo' ? 'Fotoğraftan tanıma' : ($kind === 'lookup' ? 'ISBN ile bilgi arama' : 'Kapak getirme');
             ih_json(['ok' => false, 'limit' => true, 'error' => $what . ' sınırına ulaştınız (' . ($period === 'day' ? 'günde' : 'saatte') . ' en fazla ' . $max . ' kez). '
                 . ($period === 'day' ? 'Yarın tekrar deneyebilir' : 'Bir saat sonra tekrar deneyebilir') . ', bilgileri elle de girebilirsiniz.'], 429);
-        }
-        if ($row) {
-            db_query("UPDATE isbn_usage SET cnt = cnt + 1 WHERE store_id = ? AND kind = ? AND bucket = ?", [$sid, $kind, $bucket]);
-        } else {
-            db_query("INSERT INTO isbn_usage (store_id, kind, bucket, cnt) VALUES (?, ?, ?, 1)", [$sid, $kind, $bucket]);
         }
         if (mt_rand(1, 50) === 1) { // eski sayaçları temizle
             db_query("DELETE FROM isbn_usage WHERE bucket < ?", [date('Ymd', time() - 3 * 86400)]);
         }
     } catch (PDOException $e) {
-        // sayaç yazılamazsa (ör. eşzamanlı ekleme) isteği engelleme
+        // Sayaç yazılamazsa ücretli işlem (fotoğraf) yapılmaz; diğerleri engellenmez
+        if ($kind === 'photo') ih_json(['ok' => false, 'error' => 'Şu an işlem yapılamıyor, birazdan tekrar deneyin.'], 503);
     }
 }
 
@@ -1539,11 +1537,18 @@ function ih_public_url($url)
         return false;
     }
     foreach ($ips as $ip) {
-        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) || ih_ip_cgnat($ip)) {
             return false;
         }
     }
     return true;
+}
+
+/** 100.64.0.0/10 (paylaşımlı adres alanı; bulut iç ağlarında kullanılır) */
+function ih_ip_cgnat($ip)
+{
+    $n = ip2long($ip);
+    return $n !== false && ($n & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000);
 }
 
 /**
@@ -1568,6 +1573,12 @@ function ih_fetch_cover_safe($url, $httpsOnly = false)
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (array)@gethostbynamel($host);
         if (!$ips) {
             return ['code' => 0, 'body' => '', 'url' => $url];
+        }
+        // Sabitlenecek IP'ler de denetlenir (iki DNS sorgusu arasında yanıt değiştirilerek iç ağa yönlenilmesin)
+        foreach ($ips as $ip) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) || ih_ip_cgnat($ip)) {
+                return ['code' => 0, 'body' => '', 'url' => $url];
+            }
         }
         $body = '';
         $loc = '';

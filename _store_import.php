@@ -336,12 +336,20 @@ function si_process_row($store_id, array $r, array $o) {
     $ex = ($isbn !== '' || $title !== '') ? si_find_existing($store_id, $isbn, $title, $author) : null;
     if ($ex) {
         if (($o['dup_mode'] ?? 'skip') === 'stock' && $stock > 0) {
-            $new_stock = min(100000, (int)$ex['stock'] + $stock);
             $react = !(int)$ex['is_active'] && (float)$ex['price'] > 0 && !empty($o['is_active']);
-            db_query("UPDATE books SET stock = ?" . ($react ? ', is_active = 1' : '') . " WHERE id = ? AND store_id = ?", [$new_stock, (int)$ex['id'], $store_id]);
+            // Artış veritabanında yapılır (aynı dosyada tekrar eden satırların artışları kaybolmasın)
+            db_query("UPDATE books SET stock = CASE WHEN stock + ? > 100000 THEN 100000 ELSE stock + ? END" . ($react ? ', is_active = 1' : '') . " WHERE id = ? AND store_id = ?", [$stock, $stock, (int)$ex['id'], $store_id]);
+            $old_stock = (int)$ex['stock'];
+            $new_stock = (int)(db_fetch("SELECT stock FROM books WHERE id = ?", [(int)$ex['id']])['stock'] ?? 0);
+            $old_stock = $new_stock - $stock;
+            if ($isbn === '') {
+                $idx = &si_title_index($store_id);
+                $k = ih_norm($title) . '|' . ih_norm($author);
+                if (isset($idx[$k])) { $idx[$k]['stock'] = $new_stock; if ($react) $idx[$k]['is_active'] = 1; }
+            }
             book_touch((int)$ex['id']);
             return ['status' => 'stock', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false,
-                'message' => 'Zaten kayıtlı: "' . $ex['title'] . '" — stok ' . (int)$ex['stock'] . ' + ' . $stock . ' = ' . $new_stock];
+                'message' => 'Zaten kayıtlı: "' . $ex['title'] . '" — stok ' . $old_stock . ' + ' . $stock . ' = ' . $new_stock];
         }
         return ['status' => 'skipped', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false,
             'message' => 'Zaten kayıtlı (atlandı): "' . $ex['title'] . '"'];

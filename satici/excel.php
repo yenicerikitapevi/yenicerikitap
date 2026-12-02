@@ -181,7 +181,7 @@ $limit = si_hourly_limit();
         // Eşlenecek alanlar: anahtar, etiket, başlık eşleşme deseni (Türkçe karakterler sadeleştirilmiş başlıkta aranır)
         const FIELDS = [
             ['isbn', 'ISBN / Barkod', /^(isbn|barkod|barcode|ean)/],
-            ['title', 'Kitap Adı *', /^(kitap ?adi|kitap|adi|ad|baslik|urun ?adi|urun|eser)/],
+            ['title', 'Kitap Adı *', /^(kitap ?adi|kitap|adi\b|ad\b|baslik|urun ?adi|urun|eser)/],
             ['author', 'Yazar', /^(yazar|author)/],
             ['publisher', 'Yayınevi', /^(yayin ?evi|yayinevi|yayinci|yayinlari|publisher)/],
             ['price', 'Fiyat *', /^(satis ?fiyat|fiyat|price|tutar|ucret)/],
@@ -198,11 +198,13 @@ $limit = si_hourly_limit();
         const simplify = s => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         let wb = null, grid = [], map = {}, rows = [], stop = false;
 
-        const cellStr = v => v === null || v === undefined ? '' : (typeof v === 'number' ? (Number.isInteger(v) ? v.toFixed(0) : String(v)) : (v instanceof Date ? '' : String(v).trim()));
+        const cellStr = v => v === null || v === undefined ? '' : (typeof v === 'number' ? (Number.isInteger(v) ? v.toFixed(0) : String(v).replace('.', ',')) : (v instanceof Date ? '' : String(v).trim()));
 
         function loadSheet(name) {
-            const data = XLSX.utils.sheet_to_json(wb.Sheets[name], {header: 1, raw: true, defval: ''});
-            grid = data.map(r => r.map(cellStr)).filter(r => r.some(c => c !== ''));
+            const ws = wb.Sheets[name];
+            const data = XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: ''});
+            const r0 = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
+            grid = data.map((r, i) => { const a = r.map(cellStr); a.rowNo = r0 + i + 1; return a; }).filter(r => r.some(c => c !== '')); // dosyadaki gerçek satır no
             buildMap();
         }
         function headerNames() {
@@ -232,7 +234,7 @@ $limit = si_hourly_limit();
             const start = $('xHeader').checked ? 1 : 0;
             const dataRows = grid.slice(start);
             rows = dataRows.map((r, i) => {
-                const o = {n: i + start + 1};
+                const o = {n: r.rowNo || (i + start + 1)};
                 FIELDS.forEach(([k]) => { o[k] = map[k] !== undefined ? (r[map[k]] || '') : ''; });
                 return o;
             });

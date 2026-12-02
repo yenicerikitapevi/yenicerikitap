@@ -33,19 +33,11 @@ if (!$urls) {
     ih_json(['ok' => false, 'error' => 'Geçerli kapak adresi yok.'], 400);
 }
 // Yönetici: eski davranış (paralel indirme, yeniden deneme). Sahaf: SSRF korumalı sıralı indirme.
-$got = [];
-if (!$ih_https_only) {
-    $reqs = [];
-    foreach ($urls as $i => $x) {
-        $p = parse_url($x);
-        $reqs['c' . $i] = ['url' => $x, 'headers' => ['Referer: ' . $p['scheme'] . '://' . $p['host'] . '/', 'Accept: image/*,*/*;q=0.8']];
-    }
-    $got = ih_fetch_many($reqs);
-}
+// Yönetici ve sahaf: yönlendirmeleri her adımda denetleyen güvenli indirme (iç ağa yönlendirilemez)
 $best = null;
 $bestScore = -1;
 foreach ($urls as $i => $x) {
-    $r = $ih_https_only ? ih_fetch_cover_safe($x, true) : $got['c' . $i];
+    $r = ih_fetch_cover_safe($x, $ih_https_only);
     if ($r['code'] !== 200 || strlen($r['body']) > 15 * 1024 * 1024) {
         continue;
     }

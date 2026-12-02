@@ -137,9 +137,8 @@ if ($d && !empty($d['covers']) && function_exists('imagecreatefromstring')) {
         $p = parse_url($u);
         $reqs['c' . $i] = ['url' => $u, 'headers' => ['Referer: ' . $p['scheme'] . '://' . $p['host'] . '/', 'Accept: image/*,*/*;q=0.8']];
     }
-    $got = $reqs ? ih_fetch_many($reqs) : [];
-    foreach ($reqs as $k => $_) {
-        $r = $got[$k] ?? null;
+    foreach ($reqs as $k => $q) {
+        $r = ih_fetch_cover_safe($q['url']); // yönlendirmeler denetlenir
         if (!$r || $r['code'] !== 200 || strlen($r['body']) > 15 * 1024 * 1024) continue;
         $im = ih_load_image($r['body']);
         if (!$im) continue;
