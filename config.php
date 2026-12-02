@@ -701,6 +701,7 @@ require_once __DIR__ . '/_store_orders.php';
 require_once __DIR__ . '/_shipping_label.php';
 require_once __DIR__ . '/_payouts.php';
 require_once __DIR__ . '/_bulk_images.php';
+require_once __DIR__ . '/_store_import.php';
 require_once __DIR__ . '/_showcases.php';
 require_once __DIR__ . '/_blog.php';
 require_once __DIR__ . '/_blogai.php';
