@@ -588,7 +588,10 @@ if ($tab === 'dukkan') {
 
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <h2 class="h5 fw-bold mb-0"><i class="bi bi-book text-danger me-1"></i> Kitaplarım</h2>
-                <a href="kitap.php" class="btn btn-danger fw-bold rounded-3 shadow-sm"><i class="bi bi-plus-lg me-1"></i> Yeni Kitap Ekle</a>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="excel.php" class="btn btn-outline-success fw-bold rounded-3"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Excel'den Toplu Ekle</a>
+                    <a href="kitap.php" class="btn btn-danger fw-bold rounded-3 shadow-sm"><i class="bi bi-plus-lg me-1"></i> Yeni Kitap Ekle</a>
+                </div>
             </div>
             <div class="card border-0 shadow-sm rounded-4">
                 <div class="card-header bg-white border-0 p-3">
