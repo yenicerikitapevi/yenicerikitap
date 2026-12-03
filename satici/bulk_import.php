@@ -1,8 +1,8 @@
 <?php
 /**
  * SATICI PANELİ: Excel'den Toplu Ekle – satırları kaydeden uç nokta (satici/excel.php sayfası çağırır).
- * POST: token (CSRF), options (JSON: default_category_id, dup_mode 'skip'|'stock', lookup, is_active, default_stock, default_condition),
- *       rows (JSON dizi, en fazla 25 satır: n, isbn, title, author, publisher, price, old_price, stock, category, shelf_code, condition, year, pages, summary, image_url)
+ * POST: token (CSRF), options (JSON: default_category_id, dup_mode 'skip'|'stock', lookup, is_active, default_stock, default_condition, update_existing),
+ *       rows (JSON dizi, en fazla 60 satır: n, isbn, image_2/3, translator, preparer, publish_place, dimensions, language, cover_type, feature, summary2-4, title, author, publisher, price, old_price, stock, category, shelf_code, condition, year, pages, summary, image_url)
  * Güvenlik: sahaf oturumu + aktif dükkân + CSRF zorunlu. Kitaplar HER ZAMAN oturumdaki sahafın store_id'siyle eklenir;
  * istemciden gelen store_id yok sayılır.
  * Çıktı: {ok, results: [{n, status: added|stock|skipped|error, message, id}], counts, limit_hit, lookups_left}
@@ -41,11 +41,13 @@ $o = [
     'is_active'           => !empty($opt['is_active']),
     'default_stock'       => max(0, min(100000, (int)($opt['default_stock'] ?? 1))),
     'default_condition'   => (string)($opt['default_condition'] ?? ''),
+    'update_existing'     => !empty($opt['update_existing']),
 ];
 
-$fields = ['isbn', 'title', 'author', 'publisher', 'price', 'old_price', 'stock', 'category', 'shelf_code', 'condition', 'year', 'pages', 'summary', 'image_url'];
+$fields = ['isbn', 'title', 'author', 'publisher', 'price', 'old_price', 'stock', 'category', 'shelf_code', 'condition', 'year', 'pages', 'summary', 'image_url',
+    'image_2', 'image_3', 'translator', 'preparer', 'publish_place', 'dimensions', 'language', 'cover_type', 'feature', 'summary2', 'summary3', 'summary4', 'dupf'];
 $results = [];
-$counts = ['added' => 0, 'stock' => 0, 'skipped' => 0, 'error' => 0];
+$counts = ['added' => 0, 'stock' => 0, 'skipped' => 0, 'error' => 0, 'updated' => 0];
 $limit_hit = false;
 foreach ($rows as $row) {
     $n = (int)($row['n'] ?? 0);
@@ -58,12 +60,14 @@ foreach ($rows as $row) {
         $r = ['status' => 'error', 'message' => 'Kaydedilemedi (sunucu hatası)', 'id' => null, 'limit_hit' => false];
     }
     if (!empty($r['limit_hit'])) { $limit_hit = true; $o['lookup'] = false; } // sınır dolunca bu istekteki diğer satırlarda arama denenmez
+    // 'updated' (yalnız raf/görsel güncellendi) ve stok artırırken ayrıca güncellenenler "güncellendi" sayacında
     $counts[$r['status']] = ($counts[$r['status']] ?? 0) + 1;
-    $results[] = ['n' => $n, 'status' => $r['status'], 'message' => $r['message'], 'id' => $r['id'] ?? null];
+    if (!empty($r['upd']) && $r['status'] !== 'updated') $counts['updated']++;
+    $results[] = ['n' => $n, 'status' => $r['status'], 'message' => $r['message'], 'id' => $r['id'] ?? null, 'upd' => !empty($r['upd'])];
 }
 
 log_action('Sahaf Excel ile Kitap Ekledi', 'Products', null,
-    $store['name'] . ': ' . count($rows) . ' satır — ' . $counts['added'] . ' eklendi, ' . $counts['stock'] . ' stok artırıldı, ' . $counts['skipped'] . ' atlandı, ' . $counts['error'] . ' hatalı');
+    $store['name'] . ': ' . count($rows) . ' satır — ' . $counts['added'] . ' eklendi, ' . $counts['stock'] . ' stok artırıldı, ' . $counts['skipped'] . ' atlandı, ' . $counts['updated'] . ' raf/görsel güncellendi, ' . $counts['error'] . ' hatalı');
 
 $limit = si_hourly_limit();
 sbi_out(['ok' => true, 'results' => $results, 'counts' => $counts, 'limit_hit' => $limit_hit,

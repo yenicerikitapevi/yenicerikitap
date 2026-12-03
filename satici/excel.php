@@ -37,6 +37,7 @@ if (isset($_GET['sablon'])) {
 $categories = array_values(array_filter(db_fetch_all("SELECT id, name FROM categories ORDER BY name ASC"), function ($c) { return !is_numeric_category_name($c['name']); }));
 $conditions = array_keys(condition_guide());
 $limit = si_hourly_limit();
+define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği fotoğraf klasörünü Toplu Görsel sekmesinden yükleyin.');
 ?>
 <!DOCTYPE html>
 <html lang="tr">
@@ -81,7 +82,8 @@ $limit = si_hourly_limit();
                 <li><b>Kategori</b> sütununda sitedeki kategori adı yazılıysa o kategoriye eklenir; yazılmamış ya da bulunamazsa seçtiğiniz varsayılan kategori kullanılır.</li>
                 <li><b>Durum</b> sütunu kondisyondur: <?= e(implode(', ', $conditions)) ?>.</li>
                 <li>Aynı ISBN başka bir sahafta ya da Yeniçeri Kitabevi'nde varsa kitap yine eklenir, ISBN açıklamaya yazılır. Aynı dükkânda aynı ISBN (ISBN yoksa aynı ad + yazar) varsa seçeneğinize göre atlanır ya da stoğu artırılır.</li>
-                <li><b>Görsel Adresi</b> sütunundaki adres (http/https) kapak olarak indirilir; en çok 5 MB, yalnızca genel internet adresleri kabul edilir.</li>
+                <li><b>Görsel 1/2/3</b> (NadirKitap'ta <b>Resim-1/2/3</b>) sütunu: Görsel 1'deki adres (http/https) kapak olarak indirilir (en çok 5 MB, yalnızca genel internet adresleri). Sütunda adres değil <b>görsel dosya adı</b> varsa (ör. Kitap_2026….jpg) ad kitaba kaydedilir. <b><?= e(IMG_HINT) ?></b> <a href="index.php?tab=gorsel">Toplu Görsel sekmesi</a>. "CİHAZDAKİ RESİM ADI" sütunları kullanılmaz.</li>
+                <li><b>NadirKitap listesi:</b> Çevirmen/Hazırlayan, Yayın Yeri, Ebat, Dil, Cilt, Özellik ve Açıklama 1-4 sütunları da aktarılır. Yayın yılı 0 ve sayfa 0/1 boş sayılır.</li>
                 <li>Aynı dosyayı ikinci kez yüklerseniz kitaplar tekrar eklenmez; "stoğu artır" seçiliyse stoklar bir kez daha artar, dikkat.</li>
             </ul>
         </div>
@@ -122,6 +124,7 @@ $limit = si_hourly_limit();
                     </select>
                 </div>
                 <div class="col-lg-6 d-flex flex-wrap gap-4 fs-7">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="xUpd" checked><label class="form-check-label" for="xUpd">Dükkânımda zaten olan kitapların raf kodunu ve görsel adlarını Excel'deki bilgilerle doldur <span class="text-muted">(fiyat, stok ve açıklamaya dokunulmaz)</span></label></div>
                     <div class="form-check"><input class="form-check-input" type="checkbox" id="xActive" checked><label class="form-check-label" for="xActive">Satışta (vitrinde görünsün)</label></div>
                     <?php if ($limit > 0): ?>
                     <div class="form-check"><input class="form-check-input" type="checkbox" id="xLookup"><label class="form-check-label" for="xLookup">ISBN ile kapak ve bilgi tamamla <span class="text-muted">(yavaş; saatte en fazla <?= (int)$limit ?> satır)</span></label></div>
@@ -162,6 +165,7 @@ $limit = si_hourly_limit();
         <div id="xResult" class="card border-0 shadow-sm rounded-4 p-4 d-none">
             <div class="fw-bold fs-6 mb-2"><i class="bi bi-clipboard-check text-success me-1"></i>Sonuç</div>
             <div id="xResultCounts" class="mb-3"></div>
+            <div id="xImgHint" class="alert alert-info fs-7 d-none"><i class="bi bi-images me-1"></i><?= e(IMG_HINT) ?> <a href="index.php?tab=gorsel" class="fw-semibold">Toplu Görsel sekmesine git</a></div>
             <div id="xErrWrap" class="d-none">
                 <div class="fw-semibold fs-7 mb-1 text-danger">Hatalı satırlar</div>
                 <div class="table-responsive" style="max-height: 40vh;"><table class="table table-sm fs-7 mb-0"><thead class="table-light"><tr><th style="width:80px">Satır</th><th>Kitap</th><th>Hata</th></tr></thead><tbody id="xErrBody"></tbody></table></div>
@@ -176,6 +180,9 @@ $limit = si_hourly_limit();
         const TOKEN = <?= json_encode($token) ?>;
         const LOOKUP_ON = <?= $limit > 0 ? 'true' : 'false' ?>;
         const MAX_ROWS = 5000;
+        const IMG_KEYS = ['image_url', 'image_2', 'image_3'];
+        // Dosya adı mı (adres değil, jpg/jpeg/png/webp, yol ayıracı yok, "image.jpg" gibi anlamsız ad değil)
+        const isImgName = v => { v = String(v || '').trim().toLowerCase(); return v !== '' && !/^https?:\/\//.test(v) && !/[\/\\]/.test(v) && /\.(jpe?g|png|webp)$/.test(v) && !/^(image|img|photo|foto)[\s_\-()\d]*\.[a-z]+$/.test(v); };
         const $ = id => document.getElementById(id);
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         // Eşlenecek alanlar: anahtar, etiket, başlık eşleşme deseni (Türkçe karakterler sadeleştirilmiş başlıkta aranır)
@@ -190,10 +197,23 @@ $limit = si_hourly_limit();
             ['category', 'Kategori', /^(kategori|tur|category)/],
             ['shelf_code', 'Raf Kodu', /^(raf|shelf)/],
             ['condition', 'Durum / Kondisyon', /^(durum|kondisyon|condition)/],
-            ['year', 'Basım Yılı', /^(basim ?yili|yil|baski ?yili|year)/],
+            ['year', 'Basım Yılı', /^(basim ?yili|yayin ?yili|yil|baski ?yili|year)/],
             ['pages', 'Sayfa Sayısı', /^(sayfa|pages)/],
-            ['summary', 'Açıklama', /^(aciklama|ozet|not|description|summary)/],
-            ['image_url', 'Görsel Adresi', /^(gorsel|resim|kapak|image|foto|url)/],
+            ['summary', 'Açıklama', /^(aciklama|ozet|not|description|summary)(?! ?[234]( |$))/],
+            ['summary2', 'Açıklama 2', /^aciklama ?2/],
+            ['summary3', 'Açıklama 3', /^aciklama ?3/],
+            ['summary4', 'Açıklama 4', /^aciklama ?4/],
+            ['feature', 'Özellik', /^(ozellik|feature)/],
+            ['translator', 'Çevirmen', /^(ceviren|cevirmen|translator)/],
+            ['preparer', 'Hazırlayan', /^(hazirlayan|preparer)/],
+            ['publish_place', 'Yayın Yeri', /^(yayin ?yeri|basim ?yeri|publish)/],
+            ['dimensions', 'Ebat', /^(ebat|boyut|dimension)/],
+            ['language', 'Dil', /^(dil\b|language)/],
+            ['cover_type', 'Cilt', /^(cilt|cover)/],
+            // Resim-1/2/3 (NadirKitap) ve "Görsel Adresi": adres ya da görsel dosya adı; "CİHAZDAKİ RESİM ADI" sütunları eşlenmez
+            ['image_url', 'Görsel 1 (kapak)', /^(gorsel ?(adresi|1)?$|resim ?1$|kapak|image ?1?$|foto|url)/],
+            ['image_2', 'Görsel 2', /^(gorsel ?2|resim ?2$|image ?2$)/],
+            ['image_3', 'Görsel 3', /^(gorsel ?3|resim ?3$|image ?3$)/],
         ];
         const simplify = s => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         let wb = null, grid = [], map = {}, rows = [], stop = false;
@@ -240,6 +260,12 @@ $limit = si_hourly_limit();
             });
             const truncated = rows.length > MAX_ROWS;
             if (truncated) rows = rows.slice(0, MAX_ROWS);
+            // Dosyada aynı ad + yazar birden fazla geçiyorsa hangi kopyanın hangisi olduğu belirsizdir: mevcut kitap güncellemesi yapılmaz
+            const kc = {}, kf = r => simplify(r.title) + '|' + simplify(r.author);
+            rows.forEach(r => { const k = kf(r); kc[k] = (kc[k] || 0) + 1; });
+            const ic = {}, isf = r => String(r.isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+            rows.forEach(r => { const k = isf(r); if (k.length >= 9) ic[k] = (ic[k] || 0) + 1; });
+            rows.forEach(r => { r.dupf = (kc[kf(r)] > 1 || ic[isf(r)] > 1) ? '1' : ''; });
             $('xBody').innerHTML = rows.map((r, i) => {
                 const warn = (!r.title && !r.isbn) || !r.price ? ' class="table-warning"' : '';
                 return `<tr data-i="${i}"${warn}><td><input type="checkbox" class="form-check-input x-row" checked></td><td class="text-muted">${r.n}</td>
@@ -285,17 +311,18 @@ $limit = si_hourly_limit();
             stop = false;
             $('xStart').disabled = true; $('xStop').classList.remove('d-none'); $('xStop').disabled = false; $('xProgWrap').classList.remove('d-none');
             $('xNotice').classList.add('d-none'); $('xResult').classList.add('d-none');
-            const counts = {added: 0, stock: 0, skipped: 0, error: 0}, errors = [];
+            const counts = {added: 0, stock: 0, skipped: 0, error: 0, updated: 0}, errors = [];
+            const hasNames = todo.some(i => IMG_KEYS.some(k => isImgName(rows[i][k])));
             let useLookup = lookup, done = 0, pos = 0;
             while (!stop && pos < todo.length) {
-                // Arama açıkken satır satır (yavaş işlem), kapalıyken 20'şerli gönderilir
-                const size = useLookup ? 1 : 20;
+                // Arama açıkken satır satır (yavaş işlem), kapalıyken 60'ar satırlık gruplar (dükkân kitap dizini her istekte bir kez kurulur) gönderilir
+                const size = useLookup ? 1 : 60;
                 const idxs = todo.slice(pos, pos + size); pos += idxs.length;
                 idxs.forEach(i => { document.querySelector(`tr[data-i="${i}"] .x-st`).innerHTML = '<span class="spinner-border spinner-border-sm text-secondary"></span>'; });
                 const fd = new FormData();
                 fd.append('token', TOKEN);
                 fd.append('options', JSON.stringify({default_category_id: $('xCat').value, dup_mode: $('xDup').value, lookup: useLookup, is_active: $('xActive').checked,
-                    default_stock: $('xStock').value, default_condition: $('xCond').value}));
+                    default_stock: $('xStock').value, default_condition: $('xCond').value, update_existing: $('xUpd').checked}));
                 fd.append('rows', JSON.stringify(idxs.map(i => rows[i])));
                 let j = null;
                 try {
@@ -309,7 +336,8 @@ $limit = si_hourly_limit();
                     j.results.forEach((r, k) => {
                         const i = idxs[k], tr = document.querySelector(`tr[data-i="${i}"]`);
                         counts[r.status] = (counts[r.status] || 0) + 1;
-                        const cls = r.status === 'added' ? 'text-success' : r.status === 'stock' ? 'text-primary' : r.status === 'skipped' ? 'text-secondary' : 'text-danger';
+                        if (r.upd && r.status !== 'updated') counts.updated++;
+                        const cls = r.status === 'added' ? 'text-success' : r.status === 'stock' ? 'text-primary' : r.status === 'updated' ? 'text-info' : r.status === 'skipped' ? 'text-secondary' : 'text-danger';
                         tr.querySelector('.x-st').innerHTML = `<span class="${cls}">${esc(r.message)}</span>`;
                         if (r.status !== 'error') tr.querySelector('.x-row').checked = false;
                         else errors.push({n: rows[i].n, title: rows[i].title || rows[i].isbn, msg: r.message});
@@ -325,7 +353,8 @@ $limit = si_hourly_limit();
             }
             $('xStart').disabled = false; $('xStop').classList.add('d-none');
             $('xResult').classList.remove('d-none');
-            $('xResultCounts').innerHTML = `<span class="badge bg-success fs-7 me-1">${counts.added} eklendi</span><span class="badge bg-primary fs-7 me-1">${counts.stock} stok artırıldı</span><span class="badge bg-secondary fs-7 me-1">${counts.skipped} atlandı</span><span class="badge bg-danger fs-7 me-1">${counts.error} hatalı</span>` + (stop ? ' <b class="fs-7">Durduruldu.</b>' : '');
+            $('xResultCounts').innerHTML = `<span class="badge bg-success fs-7 me-1">${counts.added} eklendi</span><span class="badge bg-primary fs-7 me-1">${counts.stock} stok artırıldı</span><span class="badge bg-info text-dark fs-7 me-1">${counts.updated} güncellendi (raf/görsel)</span><span class="badge bg-secondary fs-7 me-1">${counts.skipped} atlandı</span><span class="badge bg-danger fs-7 me-1">${counts.error} hatalı</span>` + (stop ? ' <b class="fs-7">Durduruldu.</b>' : '');
+            $('xImgHint').classList.toggle('d-none', !hasNames);
             $('xErrWrap').classList.toggle('d-none', !errors.length);
             $('xErrBody').innerHTML = errors.map(r => `<tr><td>${r.n}</td><td>${esc(r.title)}</td><td class="text-danger">${esc(r.msg)}</td></tr>`).join('');
             $('xResult').scrollIntoView({behavior: 'smooth'});
