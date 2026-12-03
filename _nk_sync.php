@@ -632,6 +632,7 @@ function nk_seen_candidates($store_id) {
     }
     // Akıl sağlığı sınırı: kitapların büyük kısmı görünmüyorsa tarama hatalıdır (yanlış mağaza, boş sonuç sayfası...)
     if ($cand && count($cand) > max(20, (int)floor(count($active) * 0.3))) {
+        $out['too_many'] = true; // tarama bitti ama görünmeyen çok fazla: panelde "tamamlanmamış" yerine ayrı uyarı
         $out['note'] = $note . ' Ama sitedeki ' . count($active) . ' kitabın ' . count($cand) . ' tanesi NadirKitap\'ta görünmüyor; bu kadar çok olması taramanın eksik ya da hatalı olduğunu gösteriyor. Satılanlar belirlenmedi; uygulamada "' . NK_SOLD_APP_BUTTON . '" ile mağazayı yeniden tarayın, sorun sürerse yöneticiye bildirin.';
         return $out;
     }
@@ -725,7 +726,7 @@ function nk_sold_sync($store_id, $confirmed = false, $only_ids = null) {
                 if (!$ids) return ['success' => false, 'message' => 'Liste siz bakarken değişti; sayfayı yenileyip listeyi yeniden kontrol edin.'];
             }
             $n = nk_drop_unseen($store_id, $ids);
-            return ['success' => true, 'message' => "NadirKitap'ta artık görünmeyen {$n} kitap satıştan kaldırıldı. " . $u['note']];
+            return ['success' => true, 'dropped' => $n, 'message' => "NadirKitap'ta artık görünmeyen {$n} kitap satıştan kaldırıldı. " . $u['note']];
         }
         if ($u['complete'] && $u['candidates'] && !$confirmed) {
             return ['success' => true, 'message' => 'Tarama tamam: satılmış görünen ' . count($u['candidates']) . ' kitap Satıcı Paneli\'nde "Satılanları Düşür" bölümünde listelendi; kontrol edip onaylayınca satıştan kalkar. ' . $u['note']];

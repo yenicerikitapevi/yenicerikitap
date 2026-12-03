@@ -127,6 +127,7 @@ $flash = get_flash(); // hazır HTML (config.php)
             <ul class="text-muted fs-8 mb-0 ps-3">
                 <li>Görsel adı kayıtlı olmayan kitaplar (ör. elle eklenenler) kontrol edilemez ve <b>asla kaldırılmaz</b>. Görsel adları aktarım uygulamasıyla ya da <a href="excel.php">Excel'den Toplu Ekle</a> ("raf kodunu ve görsel adlarını doldur" işaretliyken) kaydedilir.</li>
                 <li>Listeyi indirdikten sonra siteye eklediğiniz kitaplar listede olmadığı için satılmış görünebilir; her zaman güncel listeyi kullanın ve aday listesini kontrol edin.</li>
+                <li>NadirKitap'ta <b>fotoğrafını değiştirdiğiniz</b> kitaplar yeni görsel adı aldığı için (site kaydı sonradan güncellenmediyse) satılmamış olsa da listede çıkabilir; bu kitapların işaretini kaldırın.</li>
                 <li>Daha kolay yol: aktarım uygulamasında (<?= e(NK_SOLD_APP_VERSION) ?>) <b>"<?= e(NK_SOLD_APP_BUTTON) ?>"</b> düğmesi; satılanlar <a href="index.php#satilanlar">Satılanları Düşür</a> bölümünde listelenir.</li>
             </ul>
         </div>
@@ -157,7 +158,7 @@ $flash = get_flash(); // hazır HTML (config.php)
                     <?php if ($st === 'too_many'): ?>
                         <div class="alert alert-danger fs-7"><i class="bi bi-shield-exclamation me-1"></i><b>Satılmış görünen kitap sayısı beklenenden çok fazla</b> (eşleştirilebilir <?= (int)$result['matchable'] ?> kitabın <?= $cnt ?> tanesi). Liste eksik ya da başka bir dükkânın olabilir; güvenlik için toplu kaldırma kapalı. Güncel ve tam listeyi indirip yeniden deneyin, sorun sürerse yöneticiye bildirin.</div>
                     <?php else: ?>
-                        <div class="alert alert-warning fs-7"><i class="bi bi-exclamation-triangle me-1"></i>Aşağıdaki <?= $cnt ?> kitap Excel listesinde bulunamadı. Satılmamış olanların işaretini kaldırıp <b>Seçilenleri satıştan kaldır</b>'a basın.</div>
+                        <div class="alert alert-warning fs-7"><i class="bi bi-exclamation-triangle me-1"></i>Aşağıdaki <?= $cnt ?> kitap Excel listesinde bulunamadı. Listeyi indirdikten sonra eklediğiniz ya da NadirKitap'ta fotoğrafını değiştirdiğiniz kitaplar satılmamış olsa da burada çıkabilir. Satılmamış olanların işaretini kaldırıp <b>Seçilenleri satıştan kaldır</b>'a basın.</div>
                     <?php endif; ?>
                     <form method="POST" action="satilan_excel.php" id="sxDropForm" onsubmit="var n=this.querySelectorAll('.sx-row:checked').length; if(!n){alert('Hiç kitap seçilmedi.');return false;} return confirm(n + ' kitap satıştan kaldırılsın mı? Listeyi kontrol ettiğinizden emin olun.');">
                         <input type="hidden" name="action" value="drop">

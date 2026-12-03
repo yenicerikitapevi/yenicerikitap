@@ -434,6 +434,14 @@ if ($tab === 'dukkan') {
             $app_ver = $app_bundle ? trim((string)@file_get_contents(__DIR__ . '/../downloads/kitapekapp-guncel.txt')) : '';
             $app_url = $app_bundle ? '/downloads/kitapekapp-guncel.zip?v=' . rawurlencode($app_ver)
                 : (trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip');
+            // Tam paket yoksa en yeni güncelleme dosyası (downloads/kitapekapp-<sürüm>-guncelleme.zip)
+            $app_upd_ver = '';
+            foreach (glob(__DIR__ . '/../downloads/kitapekapp-*-guncelleme.zip') ?: [] as $f) {
+                if (preg_match('/^kitapekapp-(.+)-guncelleme\.zip$/', basename($f), $vm) && ($app_upd_ver === '' || version_compare($vm[1], $app_upd_ver, '>'))) $app_upd_ver = $vm[1];
+            }
+            $app_upd_url = $app_upd_ver !== '' ? '/downloads/kitapekapp-' . rawurlencode($app_upd_ver) . '-guncelleme.zip' : '';
+            // "Satılanları Kontrol Et" düğmeli sürüm indirilebiliyor mu (yoksa yönlendirme Excel yolunu öne çıkarır)
+            $sold_app_ready = version_compare($app_bundle ? $app_ver : $app_upd_ver, NK_SOLD_APP_VERSION, '>=');
             ?>
             <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white nk-panel" id="nk-aktarim" hidden>
                 <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -445,17 +453,17 @@ if ($tab === 'dukkan') {
                                 <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın ve <b>kitapekapp.exe</b> dosyasının adını değiştirmeyin; ikisi de "Error opening … kitapekapp.cfg" hatası verir.</div></li>
                             <li>Giriş bilgileri: <b>Kullanıcı adı</b> <code><?= e($store['username']) ?></code> • <b>Şifre</b> bu panelin şifresi • <b>NadirKitap kodu</b> <code><?= e($store['nadirkitap_code'] ?: '—') ?></code></li>
                             <li>Açılan Chrome penceresinde NadirKitap güvenlik doğrulaması çıkarsa siz tamamlayın, aktarım kendiliğinden devam eder.</li>
-                            <li><?= $app_bundle ? '<b>Sürüm ' . e($app_ver) . ':</b>' : '<b>1.4.12 güncellemesi:</b>' ?> kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri gelir; görsellerdeki filigran daha iyi temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz.
-                                <?php if ($app_bundle): ?>Eski bir sürüm kuruluysa eski klasörü silip bu paketi kullanın; ayrı güncelleme dosyası gerekmez.<?php else: ?>Uygulamayı indirip çıkardıktan sonra
-                                <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip">güncelleme dosyasını</a> da indirin; içindeki <b>app</b> klasörünü uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin.<?php endif; ?></li>
+                            <li><?= $app_bundle ? '<b>Sürüm ' . e($app_ver) . ':</b>' : ($app_upd_ver !== '' ? '<b>' . e($app_upd_ver) . ' güncellemesi:</b>' : '') ?> kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri gelir; görsellerdeki filigran daha iyi temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz.
+                                <?php if ($app_bundle): ?>Eski bir sürüm kuruluysa eski klasörü silip bu paketi kullanın; ayrı güncelleme dosyası gerekmez.<?php elseif ($app_upd_url !== ''): ?>Uygulamayı indirip çıkardıktan sonra
+                                <a href="<?= e($app_upd_url) ?>">güncelleme dosyasını</a> da indirin; içindeki <b>app</b> klasörünü uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin.<?php endif; ?></li>
                         </ol>
                     </div>
                     <div class="text-center">
                         <?php if ($app_url !== ''): ?>
                             <a href="<?= e($app_url) ?>" class="btn btn-dark fw-semibold px-4 py-2 rounded-3"<?= $app_bundle ? ' download' : ' target="_blank" rel="noopener"' ?>><i class="bi bi-download me-1"></i> Aktarım uygulamasını indir</a>
                             <div class="text-muted fs-8 mt-1">Windows • <?= $app_bundle ? 'sürüm ' . e($app_ver) . ' • ' : '' ?>yaklaşık 370 MB</div>
-                            <?php if (!$app_bundle): ?>
-                                <a href="/downloads/kitapekapp-1.4.12-guncelleme.zip" class="btn btn-outline-dark btn-sm fw-semibold mt-2 rounded-3"><i class="bi bi-arrow-up-circle me-1"></i> 1.4.12 güncellemesi (195 KB)</a>
+                            <?php if (!$app_bundle && $app_upd_url !== ''): ?>
+                                <a href="<?= e($app_upd_url) ?>" class="btn btn-outline-dark btn-sm fw-semibold mt-2 rounded-3"><i class="bi bi-arrow-up-circle me-1"></i> <?= e($app_upd_ver) ?> güncellemesi</a>
                             <?php endif; ?>
                         <?php else: ?>
                             <div class="text-muted fs-7">İndirme bağlantısı henüz eklenmedi;<br>site yöneticisinden isteyin.</div>
@@ -482,12 +490,21 @@ if ($tab === 'dukkan') {
                                 Tarama bitince NadirKitap'ta görünmeyen kitaplar aşağıda listelenir. Tarama sırasında yapılan satışlar sayfaları kaydırabildiği için liste <b>sizin onayınızla</b> kaldırılır.
                                 <span class="fs-8">(Eski yöntem de çalışır: "Tüm Ürünler" ve "Sınırsız" seçili bir aktarım; son <?= NK_RUN_WINDOW_HOURS ?> saatteki taramalar birlikte sayılır.)</span>
                             </p>
-                            <?php if (!$unseen['complete']): ?>
+                            <?php if (!empty($unseen['too_many'])): ?>
+                                <!-- Tarama bitti ama kitapların çok büyük kısmı görünmüyor (yanlış mağaza kodu vb.): yeniden tarama yetmeyebilir -->
+                                <div class="alert alert-warning fs-7 py-2 px-3 mb-2" id="nkSoldTooMany">
+                                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Tarama bitti ama NadirKitap'ta görünmeyen kitap sayısı çok fazla; güvenlik için satılanlar belirlenmedi.</div>
+                                    <div>Uygulamadaki NadirKitap kodunun bu dükkânınkiyle (<b><?= e($store['nadirkitap_code'] ?: '—') ?></b>) aynı olduğunu kontrol edin. Doğruysa ve sorun sürerse yöneticiye bildirin ya da <a href="satilan_excel.php" class="fw-semibold">Excel ile satılanları düşür</a> yolunu deneyin.</div>
+                                </div>
+                            <?php elseif (!$unseen['complete']): ?>
                                 <!-- Uygulama taraması yok ya da eksik: adım adım yol -->
                                 <div class="alert alert-info fs-7 py-2 px-3 mb-2" id="nkSoldGuide">
                                     <div class="fw-semibold mb-1"><i class="bi bi-signpost-2 me-1"></i><?= $unseen['runs'] ? 'Tarama tamamlanmamış. Satılanları bulmak için:' : 'Satılanları bulmak için:' ?></div>
+                                    <?php if (!$sold_app_ready): ?>
+                                        <div class="mb-1">"<?= e(NK_SOLD_APP_BUTTON) ?>" düğmeli uygulama sürümü (<?= e(NK_SOLD_APP_VERSION) ?>) henüz indirilebilir değil. Şimdilik <a href="satilan_excel.php" class="fw-semibold">Excel ile satılanları düşür</a> yolunu kullanın; yeni sürüm gelince aşağıdaki adımlar geçerli olur.</div>
+                                    <?php endif; ?>
                                     <ol class="mb-1 ps-3">
-                                        <li>Aktarım uygulamasını (<b><?= e(NK_SOLD_APP_VERSION) ?></b> ya da sonrası) açın. Eski sürümünüz varsa <a href="#aktarim" class="fw-semibold">yeni sürümü indirin</a>.</li>
+                                        <li>Aktarım uygulamasını (<b><?= e(NK_SOLD_APP_VERSION) ?></b> ya da sonrası) açın.<?php if ($sold_app_ready): ?> Eski sürümünüz varsa <a href="#aktarim" class="fw-semibold">yeni sürümü indirin</a>.<?php endif; ?></li>
                                         <li><b>"<?= e(NK_SOLD_APP_BUTTON) ?>"</b> düğmesine basın ve tarama bitene kadar uygulamayı kapatmayın.</li>
                                         <li>Bitince bu sayfayı yenileyin: satılmış görünen kitaplar burada listelenir, kontrol edip onaylayınca satıştan kalkar.</li>
                                     </ol>

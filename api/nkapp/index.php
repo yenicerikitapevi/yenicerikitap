@@ -290,25 +290,11 @@ if (preg_match('#^/pbatch/([^/]+)/finish$#i', $route, $m)) {
 if ($route === '/sync-sold' || preg_match('#^/pbatch/([^/]+)/sync-sold$#i', $route)) {
     $active_codes = $body['activeCodes'] ?? $body['activeProductCodes'] ?? [];
     if (!is_array($active_codes) || empty($active_codes)) {
-        // İstemci kod göndermedi: önce son tam aktarımlara bakılır (NadirKitap sunucudan taramayı Cloudflare ile engelliyor)
-        $unseen = nk_unseen_candidates($auth_store_id);
-        if ($unseen['safe']) {
-            $n = nk_drop_unseen($auth_store_id, array_column($unseen['candidates'], 'id'));
-            nk_json_response(['droppedCount' => $n], true, ["{$auth_store_name}: NadirKitap'ta artık görünmeyen {$n} kitap satıştan kaldırıldı. ({$unseen['note']})"]);
-        }
-        if ($unseen['runs'] && $unseen['complete'] && !$unseen['candidates']) {
-            nk_json_response(['droppedCount' => 0], true, ["{$auth_store_name}: satılmış kitap yok, sitedeki tüm NadirKitap kitapları son aktarımda görüldü. ({$unseen['note']})"]);
-        }
-        if ($unseen['runs']) {
-            $extra = $unseen['candidates'] ? ' Görünmeyen ' . count($unseen['candidates']) . ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
-            nk_json_response(['droppedCount' => 0], true, ["Satılanlar düşürülmedi: {$unseen['note']}{$extra}"]);
-        }
-        // Hiç tam aktarım yoksa eski yöntem: sunucudan tarama (Cloudflare engellerse açıklama döner)
-        $res = nk_sync_store($auth_store_id, 40);
-        if (!empty($res['is_cloudflare'])) {
-            $res['message'] = 'NadirKitap sunucudan taramayı engelliyor. Satılanları düşürmek için aktarım uygulamasıyla (1.4.9 ve sonrası) "Sınırsız" seçip mağazanın tamamını tarayın, sonra bu düğmeye tekrar basın.';
-        }
-        nk_json_response($res, $res['success'], [$res['message'] ?? '']);
+        // İstemci kod göndermedi (1.4.13 "Satılanları Kontrol Et" taraması sonrası): panel düğmesiyle aynı mantık.
+        // Tam taramada adaylar onaysız düşürülmez, Satıcı Paneli'nde onay bekler; tarama yoksa sunucu taraması (nk_server_scan
+        // kapalıyken) denenmez, adım adım yönlendirme döner.
+        $res = nk_sold_sync($auth_store_id, false);
+        nk_json_response(['droppedCount' => (int)($res['dropped'] ?? 0)], true, ["{$auth_store_name}: " . $res['message']]);
     } else {
         $dropped = nk_drop_sold_books($auth_store_id, $active_codes);
         $count = count($dropped);
