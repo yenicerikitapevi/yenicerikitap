@@ -10,6 +10,9 @@ $edit_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if ($action === 'sync' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // Önce son tam aktarımlara bakılır; kapsam tamsa ve görünmeyen sayısı makulse düşürülür (aksi hâlde sebep yazılır)
     $res = nk_sold_sync($edit_id, false);
+    if (empty($res['success']) && $res['message'] === nk_sold_guide_text()) {
+        $res['message'] = 'Bu dükkân için uygulama taraması yok; sahafa iletin: ' . $res['message'];
+    }
     if (!empty($res['success'])) {
         set_flash('success', $res['message']);
     } else {
@@ -425,7 +428,7 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
                                     </td>
                                     <td class="text-end pe-4">
                                         <form method="POST" action="index.php?p=Stores&action=sync&id=<?= $s['id'] ?>" class="d-inline" onsubmit="var btn=this.querySelector('button'); btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm\'></span>';">
-                                            <button type="submit" class="btn btn-sm btn-outline-warning me-1" title="NadirKitap ile Eşitle & Satılanları Düşür"><i class="bi bi-lightning-charge-fill"></i></button>
+                                            <button type="submit" class="btn btn-sm btn-outline-warning me-1" title="Satılanları Düşür (sahafın uygulamadaki &quot;<?= e(NK_SOLD_APP_BUTTON) ?>&quot; taramasına göre; tarama yoksa sahafa yapılacakları yazar)"><i class="bi bi-lightning-charge-fill"></i></button>
                                         </form>
                                         <a href="../magaza.php?s=<?= urlencode($s['slug']) ?>" target="_blank" class="btn btn-sm btn-outline-dark me-1" title="Vitrin Sayfasını Gör">
                                             <i class="bi bi-shop"></i>

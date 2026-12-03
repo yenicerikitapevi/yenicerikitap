@@ -477,13 +477,26 @@ if ($tab === 'dukkan') {
                             </div>
                             <h6 class="fw-bold text-dark mb-1">Satılan Kitapları Düşürme</h6>
                             <p class="text-muted fs-7 mb-2">
-                                NadirKitap sunucumuzdan gelen taramayı engellediği için satılanlar <b>aktarım uygulamasıyla</b> tespit edilir:
-                                uygulamada (1.4.9 ve sonrası) <b>Tüm Ürünler</b> ve kitap sayısı <b>Sınırsız</b> seçili bir aktarımla mağazanın tamamını tarayın.
-                                Uygulama taradığı her sayfadaki kitap kodlarını bildirir; "yeniden güncelle" işaretlemek gerekmez. Yarıda kalırsa "Sayfa" seçeneğiyle kalan sayfalardan devam edin.
-                                Son <?= NK_RUN_WINDOW_HOURS ?> saatte iki türün (Kitap & Dergi, Sanat & Koleksiyon) bütün sayfaları tarandıysa, NadirKitap'ta görünmeyen kitaplar
-                                aşağıda listelenir. Tarama sırasında yapılan satışlar sayfaları kaydırabildiği için liste <b>sizin onayınızla</b> kaldırılır.
+                                NadirKitap sunucumuzdan gelen taramayı engellediği için satılanlar <b>aktarım uygulamasıyla</b> tespit edilir.
+                                Uygulamadaki <b>"<?= e(NK_SOLD_APP_BUTTON) ?>"</b> düğmesi yalnızca NadirKitap liste sayfalarınızı (Kitap & Dergi, Sanat & Koleksiyon) tarar; kitap aktarmaz, fotoğraf indirmez.
+                                Tarama bitince NadirKitap'ta görünmeyen kitaplar aşağıda listelenir. Tarama sırasında yapılan satışlar sayfaları kaydırabildiği için liste <b>sizin onayınızla</b> kaldırılır.
+                                <span class="fs-8">(Eski yöntem de çalışır: "Tüm Ürünler" ve "Sınırsız" seçili bir aktarım; son <?= NK_RUN_WINDOW_HOURS ?> saatteki taramalar birlikte sayılır.)</span>
                             </p>
-                            <div class="fs-7 <?= $unseen['complete'] ? 'text-success' : 'text-secondary' ?>"><i class="bi bi-info-circle me-1"></i><?= e($unseen['note']) ?></div>
+                            <?php if (!$unseen['complete']): ?>
+                                <!-- Uygulama taraması yok ya da eksik: adım adım yol -->
+                                <div class="alert alert-info fs-7 py-2 px-3 mb-2" id="nkSoldGuide">
+                                    <div class="fw-semibold mb-1"><i class="bi bi-signpost-2 me-1"></i><?= $unseen['runs'] ? 'Tarama tamamlanmamış. Satılanları bulmak için:' : 'Satılanları bulmak için:' ?></div>
+                                    <ol class="mb-1 ps-3">
+                                        <li>Aktarım uygulamasını (<b><?= e(NK_SOLD_APP_VERSION) ?></b> ya da sonrası) açın. Eski sürümünüz varsa <a href="#aktarim" class="fw-semibold">yeni sürümü indirin</a>.</li>
+                                        <li><b>"<?= e(NK_SOLD_APP_BUTTON) ?>"</b> düğmesine basın ve tarama bitene kadar uygulamayı kapatmayın.</li>
+                                        <li>Bitince bu sayfayı yenileyin: satılmış görünen kitaplar burada listelenir, kontrol edip onaylayınca satıştan kalkar.</li>
+                                    </ol>
+                                    <div class="fs-8 text-muted">Uygulamayı kullanamıyorsanız: <a href="satilan_excel.php" class="fw-semibold">Excel ile satılanları düşür</a> (NadirKitap'tan indirdiğiniz güncel ürün listesiyle).</div>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($unseen['runs']): // tarama hiç yoksa not yukarıdaki adımlarla aynı şeyi söyler ?>
+                                <div class="fs-7 <?= $unseen['complete'] ? 'text-success' : 'text-secondary' ?>"><i class="bi bi-info-circle me-1"></i><?= e($unseen['note']) ?></div>
+                            <?php endif; ?>
                             <?php if ($unseen['candidates']): ?>
                                 <details class="fs-7 mt-2">
                                     <summary class="fw-semibold text-danger">NadirKitap'ta görünmeyen <?= count($unseen['candidates']) ?> kitap (satılmış olabilir)</summary>
@@ -502,12 +515,14 @@ if ($tab === 'dukkan') {
                             <?php endif; ?>
                         </div>
                         <div>
-                            <form method="POST" action="" onsubmit="var btn=this.querySelector('button'); btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Eşitleniyor...';">
+                            <form method="POST" action="" onsubmit="var btn=this.querySelector('button'); btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Kontrol ediliyor...';">
                                 <input type="hidden" name="action" value="sync_nk">
                                 <button type="submit" class="btn btn-danger font-semibold px-4 py-2 rounded-3 shadow">
                                     <i class="bi bi-lightning-charge-fill me-1"></i> Satılanları Düşür
                                 </button>
                             </form>
+                            <div class="text-muted fs-8 mt-1" style="max-width: 240px;">Uygulamanın son taramasına göre satılanları kontrol eder.</div>
+                            <a href="satilan_excel.php" class="btn btn-outline-success btn-sm w-100 mt-2"><i class="bi bi-file-earmark-spreadsheet me-1"></i> Excel ile satılanları düşür</a>
                             <?php if ($unseen['candidates'] && $unseen['complete'] && !$unseen['safe']): ?>
                                 <form method="POST" action="" class="mt-2" onsubmit="return confirm('NadirKitap\'ta görünmeyen <?= count($unseen['candidates']) ?> kitap satıştan kaldırılsın mı? Listeyi kontrol ettiğinizden emin olun.');">
                                     <input type="hidden" name="action" value="drop_unseen">
