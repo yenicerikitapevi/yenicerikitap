@@ -14,8 +14,28 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
     $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_lookups (id INT AUTO_INCREMENT PRIMARY KEY, store_id INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY ix_store_import_lookups (store_id, created_at)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
 }
 
+// Yükleme çalıştırması: o yüklemede eklenen kitaplar mükerrer sayılmaz (dosyadaki ayrı nüshalar hepsi eklensin)
+if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, store_id INTEGER NOT NULL, book_id INTEGER NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);");
+    $pdo->exec("CREATE INDEX IF NOT EXISTS ix_store_import_runs ON store_import_runs (run_id, store_id)");
+} else {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_runs (id INT AUTO_INCREMENT PRIMARY KEY, run_id VARCHAR(40) NOT NULL, store_id INT NOT NULL, book_id INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY ix_store_import_runs (run_id, store_id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+}
+
+/** Bu isteğin yükleme kimliği (istemci gönderir; yoksa yalnızca bu isteğe özel üretilir) */
+function si_run_id($set = null) {
+    static $id = null;
+    if ($set !== null) $id = substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$set)), 0, 40);
+    if ($id === null || $id === '') $id = bin2hex(random_bytes(8));
+    return $id;
+}
+/** SQL: bu yüklemede eklenen kitaplar hariç tutulur */
+function si_not_in_run_sql() {
+    return " AND id NOT IN (SELECT book_id FROM store_import_runs WHERE run_id = ? AND store_id = ?)";
+}
+
 /** Bir istekte işlenebilecek en fazla satır */
-define('SI_MAX_ROWS_PER_REQUEST', 25);
+define('SI_MAX_ROWS_PER_REQUEST', 60);
 /** İndirilecek görselin en büyük boyutu */
 define('SI_MAX_IMAGE_BYTES', 5 * 1024 * 1024);
 
@@ -285,17 +305,83 @@ function si_entity($table, $name) {
     return $cache[$table][$k] = (int)db_last_id();
 }
 
+
+/** Başlık/alan metnindeki HTML varlıklarını çözer ("&quot;" gibi) */
+function si_decode($v) {
+    return html_entity_decode((string)$v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+/** Görsel alanındaki değer NadirKitap görsel dosya adı mı? Küçük harfli adı döndürür; "image.jpg" gibi anlamsız adlar ve yol içerenler '' */
+function si_image_name($v) {
+    $v = strtolower(trim((string)$v));
+    if ($v === '' || preg_match('#[/\\\\:?*"<>|]#', $v) || strlen($v) > 200) return '';
+    if (!preg_match('/\.(jpe?g|png|webp)$/', $v)) return '';
+    if (preg_match('/^(image|img|photo|foto)[\s_\-()\d]*\.[a-z]+$/', $v)) return '';
+    return $v;
+}
+
+/** Görsel 1-3 değerlerinden [kapak adresi (http/https, yalnız Görsel 1), dosya adları dizisi] */
+function si_image_inputs(array $r) {
+    $url = '';
+    $names = [];
+    foreach (['image_url', 'image_2', 'image_3'] as $i => $k) {
+        $v = trim((string)($r[$k] ?? ''));
+        if ($v === '') continue;
+        if (preg_match('#^https?://#i', $v)) { if ($i === 0) $url = $v; continue; }
+        $n = si_image_name($v);
+        if ($n !== '' && !in_array($n, $names, true)) $names[] = $n;
+    }
+    return [$url, $names];
+}
+
+/** "21x21", "19.5x27" gibi ebadı "21 x 21 cm" biçimine getirir; tanınmazsa olduğu gibi */
+function si_dimensions($v) {
+    $v = trim((string)$v);
+    if (preg_match('/^(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)(\s*cm)?$/u', $v, $m)) return $m[1] . ' x ' . $m[2] . ' cm';
+    return $v;
+}
+
+/**
+ * Mükerrer bulunan kitabın raf kodunu ve NadirKitap görsel adlarını Excel'dekiyle doldurur (fiyat, stok, açıklamaya dokunmaz).
+ * Dönüş: [güncellendi mi, not]
+ */
+function si_update_existing($store_id, array $ex, $shelf, array $names) {
+    if (!empty($ex['_amb'])) return [false, 'aynı ad + yazar birden fazla (dükkânda ya da dosyada), raf/görsel güncellenmedi (belirsiz)'];
+    $sets = [];
+    $params = [];
+    $what = [];
+    if ($shelf !== '' && (string)($ex['shelf_code'] ?? '') !== $shelf) { $sets[] = 'shelf_code = ?'; $params[] = $shelf; $what[] = 'raf kodu'; }
+    if ($names) {
+        $json = json_encode($names, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $cur = (array)(json_decode((string)($ex['nk_image_names'] ?? ''), true) ?: []);
+        if ($cur !== $names) { $sets[] = 'nk_image_names = ?'; $params[] = $json; $what[] = 'görsel adları'; }
+    }
+    if (!$sets) return [false, ''];
+    $params[] = (int)$ex['id'];
+    $params[] = (int)$store_id;
+    db_query("UPDATE books SET " . implode(', ', $sets) . " WHERE id = ? AND store_id = ?", $params);
+    book_touch((int)$ex['id']);
+    return [true, implode(' + ', $what) . ' güncellendi'];
+}
+
 /** Aynı dükkânda kayıtlı kitabı arar: ISBN varsa ISBN (ya da açıklamaya yazılmış ISBN) ile, yoksa aynı ad + yazar ile */
-function si_find_existing($store_id, $isbn, $title, $author) {
+function si_find_existing($store_id, $isbn, $title, $author, $title_fallback = false) {
     $store_id = (int)$store_id;
     if ($isbn !== '') {
         $vars = si_isbn_variants($isbn);
         $ph = implode(',', array_fill(0, count($vars), '?'));
-        $row = db_fetch("SELECT id, title, stock, price, is_active FROM books WHERE store_id = ? AND REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph) LIMIT 1", array_merge([$store_id], $vars));
+        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph)" . si_not_in_run_sql() . " LIMIT 1", array_merge([$store_id], $vars, [si_run_id(), $store_id]));
         if ($row) return $row;
         // ISBN başka kitapta olduğu için açıklamaya yazılmış kayıtlar ("ISBN: 978...")
-        $row = db_fetch("SELECT id, title, stock, price, is_active FROM books WHERE store_id = ? AND isbn IS NULL AND summary LIKE ? LIMIT 1", [$store_id, '%ISBN: ' . $isbn . '%']);
-        return $row ?: null;
+        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND isbn IS NULL AND summary LIKE ?" . si_not_in_run_sql() . " LIMIT 1", [$store_id, '%ISBN: ' . $isbn . '%', si_run_id(), $store_id]);
+        if ($row) return $row;
+        // Raf/görsel güncelleme modunda: ISBN'siz kayıtlı aynı ad + yazar da aynı kitap sayılır (eski aktarımlarda ISBN eksik olabilir)
+        if ($title_fallback && $title !== '') {
+            $titles = &si_title_index($store_id);
+            $c = $titles[ih_norm($title) . '|' . ih_norm($author)] ?? null;
+            if ($c && trim((string)($c['isbn'] ?? '')) === '') return $c;
+        }
+        return null;
     }
     $titles = &si_title_index($store_id);
     return $titles[ih_norm($title) . '|' . ih_norm($author)] ?? null;
@@ -307,8 +393,11 @@ function &si_title_index($store_id) {
     $store_id = (int)$store_id;
     if (!isset($idx[$store_id])) {
         $idx[$store_id] = [];
-        foreach (db_fetch_all("SELECT b.id, b.title, b.stock, b.price, b.is_active, a.name AS author_name FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ?", [$store_id]) as $r) {
-            $idx[$store_id][ih_norm($r['title']) . '|' . ih_norm($r['author_name'])] = $r;
+        foreach (db_fetch_all("SELECT b.id, b.title, b.isbn, b.stock, b.price, b.is_active, b.shelf_code, b.nk_image_names, a.name AS author_name FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ? AND b.id NOT IN (SELECT book_id FROM store_import_runs WHERE run_id = ? AND store_id = ?)", [$store_id, si_run_id(), $store_id]) as $r) {
+            $k = ih_norm($r['title']) . '|' . ih_norm($r['author_name']);
+            // Aynı ad + yazar dükkânda birden fazlaysa belirsizdir (raf/görsel güncellemesi yapılmaz)
+            if (isset($idx[$store_id][$k])) $idx[$store_id][$k]['_amb'] = true;
+            else $idx[$store_id][$k] = $r;
         }
     }
     return $idx[$store_id];
@@ -322,11 +411,16 @@ function &si_title_index($store_id) {
 function si_process_row($store_id, array $r, array $o) {
     $store_id = (int)$store_id;
     $res = ['status' => 'error', 'message' => '', 'id' => null, 'lookup_used' => false, 'limit_hit' => false];
-    $cl = function ($v, $max) { return mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$v)), 0, $max, 'UTF-8'); };
+    $cl = function ($v, $max) { return mb_substr(trim(preg_replace('/\s+/u', ' ', si_decode($v))), 0, $max, 'UTF-8'); };
 
     $isbn_raw = trim((string)($r['isbn'] ?? ''));
     $isbn = si_normalize_isbn($isbn_raw);
-    if ($isbn_raw !== '' && $isbn === '') { $res['message'] = 'Geçersiz ISBN/barkod: ' . mb_substr($isbn_raw, 0, 30, 'UTF-8'); return $res; }
+    $notes = [];
+    if ($isbn_raw !== '' && $isbn === '') {
+        // Kitap adı varsa kitap ISBN'siz eklenir (NadirKitap listelerinde "-", "987-6543" gibi bozuk ISBN'ler çok); ad da yoksa hata
+        if (trim((string)($r['title'] ?? '')) === '') { $res['message'] = 'Geçersiz ISBN/barkod: ' . mb_substr($isbn_raw, 0, 30, 'UTF-8'); return $res; }
+        $notes[] = 'geçersiz ISBN yok sayıldı: ' . mb_substr($isbn_raw, 0, 30, 'UTF-8');
+    }
 
     $title  = $cl($r['title'] ?? '', 250);
     $author = $cl($r['author'] ?? '', 120);
@@ -348,9 +442,35 @@ function si_process_row($store_id, array $r, array $o) {
     if ($title === '' && !$will_lookup) { $res['message'] = $isbn === '' ? 'Kitap adı yok' : 'Kitap adı yok (ISBN ile arama kapalı)'; return $res; }
     if ($title !== '' && mb_strlen($title, 'UTF-8') < 2) { $res['message'] = 'Kitap adı çok kısa'; return $res; }
 
+    // Görsel alanları: adres ise kapak indirilir, dosya adıysa nk_image_names'e yazılır (Toplu Görsel ile eşleşir)
+    [$image_url, $nk_names] = si_image_inputs($r);
+    $shelf = $cl($r['shelf_code'] ?? '', 60);
+
     // Mükerrer: aynı dükkânda aynı ISBN (ya da ISBN yoksa aynı ad + yazar)
-    $ex = ($isbn !== '' || $title !== '') ? si_find_existing($store_id, $isbn, $title, $author) : null;
+    $ex = ($isbn !== '' || $title !== '') ? si_find_existing($store_id, $isbn, $title, $author, !empty($o['update_existing'])) : null;
     if ($ex) {
+        // Dosyada aynı kitap birden fazla nüsha olarak geçiyor ve dükkânda zaten var: ilk satır mevcut kitapla eşleşir, sonrakiler belirsiz olduğu için atlanır
+        if ((int)($r['dupn'] ?? 0) >= 2) {
+            return ['status' => 'skipped', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false, 'upd' => false, 'copy' => true,
+                'message' => 'Dosyada birden fazla nüsha, dükkânda zaten var (atlandı): "' . $ex['title'] . '"'];
+        }
+        // İsteğe bağlı: raf kodu ve görsel adlarını Excel'deki bilgilerle doldur (atla/stok seçiminden bağımsız)
+        $upd = false;
+        $upd_note = '';
+        if (!empty($o['update_existing']) && ($shelf !== '' || $nk_names)) {
+            if (!empty($r['dupf'])) $ex['_amb'] = true; // dosyada aynı ad + yazar birden fazla geçiyor
+            [$upd, $upd_note] = si_update_existing($store_id, $ex, $shelf, $nk_names);
+            if ($upd && $isbn === '') {
+                $idx = &si_title_index($store_id);
+                $k = ih_norm($title) . '|' . ih_norm($author);
+                if (isset($idx[$k])) {
+                    if ($shelf !== '') $idx[$k]['shelf_code'] = $shelf;
+                    if ($nk_names) $idx[$k]['nk_image_names'] = json_encode($nk_names, JSON_UNESCAPED_UNICODE);
+                }
+                unset($idx);
+            }
+        }
+        $upd_msg = $upd_note !== '' ? ' • ' . $upd_note : '';
         if (($o['dup_mode'] ?? 'skip') === 'stock' && $stock > 0) {
             $react = !(int)$ex['is_active'] && (float)$ex['price'] > 0 && !empty($o['is_active']);
             // Artış veritabanında yapılır (aynı dosyada tekrar eden satırların artışları kaybolmasın)
@@ -364,11 +484,15 @@ function si_process_row($store_id, array $r, array $o) {
                 if (isset($idx[$k])) { $idx[$k]['stock'] = $new_stock; if ($react) $idx[$k]['is_active'] = 1; }
             }
             book_touch((int)$ex['id']);
-            return ['status' => 'stock', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false,
-                'message' => 'Zaten kayıtlı: "' . $ex['title'] . '" — stok ' . $old_stock . ' + ' . $stock . ' = ' . $new_stock];
+            return ['status' => 'stock', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false, 'upd' => $upd,
+                'message' => 'Zaten kayıtlı: "' . $ex['title'] . '" — stok ' . $old_stock . ' + ' . $stock . ' = ' . $new_stock . $upd_msg];
         }
-        return ['status' => 'skipped', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false,
-            'message' => 'Zaten kayıtlı (atlandı): "' . $ex['title'] . '"'];
+        if ($upd) {
+            return ['status' => 'updated', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false, 'upd' => true,
+                'message' => 'Zaten kayıtlı: "' . $ex['title'] . '"' . $upd_msg];
+        }
+        return ['status' => 'skipped', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false, 'upd' => false,
+            'message' => 'Zaten kayıtlı (atlandı): "' . $ex['title'] . '"' . $upd_msg];
     }
 
     // Kategori: Excel'deki ad birebir → Excel'deki ada/kitap adına en yakın kategori (NadirKitap'taki "Edebiyat > Roman" gibi yollar dahil)
@@ -395,15 +519,26 @@ function si_process_row($store_id, array $r, array $o) {
     $pages = (int)si_parse_number($r['pages'] ?? '');
     $year = (int)si_parse_number($r['year'] ?? '');
     if ($year < 1000 || $year > (int)date('Y') + 1) $year = 0;
-    if ($pages < 0 || $pages > 20000) $pages = 0;
-    $summary = trim((string)($r['summary'] ?? ''));
-    $summary = mb_substr($summary, 0, 5000, 'UTF-8');
-    $shelf = $cl($r['shelf_code'] ?? '', 60);
-    $image_url = trim((string)($r['image_url'] ?? ''));
+    if ($pages <= 1 || $pages > 20000) $pages = 0; // "01" gibi anlamsız küçük değerler boş sayılır
+    // Açıklama 1-4 birleştirilir; Özellik ("[İmzalı]" gibi) sona eklenir
+    $sum_parts = [];
+    foreach (['summary', 'summary2', 'summary3', 'summary4'] as $sk) {
+        $sv = trim(si_decode($r[$sk] ?? ''));
+        if ($sv !== '' && !in_array($sv, $sum_parts, true)) $sum_parts[] = $sv;
+    }
+    $feature = $cl($r['feature'] ?? '', 200);
+    if ($feature !== '') $sum_parts[] = 'Özellik: ' . $feature;
+    $summary = mb_substr(implode("\n", $sum_parts), 0, 5000, 'UTF-8');
+    // NadirKitap sütunları (api/nkapp ile aynı birleştirme: çevirmen / hazırlayan " / " ile)
+    $tp = array_values(array_unique(array_filter([$cl($r['translator'] ?? '', 150), $cl($r['preparer'] ?? '', 150)], 'strlen')));
+    $translator = $tp ? mb_substr(implode(' / ', $tp), 0, 150, 'UTF-8') : '';
+    $publish_place = $cl($r['publish_place'] ?? '', 100);
+    $dimensions = mb_substr(si_dimensions($cl($r['dimensions'] ?? '', 60)), 0, 60, 'UTF-8');
+    $language = $cl($r['language'] ?? '', 60);
+    $cover_type = $cl($r['cover_type'] ?? '', 100);
 
     // ISBN ile bilgi/kapak tamamlama (saatlik sınırlı)
     $d = null;
-    $notes = [];
     if ($will_lookup) {
         $limit = si_hourly_limit();
         $used = si_lookups_last_hour($store_id);
@@ -466,23 +601,23 @@ function si_process_row($store_id, array $r, array $o) {
         $img_err = $img_err ?: $e2;
     }
     if ($cover === 'book_placeholder.svg' && $image_url !== '' && $img_err !== '') $notes[] = 'görsel alınamadı: ' . $img_err;
+    if ($nk_names) $notes[] = count($nk_names) . ' görsel adı kaydedildi (Toplu Görsel ile eşleşir)';
 
     db_query("INSERT INTO books (title, isbn, author_id, publisher_id, category_id, price, old_price, stock, pages, year, summary, cover_image, is_active,
-              shelf_code, condition_text, store_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+              shelf_code, condition_text, store_id, translator, publish_place, dimensions, language, cover_type, nk_image_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         $title, $isbn_col ?: null, si_entity('authors', $author), si_entity('publishers', $publisher), $category_id,
         $price, $old_price, $stock, $pages ?: null, $year ?: null, $summary ?: null, $cover, !empty($o['is_active']) ? 1 : 0,
         $shelf ?: null, $cond ?: null, $store_id,
+        $translator ?: null, $publish_place ?: null, $dimensions ?: null, $language ?: null, $cover_type ?: null,
+        $nk_names ? json_encode($nk_names, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
     ]);
     $book_id = (int)db_last_id();
     book_refresh_slug($book_id);
     book_touch($book_id);
-    // Aynı dosyada tekrar eden ISBN'siz satırlar da yakalansın
-    if ($isbn === '') {
-        $idx = &si_title_index($store_id);
-        $idx[ih_norm($title) . '|' . ih_norm($author)] = ['id' => $book_id, 'title' => $title, 'stock' => $stock, 'price' => $price, 'is_active' => 1];
-        unset($idx);
-    }
+    // Bu yüklemede eklenen kitap kaydedilir: aynı yüklemedeki sonraki satırlar (ayrı nüshalar) mükerrer sayılmaz
+    db_query("INSERT INTO store_import_runs (run_id, store_id, book_id, created_at) VALUES (?, ?, ?, ?)", [si_run_id(), $store_id, $book_id, gmdate('Y-m-d H:i:s')]);
+    if (mt_rand(1, 50) === 1) db_query("DELETE FROM store_import_runs WHERE created_at < ?", [gmdate('Y-m-d H:i:s', time() - 2 * 86400)]);
 
-    return ['status' => 'added', 'id' => $book_id, 'lookup_used' => $res['lookup_used'], 'limit_hit' => $res['limit_hit'],
+    return ['status' => 'added', 'upd' => false, 'id' => $book_id, 'lookup_used' => $res['lookup_used'], 'limit_hit' => $res['limit_hit'],
         'message' => 'Eklendi: "' . $title . '"' . ($cover !== 'book_placeholder.svg' ? ' (kapaklı)' : '') . $cat_note . $cond_note . ($notes ? ' • ' . implode(' • ', $notes) : '')];
 }
