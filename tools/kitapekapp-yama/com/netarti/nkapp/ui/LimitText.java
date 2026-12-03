@@ -305,7 +305,8 @@ public final class LimitText {
     static volatile int seenSent = 0, seenFailed = 0;
     private static volatile java.lang.reflect.Method itemsMethod;
 
-    static void beginScan() { scanThread = Thread.currentThread(); seenSent = 0; seenFailed = 0; lastDonePage = 0; lastTotalPages = 0; }
+    /** Önceki normal aktarımdan kalan saatlik bekleme taramaya uygulanmaz (tarama siteye kitap göndermez) */
+    static void beginScan() { scanThread = Thread.currentThread(); seenSent = 0; seenFailed = 0; lastDonePage = 0; lastTotalPages = 0; pendingPause = 0; pauseUntil = 0; waitedAtStage = false; }
     static void endScan() { if (scanThread == Thread.currentThread()) scanThread = null; }
 
     static String typeLabel(String pageUrl) {
