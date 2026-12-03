@@ -8,9 +8,11 @@ import java.util.*;
  *  1.4.7: her taranan sayfa günlüğe yazılır (sitede olan kitaplar atlanırken uygulama donmuş görünmesin);
  *  1.4.8: NadirKitap liste sayfası açılamazsa (ör. HTTP 504) bekleyip yeniden denenir; aktarım durursa kısa Türkçe mesaj;
  *  1.4.11: NadirKitap istekleri sınırlayınca ekrana açık mesaj yazılır (uygulama zaten bekleyip yeniden dener);
- *  1.4.9: her liste sayfasındaki tüm ürün kodları (ürün türü ve toplam sayfayla) sunucuya bildirilir (satılanları bulmak için). */
+ *  1.4.9: her liste sayfasındaki tüm ürün kodları (ürün türü ve toplam sayfayla) sunucuya bildirilir (satılanları bulmak için);
+ *  1.4.13: "Satılanları Kontrol Et" düğmesi (SoldCheck): yalnızca liste sayfaları taranır, ürün açılmaz/gönderilmez (LimitText.pageItems). */
 public class Patch {
     static final String H = "com/netarti/nkapp/ui/LimitText";
+    static final String SC = "com/netarti/nkapp/ui/SoldCheck";
     static int changes = 0;
 
     public static void main(String[] a) throws Exception {
@@ -117,6 +119,14 @@ public class Patch {
                             super.visitTypeInsn(Opcodes.CHECKCAST, "com/netarti/nkapp/dto/SearchPageResult");
                             return;
                         }
+                        if (stageMethod && op == Opcodes.INVOKEVIRTUAL && owner.equals("com/netarti/nkapp/core/UploadProcessor") && mname.equals("a")
+                                && mdesc.startsWith("(Lcom/netarti/nkapp/dto/SearchPageResult;") && mdesc.endsWith(")Ljava/util/List;")) {
+                            // Sayfadaki ürünlerin açılıp gönderilecek kitapların hazırlanması: Satılanları Kontrol Et'te atlanır (1.4.13)
+                            log("sayfa ürünleri → LimitText.pageItems (Satılanları Kontrol Et'te ürün açılmaz)");
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, H, "pageItems",
+                                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;", false);
+                            return;
+                        }
                         if (stageMethod && pageMsgNext && owner.equals("com/netarti/nkapp/ui/ProgressSink") && mname.equals("a") && mdesc.equals("(Ljava/lang/String;)V")) {
                             // "Kitap&Dergi yükleniyor..." durum yazısının hemen ardından: taranan sayfa günlüğe yazılır
                             pageMsgNext = false; log("her sayfa sonrası günlük satırı → LimitText.pageLog");
@@ -156,6 +166,17 @@ public class Patch {
                     }
 
                     public void visitInsn(int op) {
+                        if (op == Opcodes.RETURN && cls.endsWith("ui/NkUploaderApp") && name.equals("start") && desc.equals("(Ljavafx/stage/Stage;)V")) {
+                            // Pencere kurulunca "Satılanları Kontrol Et" düğmesi eklenir (1.4.13)
+                            log("start sonu → SoldCheck.install");
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, SC, "install", "(Ljava/lang/Object;)V", false);
+                        }
+                        if (op == Opcodes.RETURN && cls.endsWith("ui/NkUploaderApp") && name.equals("updateControlStates")) {
+                            log("updateControlStates sonu → SoldCheck.update");
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, SC, "update", "(Ljava/lang/Object;)V", false);
+                        }
                         if (batchMethod && batchPostNext && op == Opcodes.POP) {
                             batchPostNext = false; log("sayfa yanıtı (bekle dakikası) saklanıyor → LimitText.rememberPause");
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, H, "rememberPause", "(Ljava/lang/Object;)V", false); return;

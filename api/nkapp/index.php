@@ -299,6 +299,11 @@ if ($route === '/sync-sold' || preg_match('#^/pbatch/([^/]+)/sync-sold$#i', $rou
         if ($unseen['runs'] && $unseen['complete'] && !$unseen['candidates']) {
             nk_json_response(['droppedCount' => 0], true, ["{$auth_store_name}: satılmış kitap yok, sitedeki tüm NadirKitap kitapları son aktarımda görüldü. ({$unseen['note']})"]);
         }
+        if ($unseen['runs'] && $unseen['complete'] && $unseen['candidates']) {
+            // Uygulamanın taramasıyla (Satılanları Kontrol Et / tam aktarım) bulunanlar kendiliğinden düşürülmez: satıcı onaylar
+            $cnt = count($unseen['candidates']);
+            nk_json_response(['droppedCount' => 0, 'pendingCount' => $cnt], true, ["{$auth_store_name}: tarama tamamlandı. NadirKitap'ta artık görünmeyen (satılmış görünen) {$cnt} kitap Satıcı Paneli'nde onayınızı bekliyor; listeyi kontrol edip onaylayınca satıştan kalkar. ({$unseen['note']})"]);
+        }
         if ($unseen['runs']) {
             $extra = $unseen['candidates'] ? ' Görünmeyen ' . count($unseen['candidates']) . ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
             nk_json_response(['droppedCount' => 0], true, ["Satılanlar düşürülmedi: {$unseen['note']}{$extra}"]);
@@ -306,7 +311,7 @@ if ($route === '/sync-sold' || preg_match('#^/pbatch/([^/]+)/sync-sold$#i', $rou
         // Hiç tam aktarım yoksa eski yöntem: sunucudan tarama (Cloudflare engellerse açıklama döner)
         $res = nk_sync_store($auth_store_id, 40);
         if (!empty($res['is_cloudflare'])) {
-            $res['message'] = 'NadirKitap sunucudan taramayı engelliyor. Satılanları düşürmek için aktarım uygulamasıyla (1.4.9 ve sonrası) "Sınırsız" seçip mağazanın tamamını tarayın, sonra bu düğmeye tekrar basın.';
+            $res['message'] = 'NadirKitap sunucudan taramayı engelliyor. Satılanları bulmak için aktarım uygulamasında (1.4.13 ve sonrası) "Satılanları Kontrol Et" düğmesine basın; tarama bitince satılmış görünen kitaplar Satıcı Paneli\'nde onayınızı bekler.';
         }
         nk_json_response($res, $res['success'], [$res['message'] ?? '']);
     } else {

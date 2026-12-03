@@ -109,7 +109,9 @@ public final class LimitText {
             boolean news = up != lastUploadedSeen;
             lastUploadedSeen = up;
             if (!(page <= 1 || page % 5 == 0 || page >= total || news)) return;
-            String s = "Sayfa " + page + (total > 0 ? " / " + total : "") + " tarandı"
+            String s = scanOnly()
+                ? currentTypeLabel + ": sayfa " + page + (total > 0 ? " / " + total : "") + " tarandı (yalnızca kontrol, kitap aktarılmıyor)"
+                : "Sayfa " + page + (total > 0 ? " / " + total : "") + " tarandı"
                 + (up > 0 ? " — bu aktarımda gönderilen yeni kitap: " + up : " — henüz yeni kitap yok (sitede olanlar atlanıyor)");
             if (sink != null) sink.b(s);
         } catch (Throwable ignored) {}
@@ -123,6 +125,7 @@ public final class LimitText {
     /** UploadProcessor'ın liste sayfası çekimi (private a(String,int)); IO/HTTP hatasında bekleyip en fazla 3 kez daha dener */
     public static Object fetchPage(Object processor, String url, int page, ProgressSink sink, String runId, String storeCode) throws Throwable {
         if (sink != null) currentSink = sink;
+        currentTypeLabel = typeLabel(url);
         java.lang.reflect.Method m = processor.getClass().getDeclaredMethod("a", String.class, int.class);
         m.setAccessible(true);
         for (int i = 0; ; i++) {
@@ -170,6 +173,22 @@ public final class LimitText {
     public static String shortError(String msg) {
         try {
             if (msg == null) msg = "Bilinmeyen hata";
+            String base = errorBase(msg);
+            int done = lastDonePage, total = lastTotalPages;
+            if (done > 0) {
+                base += "\n\nAktarım " + done + ". sayfadan sonra durdu; o ana kadar gönderilen kitaplar sitede kayıtlı. "
+                    + "Kaldığınız yerden devam etmek için \"Sayfa\" seçeneğine " + (done + 1) + (total > 0 ? " ve " + total : "") + " yazıp aktarımı yeniden başlatın.";
+            }
+            return base;
+        } catch (Throwable t) {
+            return msg;
+        }
+    }
+
+    /** Hata mesajının kısa Türkçe açıklaması (HTML ve teknik ayrıntı olmadan) */
+    static String errorBase(String msg) {
+        try {
+            if (msg == null) msg = "Bilinmeyen hata";
             String base;
             java.util.regex.Matcher mm = java.util.regex.Pattern.compile("HTTP failed code=(\\d+)").matcher(msg);
             if (mm.find()) {
@@ -180,11 +199,6 @@ public final class LimitText {
             } else {
                 base = msg.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
                 if (base.length() > 250) base = base.substring(0, 250) + "...";
-            }
-            int done = lastDonePage, total = lastTotalPages;
-            if (done > 0) {
-                base += "\n\nAktarım " + done + ". sayfadan sonra durdu; o ana kadar gönderilen kitaplar sitede kayıtlı. "
-                    + "Kaldığınız yerden devam etmek için \"Sayfa\" seçeneğine " + (done + 1) + (total > 0 ? " ve " + total : "") + " yazıp aktarımı yeniden başlatın.";
             }
             return base;
         } catch (Throwable t) {
@@ -251,8 +265,21 @@ public final class LimitText {
                     .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build();
                 seenClient = c;
             }
-            try (okhttp3.Response r = c.newCall(req).execute()) { /* yanıt içeriği gerekmiyor */ }
+            // Satılanları Kontrol Et'te bildirim işin kendisi: başarısızsa birkaç kez daha denenir ve sayılır
+            int tries = scanOnly() ? 3 : 1;
+            for (int i = 0; i < tries; i++) {
+                try (okhttp3.Response r = c.newCall(req).execute()) {
+                    if (r.isSuccessful()) { seenSent++; return; }
+                } catch (Throwable ignored) {
+                }
+                if (i + 1 < tries) {
+                    try { Thread.sleep((i + 1) * Long.getLong("kitapekapp.seenRetryMs", 5_000L)); }
+                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                }
+            }
+            seenFailed++;
         } catch (Throwable ignored) {
+            seenFailed++;
         }
     }
 
@@ -264,6 +291,52 @@ public final class LimitText {
             else b.append(ch);
         }
         return b.toString();
+    }
+
+    // --- Satılanları Kontrol Et (1.4.13): yalnızca liste sayfaları taranır ---
+    /**
+     * Taramayı yapan iş parçacığı. Yalnızca o iş parçacığında UploadProcessor ürün detay sayfası açmaz, fotoğraf indirmez,
+     * siteye kitap göndermez (pageItems boş döner). İş parçacığına bağlı olduğu için Durdur'dan sonra hemen başlatılan
+     * normal bir aktarım etkilenmez; durdurulan tarama da bitene kadar hiçbir şey göndermez.
+     */
+    private static volatile Thread scanThread;
+    static boolean scanOnly() { Thread t = scanThread; return t != null && t == Thread.currentThread(); }
+    static volatile String currentTypeLabel = "Kitap & Dergi";
+    static volatile int seenSent = 0, seenFailed = 0;
+    private static volatile java.lang.reflect.Method itemsMethod;
+
+    static void beginScan() { scanThread = Thread.currentThread(); seenSent = 0; seenFailed = 0; lastDonePage = 0; lastTotalPages = 0; }
+    static void endScan() { if (scanThread == Thread.currentThread()) scanThread = null; }
+
+    static String typeLabel(String pageUrl) {
+        return pageUrl != null && pageUrl.toLowerCase(java.util.Locale.ROOT).contains("tip=efemera") ? "Sanat & Koleksiyon" : "Kitap & Dergi";
+    }
+
+    /**
+     * UploadProcessor'ın bir liste sayfasındaki ürünleri açıp gönderilecek kitapları hazırlayan özel metodu
+     * (a(SearchPageResult, ProductStatus, Set, AtomicBoolean, ProgressSink, List, AtomicBoolean, WarningCollector)).
+     * Satılanları Kontrol Et'te hiçbir ürün açılmaz: boş liste döner, böylece sayfa yalnızca taranmış (ve fetchPage içinde
+     * kodları bildirilmiş) olur. Normal aktarımda asıl metot aynen çağrılır.
+     */
+    public static java.util.List<?> pageItems(Object processor, Object page, Object status, Object existing, Object cancel,
+                                              Object sink, Object codes, Object limitHit, Object warnings) throws Throwable {
+        if (scanOnly()) return new java.util.ArrayList<Object>();
+        java.lang.reflect.Method m = itemsMethod;
+        if (m == null) {
+            for (java.lang.reflect.Method x : processor.getClass().getDeclaredMethods()) {
+                Class<?>[] p = x.getParameterTypes();
+                if (x.getName().equals("a") && p.length == 8 && p[0].getName().equals("com.netarti.nkapp.dto.SearchPageResult")
+                        && java.util.List.class.isAssignableFrom(x.getReturnType())) { m = x; break; }
+            }
+            if (m == null) throw new IllegalStateException("UploadProcessor ürün metodu bulunamadı");
+            m.setAccessible(true);
+            itemsMethod = m;
+        }
+        try {
+            return (java.util.List<?>) m.invoke(processor, page, status, existing, cancel, sink, codes, limitHit, warnings);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw e.getCause() == null ? e : e.getCause();
+        }
     }
 
     // --- NadirKitap engeli mesajı (1.4.11) ---
