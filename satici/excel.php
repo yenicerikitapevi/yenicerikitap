@@ -180,6 +180,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
         const TOKEN = <?= json_encode($token) ?>;
         const LOOKUP_ON = <?= $limit > 0 ? 'true' : 'false' ?>;
         const MAX_ROWS = 5000;
+        const dec = s => { const t = document.createElement('textarea'); t.innerHTML = String(s ?? ''); return t.value; }; // HTML varlıklarını güvenle çöz (&quot; gibi)
         const IMG_KEYS = ['image_url', 'image_2', 'image_3'];
         // Dosya adı mı (adres değil, jpg/jpeg/png/webp, yol ayıracı yok, "image.jpg" gibi anlamsız ad değil)
         const isImgName = v => { v = String(v || '').trim().toLowerCase(); return v !== '' && !/^https?:\/\//.test(v) && !/[\/\\]/.test(v) && /\.(jpe?g|png|webp)$/.test(v) && !/^(image|img|photo|foto)[\s_\-()\d]*\.[a-z]+$/.test(v); };
@@ -261,15 +262,22 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
             const truncated = rows.length > MAX_ROWS;
             if (truncated) rows = rows.slice(0, MAX_ROWS);
             // Dosyada aynı ad + yazar birden fazla geçiyorsa hangi kopyanın hangisi olduğu belirsizdir: mevcut kitap güncellemesi yapılmaz
-            const kc = {}, kf = r => simplify(r.title) + '|' + simplify(r.author);
+            const kc = {}, kf = r => simplify(dec(r.title)) + '|' + simplify(dec(r.author));
             rows.forEach(r => { const k = kf(r); kc[k] = (kc[k] || 0) + 1; });
             const ic = {}, isf = r => String(r.isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase();
             rows.forEach(r => { const k = isf(r); if (k.length >= 9) ic[k] = (ic[k] || 0) + 1; });
-            rows.forEach(r => { r.dupf = (kc[kf(r)] > 1 || ic[isf(r)] > 1) ? '1' : ''; });
+            const ks = {}, is = {};
+            rows.forEach(r => {
+                r.dupf = (kc[kf(r)] > 1 || ic[isf(r)] > 1) ? '1' : '';
+                // Dosyadaki kaçıncı nüsha (2+ ise dükkânda zaten varsa atlanır; yoksa ayrı nüsha olarak eklenir)
+                const a = kf(r), b = isf(r);
+                ks[a] = (ks[a] || 0) + 1; if (b.length >= 9) is[b] = (is[b] || 0) + 1;
+                r.dupn = Math.max(ks[a], b.length >= 9 ? is[b] : 1) > 1 ? String(Math.max(ks[a], b.length >= 9 ? is[b] : 1)) : '';
+            });
             $('xBody').innerHTML = rows.map((r, i) => {
                 const warn = (!r.title && !r.isbn) || !r.price ? ' class="table-warning"' : '';
                 return `<tr data-i="${i}"${warn}><td><input type="checkbox" class="form-check-input x-row" checked></td><td class="text-muted">${r.n}</td>
-                <td class="font-monospace">${esc(r.isbn)}</td><td>${esc(r.title)}</td><td>${esc(r.author)}</td><td class="text-end">${esc(r.price)}</td><td class="text-end">${esc(r.stock)}</td><td>${esc(r.category)}</td><td class="x-st text-muted">bekliyor</td></tr>`;
+                <td class="font-monospace">${esc(dec(r.isbn))}</td><td>${esc(dec(r.title))}</td><td>${esc(dec(r.author))}</td><td class="text-end">${esc(r.price)}</td><td class="text-end">${esc(r.stock)}</td><td>${esc(r.category)}</td><td class="x-st text-muted">bekliyor</td></tr>`;
             }).join('');
             const miss = !('title' in map) || !('price' in map);
             $('xSummary').innerHTML = `<b>${rows.length}</b> satır bulundu` + (truncated ? ` (ilk ${MAX_ROWS} satır; dosyayı bölün)` : '') + '. '
@@ -311,8 +319,9 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
             stop = false;
             $('xStart').disabled = true; $('xStop').classList.remove('d-none'); $('xStop').disabled = false; $('xProgWrap').classList.remove('d-none');
             $('xNotice').classList.add('d-none'); $('xResult').classList.add('d-none');
-            const counts = {added: 0, stock: 0, skipped: 0, error: 0, updated: 0}, errors = [];
+            const counts = {added: 0, stock: 0, skipped: 0, error: 0, updated: 0, copies: 0}, errors = [];
             const hasNames = todo.some(i => IMG_KEYS.some(k => isImgName(rows[i][k])));
+            const RUN = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
             let useLookup = lookup, done = 0, pos = 0;
             while (!stop && pos < todo.length) {
                 // Arama açıkken satır satır (yavaş işlem), kapalıyken 60'ar satırlık gruplar (dükkân kitap dizini her istekte bir kez kurulur) gönderilir
@@ -321,6 +330,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
                 idxs.forEach(i => { document.querySelector(`tr[data-i="${i}"] .x-st`).innerHTML = '<span class="spinner-border spinner-border-sm text-secondary"></span>'; });
                 const fd = new FormData();
                 fd.append('token', TOKEN);
+                fd.append('run', RUN);
                 fd.append('options', JSON.stringify({default_category_id: $('xCat').value, dup_mode: $('xDup').value, lookup: useLookup, is_active: $('xActive').checked,
                     default_stock: $('xStock').value, default_condition: $('xCond').value, update_existing: $('xUpd').checked}));
                 fd.append('rows', JSON.stringify(idxs.map(i => rows[i])));
@@ -337,6 +347,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
                         const i = idxs[k], tr = document.querySelector(`tr[data-i="${i}"]`);
                         counts[r.status] = (counts[r.status] || 0) + 1;
                         if (r.upd && r.status !== 'updated') counts.updated++;
+                        if (r.copy) counts.copies++;
                         const cls = r.status === 'added' ? 'text-success' : r.status === 'stock' ? 'text-primary' : r.status === 'updated' ? 'text-info' : r.status === 'skipped' ? 'text-secondary' : 'text-danger';
                         tr.querySelector('.x-st').innerHTML = `<span class="${cls}">${esc(r.message)}</span>`;
                         if (r.status !== 'error') tr.querySelector('.x-row').checked = false;
@@ -353,7 +364,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
             }
             $('xStart').disabled = false; $('xStop').classList.add('d-none');
             $('xResult').classList.remove('d-none');
-            $('xResultCounts').innerHTML = `<span class="badge bg-success fs-7 me-1">${counts.added} eklendi</span><span class="badge bg-primary fs-7 me-1">${counts.stock} stok artırıldı</span><span class="badge bg-info text-dark fs-7 me-1">${counts.updated} güncellendi (raf/görsel)</span><span class="badge bg-secondary fs-7 me-1">${counts.skipped} atlandı</span><span class="badge bg-danger fs-7 me-1">${counts.error} hatalı</span>` + (stop ? ' <b class="fs-7">Durduruldu.</b>' : '');
+            $('xResultCounts').innerHTML = `<span class="badge bg-success fs-7 me-1">${counts.added} eklendi</span><span class="badge bg-primary fs-7 me-1">${counts.stock} stok artırıldı</span><span class="badge bg-info text-dark fs-7 me-1">${counts.updated} güncellendi (raf/görsel)</span><span class="badge bg-secondary fs-7 me-1">${counts.skipped} atlandı</span>${counts.copies ? `<span class="badge bg-warning text-dark fs-7 me-1">${counts.copies} satır: dosyada birden fazla nüsha, dükkânda zaten var (atlananların içinde)</span>` : ''}<span class="badge bg-danger fs-7 me-1">${counts.error} hatalı</span>` + (stop ? ' <b class="fs-7">Durduruldu.</b>' : '');
             $('xImgHint').classList.toggle('d-none', !hasNames);
             $('xErrWrap').classList.toggle('d-none', !errors.length);
             $('xErrBody').innerHTML = errors.map(r => `<tr><td>${r.n}</td><td>${esc(r.title)}</td><td class="text-danger">${esc(r.msg)}</td></tr>`).join('');

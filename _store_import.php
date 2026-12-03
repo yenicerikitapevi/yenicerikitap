@@ -14,6 +14,26 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
     $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_lookups (id INT AUTO_INCREMENT PRIMARY KEY, store_id INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY ix_store_import_lookups (store_id, created_at)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
 }
 
+// Yükleme çalıştırması: o yüklemede eklenen kitaplar mükerrer sayılmaz (dosyadaki ayrı nüshalar hepsi eklensin)
+if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, store_id INTEGER NOT NULL, book_id INTEGER NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);");
+    $pdo->exec("CREATE INDEX IF NOT EXISTS ix_store_import_runs ON store_import_runs (run_id, store_id)");
+} else {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS store_import_runs (id INT AUTO_INCREMENT PRIMARY KEY, run_id VARCHAR(40) NOT NULL, store_id INT NOT NULL, book_id INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, KEY ix_store_import_runs (run_id, store_id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+}
+
+/** Bu isteğin yükleme kimliği (istemci gönderir; yoksa yalnızca bu isteğe özel üretilir) */
+function si_run_id($set = null) {
+    static $id = null;
+    if ($set !== null) $id = substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$set)), 0, 40);
+    if ($id === null || $id === '') $id = bin2hex(random_bytes(8));
+    return $id;
+}
+/** SQL: bu yüklemede eklenen kitaplar hariç tutulur */
+function si_not_in_run_sql() {
+    return " AND id NOT IN (SELECT book_id FROM store_import_runs WHERE run_id = ? AND store_id = ?)";
+}
+
 /** Bir istekte işlenebilecek en fazla satır */
 define('SI_MAX_ROWS_PER_REQUEST', 60);
 /** İndirilecek görselin en büyük boyutu */
@@ -350,10 +370,10 @@ function si_find_existing($store_id, $isbn, $title, $author, $title_fallback = f
     if ($isbn !== '') {
         $vars = si_isbn_variants($isbn);
         $ph = implode(',', array_fill(0, count($vars), '?'));
-        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph) LIMIT 1", array_merge([$store_id], $vars));
+        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph)" . si_not_in_run_sql() . " LIMIT 1", array_merge([$store_id], $vars, [si_run_id(), $store_id]));
         if ($row) return $row;
         // ISBN başka kitapta olduğu için açıklamaya yazılmış kayıtlar ("ISBN: 978...")
-        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND isbn IS NULL AND summary LIKE ? LIMIT 1", [$store_id, '%ISBN: ' . $isbn . '%']);
+        $row = db_fetch("SELECT id, title, stock, price, is_active, shelf_code, nk_image_names FROM books WHERE store_id = ? AND isbn IS NULL AND summary LIKE ?" . si_not_in_run_sql() . " LIMIT 1", [$store_id, '%ISBN: ' . $isbn . '%', si_run_id(), $store_id]);
         if ($row) return $row;
         // Raf/görsel güncelleme modunda: ISBN'siz kayıtlı aynı ad + yazar da aynı kitap sayılır (eski aktarımlarda ISBN eksik olabilir)
         if ($title_fallback && $title !== '') {
@@ -373,7 +393,7 @@ function &si_title_index($store_id) {
     $store_id = (int)$store_id;
     if (!isset($idx[$store_id])) {
         $idx[$store_id] = [];
-        foreach (db_fetch_all("SELECT b.id, b.title, b.isbn, b.stock, b.price, b.is_active, b.shelf_code, b.nk_image_names, a.name AS author_name FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ?", [$store_id]) as $r) {
+        foreach (db_fetch_all("SELECT b.id, b.title, b.isbn, b.stock, b.price, b.is_active, b.shelf_code, b.nk_image_names, a.name AS author_name FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ? AND b.id NOT IN (SELECT book_id FROM store_import_runs WHERE run_id = ? AND store_id = ?)", [$store_id, si_run_id(), $store_id]) as $r) {
             $k = ih_norm($r['title']) . '|' . ih_norm($r['author_name']);
             // Aynı ad + yazar dükkânda birden fazlaysa belirsizdir (raf/görsel güncellemesi yapılmaz)
             if (isset($idx[$store_id][$k])) $idx[$store_id][$k]['_amb'] = true;
@@ -429,6 +449,11 @@ function si_process_row($store_id, array $r, array $o) {
     // Mükerrer: aynı dükkânda aynı ISBN (ya da ISBN yoksa aynı ad + yazar)
     $ex = ($isbn !== '' || $title !== '') ? si_find_existing($store_id, $isbn, $title, $author, !empty($o['update_existing'])) : null;
     if ($ex) {
+        // Dosyada aynı kitap birden fazla nüsha olarak geçiyor ve dükkânda zaten var: ilk satır mevcut kitapla eşleşir, sonrakiler belirsiz olduğu için atlanır
+        if ((int)($r['dupn'] ?? 0) >= 2) {
+            return ['status' => 'skipped', 'id' => (int)$ex['id'], 'lookup_used' => false, 'limit_hit' => false, 'upd' => false, 'copy' => true,
+                'message' => 'Dosyada birden fazla nüsha, dükkânda zaten var (atlandı): "' . $ex['title'] . '"'];
+        }
         // İsteğe bağlı: raf kodu ve görsel adlarını Excel'deki bilgilerle doldur (atla/stok seçiminden bağımsız)
         $upd = false;
         $upd_note = '';
@@ -589,12 +614,9 @@ function si_process_row($store_id, array $r, array $o) {
     $book_id = (int)db_last_id();
     book_refresh_slug($book_id);
     book_touch($book_id);
-    // Aynı dosyada tekrar eden ISBN'siz satırlar da yakalansın
-    if ($isbn === '') {
-        $idx = &si_title_index($store_id);
-        $idx[ih_norm($title) . '|' . ih_norm($author)] = ['id' => $book_id, 'title' => $title, 'stock' => $stock, 'price' => $price, 'is_active' => 1, 'isbn' => '', 'shelf_code' => $shelf, 'nk_image_names' => $nk_names ? json_encode($nk_names) : null];
-        unset($idx);
-    }
+    // Bu yüklemede eklenen kitap kaydedilir: aynı yüklemedeki sonraki satırlar (ayrı nüshalar) mükerrer sayılmaz
+    db_query("INSERT INTO store_import_runs (run_id, store_id, book_id, created_at) VALUES (?, ?, ?, ?)", [si_run_id(), $store_id, $book_id, gmdate('Y-m-d H:i:s')]);
+    if (mt_rand(1, 50) === 1) db_query("DELETE FROM store_import_runs WHERE created_at < ?", [gmdate('Y-m-d H:i:s', time() - 2 * 86400)]);
 
     return ['status' => 'added', 'upd' => false, 'id' => $book_id, 'lookup_used' => $res['lookup_used'], 'limit_hit' => $res['limit_hit'],
         'message' => 'Eklendi: "' . $title . '"' . ($cover !== 'book_placeholder.svg' ? ' (kapaklı)' : '') . $cat_note . $cond_note . ($notes ? ' • ' . implode(' • ', $notes) : '')];

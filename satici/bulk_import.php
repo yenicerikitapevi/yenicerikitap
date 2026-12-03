@@ -27,6 +27,7 @@ $store_id = (int)$store['id'];
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['store_form_token']) || !hash_equals($_SESSION['store_form_token'], (string)($_POST['token'] ?? ''))) {
     sbi_out(['ok' => false, 'message' => 'Geçersiz istek. Sayfayı yenileyin.'], 403);
 }
+si_run_id((string)($_POST['run'] ?? ''));
 session_write_close(); // uzun aramalar panelin diğer sayfalarını kilitlemesin
 
 $rows = json_decode((string)($_POST['rows'] ?? ''), true);
@@ -45,9 +46,9 @@ $o = [
 ];
 
 $fields = ['isbn', 'title', 'author', 'publisher', 'price', 'old_price', 'stock', 'category', 'shelf_code', 'condition', 'year', 'pages', 'summary', 'image_url',
-    'image_2', 'image_3', 'translator', 'preparer', 'publish_place', 'dimensions', 'language', 'cover_type', 'feature', 'summary2', 'summary3', 'summary4', 'dupf'];
+    'image_2', 'image_3', 'translator', 'preparer', 'publish_place', 'dimensions', 'language', 'cover_type', 'feature', 'summary2', 'summary3', 'summary4', 'dupf', 'dupn'];
 $results = [];
-$counts = ['added' => 0, 'stock' => 0, 'skipped' => 0, 'error' => 0, 'updated' => 0];
+$counts = ['added' => 0, 'stock' => 0, 'skipped' => 0, 'error' => 0, 'updated' => 0, 'copies' => 0];
 $limit_hit = false;
 foreach ($rows as $row) {
     $n = (int)($row['n'] ?? 0);
@@ -62,8 +63,9 @@ foreach ($rows as $row) {
     if (!empty($r['limit_hit'])) { $limit_hit = true; $o['lookup'] = false; } // sınır dolunca bu istekteki diğer satırlarda arama denenmez
     // 'updated' (yalnız raf/görsel güncellendi) ve stok artırırken ayrıca güncellenenler "güncellendi" sayacında
     $counts[$r['status']] = ($counts[$r['status']] ?? 0) + 1;
+    if (!empty($r['copy'])) $counts['copies']++;
     if (!empty($r['upd']) && $r['status'] !== 'updated') $counts['updated']++;
-    $results[] = ['n' => $n, 'status' => $r['status'], 'message' => $r['message'], 'id' => $r['id'] ?? null, 'upd' => !empty($r['upd'])];
+    $results[] = ['n' => $n, 'status' => $r['status'], 'message' => $r['message'], 'id' => $r['id'] ?? null, 'upd' => !empty($r['upd']), 'copy' => !empty($r['copy'])];
 }
 
 log_action('Sahaf Excel ile Kitap Ekledi', 'Products', null,
