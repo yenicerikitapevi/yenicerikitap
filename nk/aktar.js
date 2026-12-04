@@ -1,0 +1,792 @@
+/*
+ * Yeniçeri Kitabevi — NadirKitap yer imi aktarımı (nk/aktar.js)
+ *
+ * Yer imi bu betiği NadirKitap sayfasına (www.nadirkitap.com) yükler: window.__YNC = {t: anahtar, b: site adresi}.
+ * Betik sağ üstte bir panel açar; sahafın kendi NadirKitap oturumuyla NadirKitap sayfalarını YALNIZCA GET ile okur
+ * (asla form göndermez, silme/düzenleme bağlantısı açmaz), ayrıştırdığı veriyi {b}/nk/api.php'ye gönderir.
+ * Sözleşme: op hello / sold / run_start / page / books / run_finish (ayrıntı için sunucu tarafındaki nk/api.php).
+ */
+(function () {
+  'use strict';
+
+  var W = window;
+  var cfg = W.__YNC;
+  try { delete W.__YNC; } catch (e) { W.__YNC = undefined; }
+
+  /* Çift yükleme koruması: panel zaten yüklüyse yeniden göster (yeni anahtar geldiyse onu kullan) */
+  if (W.__YNC_APP && typeof W.__YNC_APP.show === 'function') {
+    W.__YNC_APP.show(cfg);
+    return;
+  }
+
+  if (!/(^|\.)nadirkitap\.com$/i.test(location.hostname)) {
+    alert('Bu düğme yalnızca NadirKitap sayfasındayken çalışır. Önce NadirKitap\'a girin, sonra düğmeye tıklayın.');
+    return;
+  }
+  if (!cfg || !cfg.t || !cfg.b) {
+    alert('Aktarım düğmesi eksik ya da bozuk. Yeniçeri Satıcı Paneli > Yer imi sayfasından düğmeyi yeniden oluşturun.');
+    return;
+  }
+
+  var TOKEN = String(cfg.t);
+  var BASE = String(cfg.b).replace(/\/+$/, '');
+  var NK_ROOT = location.protocol + '//' + location.host + '/';
+  var PHOTO_ROOT = 'https://static.nadirkitap.com/fotograf/';
+  var SOLD_FILTERS = ['odemebekleyen', 'kargobekleyen', 'onaybekleyen', 'transfer', 'tamamlanan'];
+  var SOLD_MAX_PAGES = 3;
+  var LIST_BASE = '/banaozel_kitaplarim.php?status=active&q_adi=&q_yazar=&q_yayinevi=&q_kod=&q_raf=&kategori=all';
+
+  /* Sunucunun hello ile verdiği ayarlar (varsayılanlar sözleşmedeki değerler) */
+  var conf = { delayMs: [2000, 5000], maxPagesNew: 40, booksPerRequest: 5 };
+  var store = null;          // {name, nkCode, bookCount}
+  var running = false;
+  var stopFlag = false;
+  var aborters = [];
+  var nkCount = 0;           // bu çalışmadaki NadirKitap istek sayısı (ilk istekten önce bekleme yok)
+
+  /* ---------- Hata türleri ---------- */
+  function Fail(msg, kind) { this.message = msg; this.kind = kind || 'error'; }
+  function StopSignal() { this.kind = 'stop'; this.message = 'Durduruldu.'; }
+
+  /* ---------- Yardımcılar ---------- */
+  function clean(s) { return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
+  function checkStop() { if (stopFlag) throw new StopSignal(); }
+  function sleep(ms) {
+    return new Promise(function (resolve, reject) {
+      var end = Date.now() + ms;
+      (function tick() {
+        if (stopFlag) { reject(new StopSignal()); return; }
+        var left = end - Date.now();
+        if (left <= 0) { resolve(); return; }
+        setTimeout(tick, Math.min(left, 200));
+      })();
+    });
+  }
+  function randDelay() {
+    var a = +conf.delayMs[0] || 2000, b = +conf.delayMs[1] || a;
+    if (b < a) { var t = a; a = b; b = t; }
+    return Math.round(a + Math.random() * (b - a));
+  }
+  function avgDelay() { return ((+conf.delayMs[0] || 2000) + (+conf.delayMs[1] || 5000)) / 2; }
+  function withAbort(opts) {
+    if (typeof AbortController === 'function') {
+      var ac = new AbortController();
+      aborters.push(ac);
+      opts.signal = ac.signal;
+      opts.__ac = ac;
+    }
+    return opts;
+  }
+  function dropAbort(opts) {
+    if (opts.__ac) { var i = aborters.indexOf(opts.__ac); if (i >= 0) aborters.splice(i, 1); delete opts.__ac; }
+  }
+  function fmtMin(ms) {
+    var m = Math.max(1, Math.round(ms / 60000));
+    if (m < 60) return m + ' dakika';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + ' saat' + (r ? ' ' + r + ' dakika' : '');
+  }
+  function lsGet(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* yer yoksa devam */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* yok say */ } }
+  function progKey() { return 'ync_full_' + (store && store.nkCode ? store.nkCode : 'x'); }
+
+  /* ---------- Panel (Shadow DOM + satır içi stiller; tüm metinler textContent) ---------- */
+  var host = document.createElement('div');
+  host.id = 'ync-aktar-panel';
+  host.setAttribute('style', 'all:initial;position:fixed;top:16px;right:16px;z-index:2147483647;display:block');
+  var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+
+  function el(tag, style, text) {
+    var n = document.createElement(tag);
+    if (style) n.setAttribute('style', style);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  var FONT = 'font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.5;';
+  var BTN = FONT + 'display:block;width:100%;box-sizing:border-box;margin:0 0 6px;padding:8px 10px;border-radius:7px;border:1px solid #1f2a44;background:#1f2a44;color:#fff;cursor:pointer;text-align:left;font-weight:600;';
+  var BTN2 = FONT + 'padding:5px 12px;border-radius:7px;border:1px solid #c9ced8;background:#f3f4f6;color:#1d2433;cursor:pointer;font-size:13px;';
+
+  var box = el('div', FONT + 'box-sizing:border-box;width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:#fff;color:#1d2433;border:2px solid #e8590c;border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:left;');
+  var head = el('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px;');
+  head.appendChild(el('div', FONT + 'font-weight:700;font-size:15px;color:#1f2a44;', 'Yeniçeri Kitabevi aktarım'));
+  var xBtn = el('button', FONT + 'border:0;background:transparent;color:#5a6270;font-size:20px;line-height:1;cursor:pointer;padding:0 2px;', '×');
+  xBtn.type = 'button'; xBtn.title = 'Kapat';
+  head.appendChild(xBtn);
+  box.appendChild(head);
+  var storeLine = el('div', FONT + 'font-size:13px;color:#5a6270;margin:0 0 10px;', 'Yeniçeri\'ye bağlanılıyor…');
+  box.appendChild(storeLine);
+
+  function mkBtn(label, hint) {
+    var b = el('button', BTN);
+    b.type = 'button';
+    b.appendChild(el('span', 'display:block;', label));
+    if (hint) b.appendChild(el('span', 'display:block;font-weight:400;font-size:12px;opacity:.85;', hint));
+    box.appendChild(b);
+    return b;
+  }
+  var bSold = mkBtn('Satılanları düşür', 'NadirKitap\'ta satılan kitapları sitede satıştan kaldırır');
+  var bNew = mkBtn('Yeni kitapları aktar', 'NadirKitap\'a son eklediğiniz kitapları siteye ekler');
+  var bFull = mkBtn('Tüm mağazayı eşitle', 'Bütün kitaplarınızın fiyat ve stoklarını denetler (uzun sürer)');
+  var bResume = mkBtn('Kaldığı yerden devam et', ' ');
+  bResume.style.background = '#e8590c'; bResume.style.borderColor = '#e8590c';
+  bResume.style.display = 'none';
+
+  var progWrap = el('div', 'margin:6px 0 2px;display:none;');
+  var barOut = el('div', 'height:8px;background:#e3e6eb;border-radius:4px;overflow:hidden;');
+  var barIn = el('div', 'height:8px;width:0%;background:#e8590c;transition:width .3s;');
+  barOut.appendChild(barIn);
+  progWrap.appendChild(barOut);
+  var progText = el('div', FONT + 'font-size:13px;color:#1d2433;margin-top:4px;', '');
+  progWrap.appendChild(progText);
+  box.appendChild(progWrap);
+
+  var msg = el('div', FONT + 'font-size:13px;margin:6px 0 0;padding:7px 9px;border-radius:7px;display:none;', '');
+  box.appendChild(msg);
+
+  var logBox = el('div', 'margin:8px 0 0;padding:6px 8px;background:#f5f6f8;border-radius:7px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.45;color:#3b4250;max-height:150px;overflow:auto;display:none;white-space:pre-wrap;word-break:break-word;');
+  box.appendChild(logBox);
+
+  var foot = el('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:10px;');
+  var bStop = el('button', BTN2 + 'border-color:#c8102e;color:#c8102e;background:#fff;font-weight:600;', 'Durdur');
+  bStop.type = 'button'; bStop.disabled = true; bStop.style.opacity = '.45';
+  var bClose = el('button', BTN2, 'Kapat');
+  bClose.type = 'button';
+  foot.appendChild(bStop); foot.appendChild(bClose);
+  box.appendChild(foot);
+  root.appendChild(box);
+  (document.body || document.documentElement).appendChild(host);
+
+  var logLines = [];
+  function log(t) {
+    var d = new Date();
+    var hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+    logLines.push(hh + ' ' + t);
+    if (logLines.length > 8) logLines = logLines.slice(-8);
+    logBox.textContent = logLines.join('\n');
+    logBox.style.display = 'block';
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  function say(t, kind) {
+    if (!t) { msg.style.display = 'none'; msg.textContent = ''; return; }
+    var c = kind === 'error' ? 'background:#fdecee;color:#8a1020;border:1px solid #f3c2c9;'
+      : kind === 'ok' ? 'background:#e7f5ec;color:#135c2e;border:1px solid #bfe3cb;'
+      : 'background:#fff4e6;color:#7a3b00;border:1px solid #ffd8a8;';
+    msg.setAttribute('style', FONT + 'font-size:13px;margin:6px 0 0;padding:7px 9px;border-radius:7px;display:block;' + c);
+    msg.textContent = t;
+  }
+  function progress(frac, text) {
+    progWrap.style.display = 'block';
+    if (frac == null) { barIn.style.width = '100%'; barIn.style.opacity = '.35'; }
+    else { barIn.style.opacity = '1'; barIn.style.width = Math.max(0, Math.min(100, Math.round(frac * 100))) + '%'; }
+    progText.textContent = text || '';
+  }
+  function setBusy(b) {
+    running = b;
+    [bSold, bNew, bFull, bResume].forEach(function (x) {
+      x.disabled = b || !store;
+      x.style.opacity = x.disabled ? '.5' : '1';
+      x.style.cursor = x.disabled ? 'default' : 'pointer';
+    });
+    bStop.disabled = !b;
+    bStop.style.opacity = b ? '1' : '.45';
+    bStop.style.cursor = b ? 'pointer' : 'default';
+  }
+  function refreshResume() {
+    var p = store ? lsGet(progKey()) : null;
+    if (p && p.runId && p.page >= 1 && p.totalPages) {
+      bResume.firstChild.textContent = 'Kaldığı yerden devam et';
+      bResume.lastChild.textContent = 'Yarım kalan eşitleme: sayfa ' + p.page + ' / ' + p.totalPages;
+      bResume.style.display = 'block';
+    } else {
+      bResume.style.display = 'none';
+    }
+  }
+
+  function doStop() {
+    if (!running) return;
+    stopFlag = true;
+    aborters.slice().forEach(function (ac) { try { ac.abort(); } catch (e) { /* yok say */ } });
+    log('Durduruluyor…');
+  }
+  bStop.addEventListener('click', doStop);
+  function hide() { doStop(); host.style.display = 'none'; }
+  bClose.addEventListener('click', hide);
+  xBtn.addEventListener('click', hide);
+
+  /* ---------- Yeniçeri sunucusu ---------- */
+  async function api(body) {
+    var busy = 0, net = 0;
+    for (;;) {
+      checkStop();
+      var opts = withAbort({
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+        body: JSON.stringify(body)
+      });
+      var r = null, j = null;
+      try {
+        r = await fetch(BASE + '/nk/api.php', opts);
+        try { j = await r.json(); } catch (e) { j = null; }
+      } catch (e) {
+        dropAbort(opts);
+        if (stopFlag) throw new StopSignal();
+        if (net++ < 2) { log('Siteye bağlanılamadı, yeniden deneniyor…'); await sleep(3000); continue; }
+        throw new Fail('Yeniçeri sitesine ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.');
+      }
+      dropAbort(opts);
+      if (r.status === 409 || (j && j.code === 'BUSY')) {
+        if (busy++ < 10) { log('Site meşgul, 3 sn sonra yeniden deneniyor…'); await sleep(3000); continue; }
+        throw new Fail('Site şu an başka bir aktarımla meşgul. Birkaç dakika sonra yeniden deneyin.');
+      }
+      if (r.status === 401 || (j && j.code === 'TOKEN')) {
+        throw new Fail((j && j.error) || 'Aktarım anahtarınız geçersiz ya da süresi dolmuş. Satıcı Paneli > Yer imi sayfasından düğmeyi yeniden oluşturun.', 'token');
+      }
+      if (!j) {
+        if (r.status >= 500 && net++ < 2) { await sleep(3000); continue; }
+        throw new Fail('Siteden beklenmeyen yanıt geldi (HTTP ' + r.status + '). Biraz sonra yeniden deneyin.');
+      }
+      if (!j.ok) throw new Fail(j.error || ('Site isteği reddetti (' + (j.code || r.status) + ').'));
+      return j;
+    }
+  }
+
+  /* ---------- NadirKitap okuma (yalnızca GET) ---------- */
+  function decodeBody(buf, ctype) {
+    var cs = (/charset\s*=\s*["']?([\w:-]+)/i.exec(ctype || '') || [])[1];
+    if (!cs) {
+      var headTxt = '';
+      try { headTxt = new TextDecoder('utf-8').decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 4096))); } catch (e) { headTxt = ''; }
+      cs = (/<meta[^>]+charset\s*=\s*["']?([\w:-]+)/i.exec(headTxt) || [])[1];
+    }
+    cs = (cs || 'utf-8').toLowerCase();
+    try { return new TextDecoder(cs).decode(buf); } catch (e) { return new TextDecoder('utf-8').decode(buf); }
+  }
+  function isChallenge(text) {
+    if (/<title>\s*Just a moment/i.test(text)) return true;
+    if (/_cf_chl_opt|cf-chl-|cf_chl_/i.test(text)) return true;
+    // Normal sayfalarda da Cloudflare'in pasif betiği (challenge-platform/scripts/jsd) bulunur; o engel sayılmaz.
+    var m = text.match(/challenge-platform\/[^"'\s]*/gi) || [];
+    for (var i = 0; i < m.length; i++) { if (!/challenge-platform\/scripts\/jsd\//i.test(m[i])) return true; }
+    return false;
+  }
+  function isLoginPage(doc, finalUrl) {
+    var path = '';
+    try { path = new URL(finalUrl, NK_ROOT).pathname; } catch (e) { path = ''; }
+    if (/giris|login|uyelik_?giris|uye_?giris/i.test(path) && !/banaozel/i.test(path)) return true;
+    if (doc.querySelector('input[type="password"]') && !doc.querySelector('a[href*="cikis="]')) return true;
+    return false;
+  }
+  var BLOCK_MSG = 'NadirKitap şu an istekleri geçici olarak engelledi (çok hızlı okuma ya da güvenlik denetimi). İşlem durduruldu; yaklaşık yarım saat bekleyip yeniden deneyin. NadirKitap sayfasında bir doğrulama kutusu çıkarsa önce onu geçin.';
+  var LOGIN_MSG = 'NadirKitap oturumunuz kapalı görünüyor. NadirKitap\'ta giriş yapın, sonra düğmeye yeniden tıklayın.';
+
+  async function nkGet(path) {
+    if (nkCount > 0) await sleep(randDelay());
+    nkCount++;
+    var net = 0;
+    for (;;) {
+      checkStop();
+      var opts = withAbort({ method: 'GET', credentials: 'include', cache: 'no-store', redirect: 'follow' });
+      var r, buf;
+      try {
+        r = await fetch(path, opts);
+        if (r.status === 403 || r.status === 429 || r.status === 503) { dropAbort(opts); throw new Fail(BLOCK_MSG + ' (HTTP ' + r.status + ')', 'block'); }
+        buf = await r.arrayBuffer();
+      } catch (e) {
+        dropAbort(opts);
+        if (e instanceof Fail) throw e;
+        if (stopFlag) throw new StopSignal();
+        if (net++ < 2) { log('NadirKitap\'a bağlanılamadı, yeniden deneniyor…'); await sleep(3000); continue; }
+        throw new Fail('NadirKitap sayfası okunamadı (bağlantı hatası). İnternet bağlantınızı denetleyip yeniden deneyin.');
+      }
+      dropAbort(opts);
+      var text = decodeBody(buf, r.headers.get('content-type'));
+      if (isChallenge(text)) throw new Fail(BLOCK_MSG, 'block');
+      if (!r.ok) throw new Fail('NadirKitap sayfası açılamadı (HTTP ' + r.status + ').');
+      var doc = new DOMParser().parseFromString(text, 'text/html');
+      var finalUrl = r.url || (NK_ROOT + path.replace(/^\//, ''));
+      if (isLoginPage(doc, finalUrl)) throw new Fail(LOGIN_MSG, 'login');
+      return { doc: doc, url: finalUrl };
+    }
+  }
+
+  function absUrl(u, baseUrl) {
+    if (!u) return '';
+    try { return new URL(u, baseUrl || NK_ROOT).href; } catch (e) { return ''; }
+  }
+  function isNkHttps(u) {
+    try { var x = new URL(u); return x.protocol === 'https:' && /(^|\.)nadirkitap\.com$/i.test(x.hostname); } catch (e) { return false; }
+  }
+
+  /* ---------- Kitaplarım sayfası ---------- */
+  function parseList(doc, url) {
+    var rows = [];
+    var boxes = doc.querySelectorAll('input.item-checkbox[name="delkits[]"]');
+    for (var i = 0; i < boxes.length; i++) {
+      var code = clean(boxes[i].getAttribute('value'));
+      if (!/^\d+$/.test(code)) continue;
+      var tr = boxes[i].closest('tr');
+      if (!tr) continue;
+      var h6 = tr.querySelector('h6');
+      var title = clean(h6 ? h6.textContent : '');
+      var shelf = '', stock = null;
+      var strongs = tr.querySelectorAll('strong, small');
+      for (var k = 0; k < strongs.length; k++) {
+        var t = clean(strongs[k].textContent);
+        var m = /^-?\s*Raf Kodu:\s*(.*)$/i.exec(t);
+        if (m && !shelf) shelf = m[1].trim();
+        m = /^-?\s*Stok:\s*(\d+)/i.exec(t);
+        if (m && stock === null) stock = parseInt(m[1], 10);
+      }
+      var price = '';
+      var tds = tr.querySelectorAll('td');
+      for (var d = tds.length - 1; d >= 0; d--) {
+        var pt = clean(tds[d].textContent);
+        if (/\d.*(TL|₺)\s*$/i.test(pt) && pt.length < 40) { price = pt; break; }
+      }
+      var image = '';
+      var img = tr.querySelector('img');
+      if (img) {
+        var src = absUrl(img.getAttribute('data-src') || img.getAttribute('src'), url);
+        if (isNkHttps(src) && /\/fotograf\/|Kitap[-_A-Za-z]*_?\d{8,}/i.test(src)) image = src;
+      }
+      var link = '';
+      var as = tr.querySelectorAll('a[href]');
+      for (var a = 0; a < as.length; a++) {
+        var href = absUrl(as[a].getAttribute('href'), url);
+        if (/-kitap\d+\.html/i.test(href) && isNkHttps(href)) { link = href; break; }
+      }
+      rows.push({ code: code, title: title, price: price, stock: stock, shelf: shelf, image: image, url: link });
+    }
+    return rows;
+  }
+  function listTotalPages(doc, rowsOnPage) {
+    var go = doc.getElementById('sayfaGit');
+    var n = go ? parseInt(go.getAttribute('max'), 10) : 0;
+    if (n > 0) return n;
+    var ti = doc.getElementById('totalItems');
+    var total = ti ? parseInt(clean(ti.textContent).replace(/\D/g, ''), 10) : 0;
+    if (total > 0 && rowsOnPage > 0) return Math.max(1, Math.ceil(total / rowsOnPage));
+    var max = 1;
+    var links = doc.querySelectorAll('a.page-link, .pagination a');
+    for (var i = 0; i < links.length; i++) {
+      var p = parseInt(clean(links[i].textContent), 10);
+      if (p > max) max = p;
+    }
+    return max;
+  }
+  function listPath(sort, page) { return LIST_BASE + '&sort=' + encodeURIComponent(sort) + '&page=' + page; }
+  function isAscending(rows) {
+    if (rows.length < 2) return false;
+    return parseInt(rows[0].code, 10) < parseInt(rows[rows.length - 1].code, 10);
+  }
+
+  /* ---------- Kitap düzenleme sayfası (yalnızca okunur, form gönderilmez) ---------- */
+  function fieldVal(form, name) {
+    var f = form.querySelector('[name="' + name + '"]');
+    if (!f) return '';
+    var tag = f.tagName.toLowerCase();
+    if (tag === 'select') {
+      var o = f.querySelector('option[selected]');
+      return o ? clean(o.textContent) : '';
+    }
+    if (tag === 'textarea') return String(f.textContent || '').replace(/\r\n/g, '\n').trim();
+    return clean(f.getAttribute('value'));
+  }
+  function categoryPath(doc, form, catId) {
+    // Kategori seçme kutusunda alt kategoriler &nbsp; ile girintilidir: girintiden üst kategoriler bulunur.
+    var sel = doc.getElementById('exampleInputKategori') || form.querySelector('select[onchange*="Kat_Sec"]');
+    if (!sel) return [];
+    var opts = sel.querySelectorAll('option');
+    var stack = [], target = -1, names = {};
+    var list = [];
+    for (var i = 0; i < opts.length; i++) {
+      var raw = String(opts[i].textContent || '');
+      var depth = (raw.match(/^[  ]*/) || [''])[0].length;
+      var name = clean(raw);
+      list.push({ v: opts[i].getAttribute('value') || '', depth: depth, name: name, sel: opts[i].hasAttribute('selected') });
+      names[name] = (names[name] || 0) + 1;
+    }
+    for (var j = 0; j < list.length; j++) {
+      if (catId && list[j].v === String(catId)) { target = j; break; }
+    }
+    if (target < 0) for (var s = 0; s < list.length; s++) { if (list[s].sel && list[s].v) { target = s; break; } }
+    if (target < 0 || !list[target].v) return [];
+    for (var k = 0; k <= target; k++) {
+      while (stack.length && stack[stack.length - 1].depth >= list[k].depth) stack.pop();
+      stack.push(list[k]);
+    }
+    return stack.filter(function (x) { return x.name && x.v !== ''; }).map(function (x) { return { name: x.name, dup: names[x.name] > 1 }; });
+  }
+  function photoUrl(v, folder) {
+    v = clean(v);
+    if (!v) return '';
+    if (/^https?:\/\//i.test(v)) return isNkHttps(v) ? v : '';
+    v = v.replace(/^\/+/, '').replace(/^fotograf\//i, '');
+    if (v.indexOf('/') >= 0) return PHOTO_ROOT + v;
+    if (folder) return folder + v;
+    return '';
+  }
+  function folderOf(u) {
+    if (!u || !/\/fotograf\//i.test(u) || !isNkHttps(u)) return '';
+    return u.replace(/[?#].*$/, '').replace(/[^\/]+$/, '');
+  }
+  function parseEdit(doc, code, row) {
+    var form = doc.querySelector('form[name="ekle"]') || doc;
+    var kidEl = form.querySelector('[name="kid"]');
+    if (!form.querySelector('[name="ad"]')) return null;
+    if (kidEl && clean(kidEl.getAttribute('value')) && clean(kidEl.getAttribute('value')) !== String(code)) return null;
+    var name = fieldVal(form, 'ad');
+    if (!name) return null;
+
+    // Kategori: T_kat (ana ya da alt numara) ve alt_kat; adları seçme kutusundaki metinlerden
+    var catId = fieldVal(form, 'alt_kat') || fieldVal(form, 'T_kat');
+    var path = categoryPath(doc, form, catId);
+    var cat1 = '', cat2 = '';
+    if (path.length) {
+      var leaf = path[path.length - 1];
+      var parent = path.length > 1 ? path[path.length - 2] : null;
+      cat1 = parent ? parent.name : leaf.name;
+      // Aynı ad başka dalda da varsa (ör. "Yabancı") sitedeki gibi "Üst - Ad" biçiminde gönderilir
+      cat2 = parent ? (leaf.dup ? parent.name + ' - ' + leaf.name : leaf.name) : '';
+    }
+
+    var og = doc.querySelector('meta[property="og:url"]');
+    var ogUrl = og ? absUrl(og.getAttribute('content')) : '';
+    var sourceUrl = (ogUrl && /-kitap\d+\.html/i.test(ogUrl) && isNkHttps(ogUrl)) ? ogUrl : ((row && row.url) || '');
+
+    // Fotoğraflar: kucuk_Resim / resim2 / resim3 (ör. "348635/50/Kitap_....jpg") + sayfadaki önizlemeler
+    var ogImg = doc.querySelector('meta[property="og:image"]');
+    var ogImgUrl = ogImg ? absUrl(ogImg.getAttribute('content')) : '';
+    var folder = folderOf(row && row.image) || folderOf(ogImgUrl);
+    var photos = [];
+    function add(u) { if (u && isNkHttps(u) && photos.indexOf(u) < 0 && photos.length < 5) photos.push(u); }
+    ['kucuk_Resim', 'resim2', 'resim3'].forEach(function (n) { add(photoUrl(fieldVal(form, n), folder)); });
+    var imgs = doc.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var s = absUrl(imgs[i].getAttribute('data-src') || imgs[i].getAttribute('src'));
+      if (/static\.nadirkitap\.com\/fotograf\//i.test(s)) add(s);
+    }
+    if (!photos.length) { if (/\/fotograf\//i.test(ogImgUrl)) add(ogImgUrl); else if (row && row.image) add(row.image); }
+
+    var meta = {
+      sourceProductCode: String(code),
+      name: name,
+      author: fieldVal(form, 'yazar'),
+      publisher: fieldVal(form, 'yayineviadi'),
+      price: fieldVal(form, 'fiyat'),
+      stockCount: fieldVal(form, 'miktar'),
+      pageCount: fieldVal(form, 'sayfa'),
+      year: fieldVal(form, 'yayinyili'),
+      isbn: fieldVal(form, 'isbn'),
+      sellerShelfCode: fieldVal(form, 'rafkodu'),
+      condition: fieldVal(form, 'kondisyon'),
+      cover: fieldVal(form, 'ciltdurumu'),
+      language: fieldVal(form, 'dili'),
+      publishPlace: fieldVal(form, 'yayinyeri'),
+      width: fieldVal(form, 'ebat1'),
+      height: fieldVal(form, 'ebat2'),
+      translator: fieldVal(form, 'ceviren'),
+      preparer: fieldVal(form, 'hazirlayan'),
+      description: fieldVal(form, 'aciklama'),
+      category1: cat1,
+      category2: cat2,
+      sourceUrl: sourceUrl
+    };
+    return { meta: meta, photos: photos };
+  }
+
+  /* Dönen bilinmeyen kodlar için düzenleme sayfaları okunur, booksPerRequest'lik gruplarla gönderilir */
+  async function importBooks(codes, rowMap, runId, stats) {
+    var per = Math.max(1, Math.min(5, parseInt(conf.booksPerRequest, 10) || 5));
+    var batch = [];
+    async function flush() {
+      if (!batch.length) return;
+      var items = batch; batch = [];
+      var j = await api({ op: 'books', runId: runId || '', items: items });
+      stats.saved += +j.saved || 0;
+      (j.results || []).forEach(function (r) {
+        if (r && !r.ok) { stats.failed++; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); }
+      });
+      log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi.');
+    }
+    for (var i = 0; i < codes.length; i++) {
+      checkStop();
+      var code = String(codes[i]);
+      var row = rowMap[code] || null;
+      var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code));
+      var item = parseEdit(res.doc, code, row);
+      if (!item) { stats.failed++; log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.'); continue; }
+      batch.push(item);
+      if (batch.length >= per) await flush();
+    }
+    await flush();
+  }
+
+  /* ---------- 1) Satılanları düşür ---------- */
+  function parseSold(doc, status) {
+    var items = [];
+    var divs = doc.querySelectorAll('div');
+    for (var i = 0; i < divs.length; i++) {
+      var d = divs[i];
+      var sp = null;
+      for (var ch = 0; ch < d.children.length; ch++) { if (d.children[ch].tagName === 'SPAN') { sp = d.children[ch]; break; } }
+      if (!sp) continue;
+      var own = '';
+      for (var c = d.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
+      if (!/Ürün Kodu\s*:/i.test(own)) continue;
+      var code = clean(sp.textContent).replace(/\D/g, '');
+      if (!code) continue;
+      var itemBox = d.closest('.small') || d.closest('.col-12') || d.parentElement || d;
+      var qm = /Miktar:\s*(\d+)/i.exec(clean(itemBox.textContent));
+      var qty = qm ? Math.max(1, parseInt(qm[1], 10)) : 1;
+      var order = '';
+      var card = d.closest('.order-card');
+      if (card) {
+        var a = card.querySelector('a[href*="sipno="]');
+        if (a) {
+          var om = /[?&]sipno=([^&#]+)/.exec(a.getAttribute('href') || '');
+          if (om) order = decodeURIComponent(om[1]).replace(/[^\w-]/g, '');
+        }
+      }
+      items.push({ code: code, order: order, qty: qty, status: status });
+    }
+    return items;
+  }
+  function nextSoldPath(doc, curNum, filter, seen) {
+    var as = doc.querySelectorAll('a[href]');
+    var cand = null;
+    for (var i = 0; i < as.length; i++) {
+      var href = as[i].getAttribute('href') || '';
+      if (!/banaozel_sattiklarim\.php/i.test(href)) continue;
+      var u;
+      try { u = new URL(href, NK_ROOT); } catch (e) { continue; }
+      if (u.host !== location.host) continue;
+      if (u.searchParams.get('filtre') && u.searchParams.get('filtre') !== filter) continue;
+      var p = u.pathname + u.search;
+      if (seen[p]) continue;
+      var t = clean(as[i].textContent);
+      if (t === String(curNum + 1)) return p;
+      if (!cand && /^(Sonraki|İleri|»|›|>)$/i.test(t)) cand = p;
+    }
+    return cand;
+  }
+  async function runSold() {
+    var all = {};
+    var total = 0;
+    for (var f = 0; f < SOLD_FILTERS.length; f++) {
+      var filter = SOLD_FILTERS[f];
+      var path = '/banaozel_sattiklarim.php?filtre=' + filter;
+      var seen = {};
+      for (var pg = 1; pg <= SOLD_MAX_PAGES && path; pg++) {
+        checkStop();
+        progress((f + (pg - 1) / SOLD_MAX_PAGES) / SOLD_FILTERS.length, 'Sattıklarım okunuyor: ' + filter + (pg > 1 ? ' (sayfa ' + pg + ')' : ''));
+        seen[path] = 1;
+        var res = await nkGet(path);
+        var items = parseSold(res.doc, filter);
+        items.forEach(function (it) {
+          var k = it.order + '|' + it.code + '|' + it.status;
+          if (all[k]) all[k].qty += it.qty; else { all[k] = it; total++; }
+        });
+        log(filter + (pg > 1 ? ' s.' + pg : '') + ': ' + items.length + ' ürün');
+        path = nextSoldPath(res.doc, pg, filter, seen);
+      }
+    }
+    var list = Object.keys(all).map(function (k) { return all[k]; });
+    if (!list.length) {
+      progress(1, 'Bitti');
+      say('Sattıklarım sayfalarında (iptaller hariç) satılan ürün bulunamadı.', 'ok');
+      return;
+    }
+    progress(0.95, 'Siteye gönderiliyor (' + list.length + ' ürün)…');
+    var sum = { dropped: 0, decremented: 0, already: 0, unknown: 0 }, lastMsg = '';
+    for (var i = 0; i < list.length; i += 1000) {
+      var j = await api({ op: 'sold', items: list.slice(i, i + 1000) });
+      ['dropped', 'decremented', 'already', 'unknown'].forEach(function (k) { sum[k] += +j[k] || 0; });
+      lastMsg = j.message || '';
+    }
+    progress(1, 'Bitti');
+    log('Satıştan kaldırılan: ' + sum.dropped + ', stok düşülen: ' + sum.decremented);
+    say(lastMsg && list.length <= 1000 ? lastMsg
+      : ('Tamam. ' + sum.dropped + ' kitap satıştan kaldırıldı, ' + sum.decremented + ' kitabın stoğu düşürüldü, ' + sum.already + ' zaten işlenmişti, ' + sum.unknown + ' sitede yok.'), 'ok');
+  }
+
+  /* ---------- 2) Yeni kitapları aktar ---------- */
+  async function runNew() {
+    var maxPages = Math.max(1, parseInt(conf.maxPagesNew, 10) || 40);
+    var stats = { saved: 0, failed: 0, updated: 0 };
+    var totalPages = 1;
+    for (var page = 1; page <= maxPages && page <= totalPages; page++) {
+      checkStop();
+      progress((page - 1) / Math.min(maxPages, totalPages), 'Kitaplarım sayfa ' + page + ' okunuyor…');
+      var res = await nkGet(listPath('newest', page));
+      var rows = parseList(res.doc, res.url);
+      if (page === 1) totalPages = listTotalPages(res.doc, rows.length);
+      if (!rows.length) { log('Sayfa ' + page + ': kitap yok.'); break; }
+      var j = await api({ op: 'page', mode: 'new', runId: '', page: page, totalPages: totalPages, rows: rows.slice(0, 100) });
+      stats.updated += +j.updated || 0;
+      var unknown = (j.unknown || []).map(String);
+      log('Sayfa ' + page + ': ' + rows.length + ' kitap, ' + unknown.length + ' yeni/eksik, ' + (+j.updated || 0) + ' güncellendi.');
+      if (!unknown.length) break;
+      var rowMap = {};
+      rows.forEach(function (r) { rowMap[r.code] = r; });
+      progress((page - 0.5) / Math.min(maxPages, totalPages), 'Sayfa ' + page + ': ' + unknown.length + ' kitabın bilgileri okunuyor…');
+      await importBooks(unknown, rowMap, '', stats);
+      if (page === maxPages && page < totalPages) log('En çok ' + maxPages + ' sayfa okunur; daha eskiler için "Tüm mağazayı eşitle"yi kullanın.');
+    }
+    progress(1, 'Bitti');
+    say('Tamam. ' + stats.saved + ' kitap siteye aktarıldı, ' + stats.updated + ' kitabın fiyat/stoğu güncellendi.' + (stats.failed ? ' ' + stats.failed + ' kitap aktarılamadı (günlüğe bakın).' : ''), 'ok');
+  }
+
+  /* ---------- 3) Tüm mağazayı eşitle ---------- */
+  async function runFull(resume) {
+    var key = progKey();
+    var st = resume ? lsGet(key) : null;
+    var first = null;
+    if (!st) {
+      // Sabit sıralama: önce "en eskiden yeniye" denenir (yeni eklenenler sona düşer, sayfalar kaymaz);
+      // NadirKitap bunu desteklemiyorsa (kodlar artan sırada değilse) varsayılan "en yeni" sıralamaya dönülür.
+      var sort = 'oldest';
+      progress(null, 'Kitaplarım okunuyor…');
+      var res = await nkGet(listPath(sort, 1));
+      var rows = parseList(res.doc, res.url);
+      if (!isAscending(rows)) {
+        sort = 'newest';
+        res = await nkGet(listPath(sort, 1));
+        rows = parseList(res.doc, res.url);
+      }
+      var totalPages = listTotalPages(res.doc, rows.length);
+      if (!rows.length) { say('Kitaplarım sayfasında kitap bulunamadı.', 'info'); progress(1, 'Bitti'); return; }
+      var est = totalPages * avgDelay();
+      if (!confirm('Tüm mağaza eşitlenecek: ' + totalPages + ' sayfa. Tahmini süre en az ' + fmtMin(est) +
+        ' (siteye yeni eklenecek kitap varsa daha uzun).\n\nBu sırada bu sekmeyi kapatmayın. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
+        say('Eşitleme başlatılmadı.', 'info');
+        progWrap.style.display = 'none';
+        return;
+      }
+      var rs = await api({ op: 'run_start', mode: 'full' });
+      st = { runId: String(rs.runId || ''), sort: sort, page: 1, totalPages: totalPages, total: 0, saved: 0, updated: 0, started: Date.now() };
+      lsSet(key, st);
+      first = { doc: res.doc, url: res.url, rows: rows };
+      log('Eşitleme başladı: ' + totalPages + ' sayfa.');
+    } else {
+      log('Kaldığı yerden devam: sayfa ' + st.page + ' / ' + st.totalPages);
+    }
+    var stats = { saved: 0, failed: 0, updated: 0 };
+    while (st.page <= st.totalPages) {
+      checkStop();
+      var page = st.page;
+      progress((page - 1) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · aktarılan ' + (st.saved + stats.saved) + ' kitap');
+      var pr;
+      if (first) { pr = first; first = null; }
+      else {
+        var r2 = await nkGet(listPath(st.sort, page));
+        pr = { doc: r2.doc, url: r2.url, rows: parseList(r2.doc, r2.url) };
+        var tp = listTotalPages(r2.doc, pr.rows.length);
+        if (tp > 0 && tp !== st.totalPages && pr.rows.length) st.totalPages = Math.max(tp, page);
+      }
+      if (!pr.rows.length) { log('Sayfa ' + page + ' boş; liste sona erdi.'); break; }
+      var j = await api({ op: 'page', mode: 'full', runId: st.runId, page: page, totalPages: st.totalPages, rows: pr.rows.slice(0, 100) });
+      stats.updated += +j.updated || 0;
+      var unknown = (j.unknown || []).map(String);
+      if (unknown.length) {
+        var rowMap = {};
+        pr.rows.forEach(function (r) { rowMap[r.code] = r; });
+        log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
+        await importBooks(unknown, rowMap, st.runId, stats);
+      } else if (j.updated) {
+        log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
+      }
+      st.total += pr.rows.length;
+      st.page = page + 1;
+      st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;
+      st.updated = (st.updated || 0) + stats.updated; stats.updated = 0;
+      lsSet(key, st);
+    }
+    progress(1, 'Eşitleme tamamlanıyor…');
+    var fin = await api({ op: 'run_finish', runId: st.runId, total: st.total, error: '' });
+    lsDel(key);
+    progress(1, 'Bitti');
+    var extra = (+fin.candidates || 0) > 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
+    say((fin.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra, 'ok');
+  }
+
+  /* ---------- Çalıştırıcı ---------- */
+  async function start(name, fn) {
+    if (running || !store) return;
+    stopFlag = false;
+    nkCount = 0;
+    setBusy(true);
+    say('');
+    log(name + ' başladı.');
+    try {
+      await fn();
+      log(name + ' bitti.');
+    } catch (e) {
+      if (e && e.kind === 'stop') {
+        say('Durduruldu.' + (name === 'Tüm mağazayı eşitle' || name === 'Devam' ? ' "Kaldığı yerden devam et" ile sürdürebilirsiniz.' : ''), 'info');
+        log('Durduruldu.');
+      } else if (e instanceof Fail) {
+        say(e.message, 'error');
+        log('Hata: ' + e.message.slice(0, 120));
+        if (e.kind === 'token') { store = null; }
+      } else {
+        say('Beklenmeyen bir hata oluştu: ' + String(e && e.message || e), 'error');
+        log('Hata: ' + String(e && e.message || e).slice(0, 120));
+      }
+    } finally {
+      aborters = [];
+      setBusy(false);
+      refreshResume();
+    }
+  }
+  bSold.addEventListener('click', function () { start('Satılanları düşür', runSold); });
+  bNew.addEventListener('click', function () { start('Yeni kitapları aktar', runNew); });
+  bFull.addEventListener('click', function () {
+    if (running) return;
+    var p = lsGet(progKey());
+    if (p && p.runId && p.page >= 1) {
+      if (!confirm('Yarım kalmış bir eşitleme var (sayfa ' + p.page + ' / ' + p.totalPages + '). Baştan başlamak için yarım kalan silinsin mi?\n\n"İptal" derseniz hiçbir şey değişmez; "Kaldığı yerden devam et" düğmesini kullanabilirsiniz.')) return;
+      lsDel(progKey());
+    }
+    start('Tüm mağazayı eşitle', function () { return runFull(false); });
+  });
+  bResume.addEventListener('click', function () { start('Devam', function () { return runFull(true); }); });
+
+  async function hello() {
+    setBusy(false);
+    storeLine.textContent = 'Yeniçeri\'ye bağlanılıyor…';
+    stopFlag = false;
+    try {
+      var j = await api({ op: 'hello' });
+      store = j.store || {};
+      if (Array.isArray(j.delayMs) && j.delayMs.length === 2) conf.delayMs = j.delayMs;
+      if (j.maxPagesNew) conf.maxPagesNew = j.maxPagesNew;
+      if (j.booksPerRequest) conf.booksPerRequest = j.booksPerRequest;
+      storeLine.textContent = 'Mağaza: ' + (store.name || '—') + (store.bookCount != null ? ' · sitede ' + store.bookCount + ' kitap' : '');
+      say('');
+    } catch (e) {
+      store = null;
+      storeLine.textContent = 'Bağlantı kurulamadı.';
+      say(e && e.message ? e.message : 'Yeniçeri sitesine bağlanılamadı.', 'error');
+    }
+    setBusy(false);
+    refreshResume();
+  }
+
+  W.__YNC_APP = {
+    show: function (newCfg) {
+      host.style.display = 'block';
+      if (!host.isConnected) (document.body || document.documentElement).appendChild(host);
+      var changed = false;
+      if (newCfg && newCfg.t && String(newCfg.t) !== TOKEN) { TOKEN = String(newCfg.t); changed = true; }
+      if (newCfg && newCfg.b) BASE = String(newCfg.b).replace(/\/+$/, '');
+      if (!running && (changed || !store)) hello(); else refreshResume();
+    }
+  };
+
+  hello();
+})();
