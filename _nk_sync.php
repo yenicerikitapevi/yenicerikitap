@@ -742,7 +742,7 @@ function nk_sold_sync($store_id, $confirmed = false, $only_ids = null) {
     return ['success' => false, 'message' => nk_sold_guide_text()];
 }
 
-/** Görünmeyen (satılmış) kitapları satıştan kaldırır; yalnızca verilen ID'ler ve bu dükkânın kitapları. $source: 'scan' (uygulama taraması) | 'excel' */
+/** Görünmeyen (satılmış) kitapları satıştan kaldırır; yalnızca verilen ID'ler ve bu dükkânın kitapları. $source: 'scan' (uygulama taraması) | 'excel' | 'sold' (yer imi, Sattıklarım) */
 function nk_drop_unseen($store_id, array $book_ids, $source = 'scan') {
     $store_id = (int)$store_id;
     $ids = array_values(array_filter(array_map('intval', $book_ids)));
@@ -755,9 +755,11 @@ function nk_drop_unseen($store_id, array $book_ids, $source = 'scan') {
     $n = count($mine);
     $msg = $source === 'excel'
         ? "NadirKitap Excel listesinde bulunmayan {$n} kitap satıştan kaldırıldı."
-        : "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı.";
+        : ($source === 'sold'
+            ? "NadirKitap Sattıklarım listesinde satılmış görünen {$n} kitap satıştan kaldırıldı (yer imi)."
+            : "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı.");
     db_query("UPDATE stores SET last_sync_at = ?, last_sync_result = ? WHERE id = ?", [date('Y-m-d H:i:s'), $msg, $store_id]);
-    log_action($source === 'excel' ? 'Satılanları Düşürme (Excel)' : 'Satılanları Düşürme (Tam Aktarım)', 'Stores', $store_id, $msg);
+    log_action($source === 'excel' ? 'Satılanları Düşürme (Excel)' : ($source === 'sold' ? 'Satılanları Düşürme (Yer İmi)' : 'Satılanları Düşürme (Tam Aktarım)'), 'Stores', $store_id, $msg);
     return $n;
 }
 

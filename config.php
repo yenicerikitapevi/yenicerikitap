@@ -6,7 +6,8 @@
 
 $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
 
-if (session_status() === PHP_SESSION_NONE) {
+// NK_NO_SESSION: çerez/oturum kullanmayan uç noktalar (ör. nk/api.php) bu sabiti tanımlayıp oturum açtırmaz
+if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
     // Oturum çerezi JavaScript'ten okunamaz ve başka sitelerden gelen POST isteklerinde gönderilmez (CSRF koruması)
     session_set_cookie_params([
         'httponly' => true,

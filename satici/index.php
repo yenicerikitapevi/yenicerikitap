@@ -221,6 +221,7 @@ if ($tab === 'dukkan') {
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'hakedis' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=hakedis"><i class="bi bi-wallet2 me-1"></i> Hakedişlerim</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'rapor' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=rapor"><i class="bi bi-graph-up-arrow me-1"></i> Ziyaret & Satış Raporu</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'mesaj' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=mesaj"><i class="bi bi-chat-dots me-1"></i> Mesajlar<?= $bq_unread ? ' <span class="badge bg-warning text-dark">' . $bq_unread . '</span>' : '' ?></a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-secondary" href="yer-imi.php"><i class="bi bi-bookmark-star me-1"></i> Yer İmi Düğmesi</a></li>
         </ul>
 
         <?php if ($tab === 'rapor'): ?>
@@ -420,10 +421,20 @@ if ($tab === 'dukkan') {
                 <?= bq_list_html($bq_rows, 'index.php?tab=mesaj', $store_token) ?>
             </div>
         <?php else: ?>
+            <!-- KURULUMSUZ AKTARIM: yer imi düğmesi (önerilen); masaüstü uygulaması aşağıda kalır -->
+            <div class="bg-white rounded-4 shadow-sm border border-danger-subtle p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="fs-7">
+                    <b><i class="bi bi-bookmark-star text-danger me-1"></i>Kurulumsuz aktarım: Yer imi düğmesi <span class="badge bg-success fs-8">Önerilen</span></b>
+                    <div class="text-muted fs-8">Program kurmadan, NadirKitap sayfasında tek tıkla: satılanları düşür, yeni kitapları aktar, tüm mağazayı eşitle.</div>
+                </div>
+                <a href="yer-imi.php" class="btn btn-danger btn-sm fw-semibold"><i class="bi bi-bookmark-plus me-1"></i> Yer imi düğmesini kur</a>
+            </div>
+
             <!-- NADİRKİTAP ARAÇLARI: sekmeler kapalı başlar; sahaf gerektiğinde açar (adres #aktarim / #satilanlar ile açık gelir) -->
             <div class="bg-white rounded-4 shadow-sm border p-2 mb-4 d-flex flex-wrap align-items-center gap-2" id="nkTools">
                 <span class="text-muted fs-8 fw-semibold px-2"><i class="bi bi-tools me-1"></i>NadirKitap araçları:</span>
                 <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold nk-tab" data-target="aktarim" aria-expanded="false" aria-controls="nk-aktarim"><i class="bi bi-pc-display me-1"></i> Aktarım Uygulaması</button>
+                <a href="yer-imi.php" class="btn btn-sm btn-outline-danger fw-semibold"><i class="bi bi-bookmark-star me-1"></i> Yer İmi Düğmesi</a>
                 <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold nk-tab" data-target="satilanlar" aria-expanded="false" aria-controls="nk-satilanlar"><i class="bi bi-lightning-charge me-1"></i> Satılanları Düşür<?= $unseen['candidates'] ? ' <span class="badge bg-danger ms-1" title="NadirKitap\'ta görünmeyen kitaplar">' . count($unseen['candidates']) . '</span>' : '' ?></button>
             </div>
 
