@@ -53,6 +53,9 @@ public final class SidePanels {
     /** NkUploaderApp.start sonunda çağrılır (stage: start'ın Stage parametresi) */
     public static void install(Object appObj, Object stageObj) {
         Map<Pane, List<Node>> saved = new LinkedHashMap<>();
+        List<Runnable> undo = new ArrayList<>();
+        Scene scene0 = null;
+        javafx.beans.value.ChangeListener<Number> widthListener = null;
         BorderPane root = null;
         Node oldTop = null, oldCenter = null;
         Insets oldHeaderPad = null;
@@ -62,6 +65,7 @@ public final class SidePanels {
             NkUploaderApp app = (NkUploaderApp) appObj;
             Stage stage = (Stage) stageObj;
             Scene scene = stage.getScene();
+            scene0 = scene;
             root = (BorderPane) scene.getRoot();
 
             // ---- 1) Yapıyı bul ve doğrula (bu aşamada hiçbir şey değişmez) ----
@@ -151,6 +155,11 @@ public final class SidePanels {
             oldCenter = center;
             oldHeaderPad = header.getPadding();
             oldHeaderSpacing = header.getSpacing();
+            // Taşınan düğümlerin yerleşim kısıtları (GridPane/HBox/VBox satır-sütun, margin, hgrow: getProperties) ve
+            // değiştirilen boyut/sarma/stil alanları da kaydedilir; geri kurulurken eski hücrelerine aynen döner
+            for (List<Node> kids : saved.values()) for (Node n : kids) undo.add(snapshot(n));
+            Label footer0 = footer;
+            if (footer0 != null) undo.add(snapshot(footer0));
             for (Pane p : saved.keySet()) if (p != header) p.getChildren().clear();
 
             // ---- 3) Yeni düzen ----
@@ -301,14 +310,24 @@ public final class SidePanels {
             log.setMinHeight(100);
             card3.setMaxHeight(Double.MAX_VALUE);
 
-            HBox body = new HBox(12, leftScroll, card3);
+            // Dış kaydırma: içerik en az görünen alan kadar uzar (günlük büyür), pencere küçükse gerçek genişlikteki
+            // en küçük yüksekliğe göre taşar ve dikey çubuk görünür (fitToHeight, FlexRow'ların yatay bağımlılığını görmüyordu)
+            final ScrollPane[] outerRef = new ScrollPane[1];
+            HBox body = new HBox(12, leftScroll, card3) {
+                @Override protected double computePrefHeight(double width) {
+                    double vp = outerRef[0] == null ? 0 : outerRef[0].getViewportBounds().getHeight();
+                    return Math.max(super.computeMinHeight(width), vp);
+                }
+            };
             body.setPadding(new Insets(10, 14, 10, 14));
             HBox.setHgrow(card3, Priority.ALWAYS);
             HBox.setHgrow(leftScroll, Priority.NEVER);
             // Çok küçük ekranda (ör. %150 ölçekli 1366x768) pencerenin tamamı kaydırılabilir; normalde kaydırma çubuğu görünmez
             ScrollPane outer = new ScrollPane(body);
+            outerRef[0] = outer;
             outer.setFitToWidth(true);
-            outer.setFitToHeight(true);
+            outer.setFitToHeight(false);
+            outer.viewportBoundsProperty().addListener((o, a, b) -> { if (a.getHeight() != b.getHeight()) body.requestLayout(); });
             outer.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
             outer.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
             outer.setStyle(leftScroll.getStyle());
@@ -323,7 +342,13 @@ public final class SidePanels {
                 leftScroll.setPrefWidth(lw);
                 leftScroll.setMinWidth(lw);
                 leftScroll.setMaxWidth(lw);
-                boolean side = lw >= 560;
+                // Yan yana yalnızca sol panelin gerçek iç genişliğine sığıyorsa (kaydırma çubuğu ve kart boşlukları düşülerek);
+                // sığmazsa alt alta — böylece sol panel içeriği sağ kenarda hiçbir genişlikte kırpılmaz
+                double vpw = leftScroll.getViewportBounds().getWidth();
+                double inner = (vpw > 0 ? vpw : lw - 16) - left.snappedLeftInset() - left.snappedRightInset()
+                    - card2.snappedLeftInset() - card2.snappedRightInset();
+                double need = pageCard.prefWidth(-1) + pageType.getSpacing() + typeCard.minWidth(-1);
+                boolean side = vpw > 0 && inner >= need;
                 Pane want = side ? pageType : pageTypeStack;
                 if (pageTypeHolder.getChildren().size() != 1 || pageTypeHolder.getChildren().get(0) != want) {
                     pageType.getChildren().clear();
@@ -332,7 +357,9 @@ public final class SidePanels {
                     pageTypeHolder.getChildren().setAll(want);
                 }
             };
-            scene.widthProperty().addListener((o, a, b) -> widths.run());
+            widthListener = (o, a, b) -> widths.run();
+            scene.widthProperty().addListener(widthListener);
+            leftScroll.viewportBoundsProperty().addListener((o, a, b) -> { if (a.getWidth() != b.getWidth()) widths.run(); });
             widths.run();
 
             // ---- 4) Pencere boyutu: ekranın kullanılabilir alanına göre ----
@@ -341,13 +368,41 @@ public final class SidePanels {
         } catch (Throwable t) {
             // Eski düzen geri kurulur (taşınan denetimler eski kaplarına döner)
             try {
+                if (scene0 != null && widthListener != null) scene0.widthProperty().removeListener(widthListener);
                 for (Map.Entry<Pane, List<Node>> e : saved.entrySet()) e.getKey().getChildren().setAll(e.getValue());
+                for (Runnable r : undo) r.run();
                 if (header != null && oldHeaderPad != null) { header.setPadding(oldHeaderPad); header.setSpacing(oldHeaderSpacing); }
                 if (root != null && oldCenter != null) { root.setTop(oldTop); root.setCenter(oldCenter); }
             } catch (Throwable ignored) {
             }
             try { NkUploaderApp.log.warn("Yan panel düzeni kurulamadı, eski düzen kullanılıyor: {}", t.toString()); } catch (Throwable ignored) {}
         }
+    }
+
+    /** Düğümün yerleşim kısıtlarını ve SidePanels'in değiştirdiği alanları kaydeder; dönen Runnable eski hâlini geri kurar */
+    static Runnable snapshot(Node n) {
+        Map<Object, Object> props = new java.util.HashMap<>(n.getProperties());
+        String style = n.getStyle();
+        double[] size = n instanceof Region r ? new double[]{r.getMinWidth(), r.getPrefWidth(), r.getMaxWidth(),
+            r.getMinHeight(), r.getPrefHeight(), r.getMaxHeight()} : null;
+        boolean wrapText = n instanceof Labeled l && l.isWrapText();
+        int rows = n instanceof TextArea ta ? ta.getPrefRowCount() : -1;
+        Insets pad = n instanceof Region r ? r.getPadding() : null;
+        double spacing = n instanceof VBox v ? v.getSpacing() : n instanceof HBox h ? h.getSpacing() : 0;
+        return () -> {
+            n.getProperties().clear();
+            n.getProperties().putAll(props);
+            n.setStyle(style);
+            if (n instanceof Region r) {
+                r.setMinWidth(size[0]); r.setPrefWidth(size[1]); r.setMaxWidth(size[2]);
+                r.setMinHeight(size[3]); r.setPrefHeight(size[4]); r.setMaxHeight(size[5]);
+            }
+            if (n instanceof Labeled l) l.setWrapText(wrapText);
+            if (n instanceof TextArea ta) ta.setPrefRowCount(rows);
+            if (n instanceof Region r) r.setPadding(pad);
+            if (n instanceof VBox v) v.setSpacing(spacing);
+            if (n instanceof HBox h) h.setSpacing(spacing);
+        };
     }
 
     /** Pencere ekranın kullanılabilir alanına (görev çubuğu hariç) sığdırılır; dizüstü ekranlarda alanın tamamı kullanılır */
