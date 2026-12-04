@@ -9,21 +9,63 @@ import java.util.*;
  *  1.4.8: NadirKitap liste sayfası açılamazsa (ör. HTTP 504) bekleyip yeniden denenir; aktarım durursa kısa Türkçe mesaj;
  *  1.4.11: NadirKitap istekleri sınırlayınca ekrana açık mesaj yazılır (uygulama zaten bekleyip yeniden dener);
  *  1.4.9: her liste sayfasındaki tüm ürün kodları (ürün türü ve toplam sayfayla) sunucuya bildirilir (satılanları bulmak için);
- *  1.4.13: "Satılanları Kontrol Et" düğmesi (SoldCheck): yalnızca liste sayfaları taranır, ürün açılmaz/gönderilmez (LimitText.pageItems). */
+ *  1.4.13: "Satılanları Kontrol Et" düğmesi (SoldCheck): yalnızca liste sayfaları taranır, ürün açılmaz/gönderilmez (LimitText.pageItems);
+ *  1.5.0: uygulamanın adı "kitapaktar" (pencere başlığı ve alt bilgi), gömülü varsayılan giriş bilgileri boş;
+ *         yan panel düzeni (SidePanels: solda giriş ve ayarlar, sağda işlem düğmeleri ve günlük);
+ *         uygulama kimliği ve adres alanı NadirKitap'a bağlı değil (TEXTS: "Kitap Aktarım", "Kitapların Çekileceği Adres"). */
 public class Patch {
     static final String H = "com/netarti/nkapp/ui/LimitText";
     static final String SC = "com/netarti/nkapp/ui/SoldCheck";
+    static final String SP = "com/netarti/nkapp/ui/SidePanels";
+    /** 1.5.0: ekranda görünen eski ad → yeni ad (yalnızca metinler; Java paket ve sınıf adları DEĞİŞMEZ, kayıtlı ayarlar paket adına bağlı) */
+    static final String OLD_NAME = "kitapekapp", NEW_NAME = "kitapaktar";
+    static final String OLD_UPPER = "KİTAPEKAPP", NEW_UPPER = "KİTAPAKTAR";   // üst şerit başlığı Türkçe büyük harfle
+    static boolean hasOldName(String s) { return s.contains(OLD_NAME) || s.contains(OLD_UPPER); }
+    static String rename(String s) { return s.replace(OLD_NAME, NEW_NAME).replace(OLD_UPPER, NEW_UPPER); }
+    /** 1.5.0: ekranda görünen metinler (ad değişikliğinden SONRAKİ hâliyle anahtar → yeni metin). Uygulama ileride başka kaynaklardan
+     *  aktarım için de kullanılabilsin diye kimliğinde ve adres alanında "NadirKitap" / "mağaza kodu" geçmez; alanın işlevi aynı
+     *  (NadirKitap mağaza adresini ya da kodunu kabul eder). Yalnızca NkUploaderApp ve NkUploaderApp$1 (ldc ve birleştirme tarifleri). */
+    static final Map<String, String> TEXTS = new LinkedHashMap<>();
+    static {
+        TEXTS.put("kitapaktar — Satıcı Alt Dükkan & NadirKitap Aktarım Uygulaması", "kitapaktar — Kitap Aktarım Uygulaması");
+        TEXTS.put("KİTAPAKTAR — ALT DÜKKAN & NADİRKİTAP AKTARIM ARACI", "KİTAPAKTAR — KİTAP AKTARIM ARACI");
+        TEXTS.put("Kullanıcı adı ve şifrenizle giriş yapın, NadirKitap mağaza kodunuzu veya bağlantınızı girerek kitaplarınızı alt dükkanınıza aktarın.",
+                  "Kullanıcı adı ve şifrenizle giriş yapın, kitapların çekileceği adresi girerek kitaplarınızı alt dükkanınıza aktarın.");
+        TEXTS.put("1. Satıcı Girişi ve NadirKitap Mağaza Bilgisi", "1. Satıcı Girişi ve Kitapların Çekileceği Adres");
+        TEXTS.put("NadirKitap Kodu veya Bağlantısı:", "Kitapların Çekileceği Adres:");
+        TEXTS.put("Örn: https://www.nadirkitap.com/umay-sahaf-sahaf348635.html veya 348635", "Örn: https://www.nadirkitap.com/magazaniz-sahaf123.html");
+        TEXTS.put("Örn: umaysahaf", "Örn: kullaniciadiniz");
+        TEXTS.put("NadirKitap Bilgisi Gerekli", "Adres Gerekli");
+        TEXTS.put("Lütfen NadirKitap mağaza kodunuzu (örn: 348635) veya mağaza bağlantınızı (URL) girin.", "Lütfen kitapların çekileceği adresi girin.");
+        TEXTS.put("kitapaktar Alt Dükkan Entegrasyonu v\u0001  |  Sunucu: \u0001", "kitapaktar Kitap Aktarım Uygulaması v\u0001  |  Sunucu: \u0001");
+        TEXTS.put("Alt Dükkan: \u0001  |  NK Mağaza Kodu: \u0001  |  Dükkandaki Mevcut Kitap: \u0001", "Alt Dükkan: \u0001  |  Kaynak: \u0001  |  Dükkandaki Mevcut Kitap: \u0001");
+        TEXTS.put("Giriş başarılı -> Alt Dükkan: \u0001 (NadirKitap Mağaza Kodu: \u0001)", "Giriş başarılı -> Alt Dükkan: \u0001 (Kaynak: \u0001)");
+    }
+    static final Set<String> TEXTS_USED = new HashSet<>();
+    /** Ad değişikliği + TEXTS; değişmediyse null */
+    static String newText(String s) {
+        String r = rename(s), t = TEXTS.get(r);
+        if (t != null) { TEXTS_USED.add(r); r = t; }
+        return r.equals(s) ? null : r;
+    }
     static int changes = 0;
+    static boolean apiErrorDone = false;
 
     public static void main(String[] a) throws Exception {
         Path root = Path.of(a[0]);
         patch(root.resolve("com/netarti/nkapp/ui/NkUploaderApp.class"));
+        patch(root.resolve("com/netarti/nkapp/ui/NkUploaderApp$1.class"));
         patch(root.resolve("com/netarti/nkapp/ui/NkUploaderApp$2.class"));
         patch(root.resolve("com/netarti/nkapp/ui/NkUploaderApp$2$1.class"));
         patch(root.resolve("com/netarti/nkapp/core/UploadClient.class"));
         patch(root.resolve("com/netarti/nkapp/utility/ImageUtil.class"));
         patch(root.resolve("com/netarti/nkapp/core/UploadProcessor.class"));
+        patch(root.resolve("com/netarti/nkapp/core/UploadHelper.class"));
+        if (!apiErrorDone) throw new IllegalStateException("UploadHelper: sunucu hata kodu çağrısı bulunamadı");
         System.out.println("TOPLAM DEĞİŞİKLİK: " + changes);
+        // Metinlerden biri bulunamadıysa (taban jar farklı) sessizce eski metinle devam etme
+        Set<String> missing = new LinkedHashSet<>(TEXTS.keySet()); missing.removeAll(TEXTS_USED);
+        if (!missing.isEmpty()) throw new IllegalStateException("Değiştirilecek metin bulunamadı: " + missing);
     }
 
     static void log(String s) { changes++; System.out.println("  " + s); }
@@ -31,8 +73,11 @@ public class Patch {
     static void patch(Path f) throws Exception {
         System.out.println(f.getFileName());
         ClassReader cr = new ClassReader(Files.readAllBytes(f));
-        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
         String cls = cr.getClassName();
+        // NkUploaderApp ve NkUploaderApp$1 sabit havuzu sıfırdan kurulur (1.5.0): eski ad/metinler ve gömülü giriş bilgileri
+        // kullanılmayan sabit olarak da kalmasın
+        ClassWriter cw = cls.equals("com/netarti/nkapp/ui/NkUploaderApp") || cls.equals("com/netarti/nkapp/ui/NkUploaderApp$1")
+            ? new ClassWriter(ClassWriter.COMPUTE_MAXS) : new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
         cr.accept(new ClassVisitor(Opcodes.ASM9, cw) {
             public MethodVisitor visitMethod(int acc, String name, String desc, String sig, String[] ex) {
                 MethodVisitor mv = super.visitMethod(acc, name, desc, sig, ex);
@@ -42,6 +87,13 @@ public class Patch {
                     final boolean failLambda = cls.endsWith("NkUploaderApp$2") && name.equals("lambda$failed$6");
                     final boolean batchMethod = cls.endsWith("UploadClient") && name.equals("a")
                         && desc.equals("(Lcom/netarti/nkapp/dto/ProductsBatchRequest;Ljava/lang/String;Lcom/netarti/nkapp/enums/ProductType;I)Ljava/lang/Integer;");
+                    final boolean nkApp = cls.equals("com/netarti/nkapp/ui/NkUploaderApp");
+                    final boolean textCls = nkApp || cls.equals("com/netarti/nkapp/ui/NkUploaderApp$1");   // ekran metinleri (ad + TEXTS)
+                    final boolean credMethod = nkApp && name.equals("loadSavedCredentials");
+                    boolean credDefaultNext = false;
+                    // Sunucu yanıtı success=false: hata penceresinde ham kod (ör. MISSING_NK_CODE) yerine sunucunun Türkçe mesajı (1.5.0)
+                    final boolean apiCheck = cls.equals("com/netarti/nkapp/core/UploadHelper") && name.equals("a")
+                        && desc.equals("(Lokhttp3/Response;Ljava/lang/String;Ljava/lang/String;Lcom/netarti/nkapp/dto/ApiResponse;)V");
                     final boolean stageMethod = cls.endsWith("UploadProcessor") && name.equals("a") && desc.startsWith("(Lcom/netarti/nkapp/core/UploadProcessor$CategoryStage;Lcom/netarti/nkapp/enums/PageMode;III");
 
                     public void visitCode() {
@@ -84,6 +136,18 @@ public class Patch {
                     }
 
                     public void visitLdcInsn(Object v) {
+                        if (credMethod && credDefaultNext && v instanceof String) {
+                            // 1.5.0: Preferences.get(anahtar, varsayılan) → varsayılan boş (koda gömülü giriş bilgileri kaldırıldı;
+                            // kayıtlı değeri olanlar etkilenmez)
+                            credDefaultNext = false; log("loadSavedCredentials: gömülü varsayılan değer → \"\"");
+                            super.visitLdcInsn(""); return;
+                        }
+                        if (credMethod && ("ync_username".equals(v) || "ync_password".equals(v) || "ync_nk_input".equals(v))) credDefaultNext = true;
+                        if (textCls && v instanceof String s && newText(s) != null) {
+                            String r = newText(s);
+                            log(name + ": metin \"" + s + "\" → \"" + r + "\"");
+                            super.visitLdcInsn(r); return;
+                        }
                         if (failLambda && "Bilinmeyen hata".equals(v)) failMsgNext = true;
                         if (stageMethod && "%s yükleniyor...".equals(v)) pageMsgNext = true;
                         if (v instanceof String s && name.equals("start") && cls.endsWith("NkUploaderApp")) {
@@ -107,6 +171,12 @@ public class Patch {
                     }
 
                     public void visitMethodInsn(int op, String owner, String mname, String mdesc, boolean itf) {
+                        if (apiCheck && !apiErrorDone && op == Opcodes.INVOKEVIRTUAL && owner.equals("com/netarti/nkapp/dto/ApiResponse")
+                                && mname.equals("error") && mdesc.equals("()Ljava/lang/String;")) {
+                            apiErrorDone = true; log("sunucu hata yanıtı → LimitText.apiError (ham kod yerine sunucu mesajı)");
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, H, "apiError", "(Lcom/netarti/nkapp/dto/ApiResponse;)Ljava/lang/String;", false);
+                            return;
+                        }
                         if (stageMethod && op == Opcodes.INVOKEVIRTUAL && owner.equals("com/netarti/nkapp/core/UploadProcessor") && mname.equals("a")
                                 && mdesc.equals("(Ljava/lang/String;I)Lcom/netarti/nkapp/dto/SearchPageResult;")) {
                             // Liste sayfası: açılamazsa (NadirKitap 5xx / bağlantı) bekleyip yeniden dene, hemen aktarımı bitirme
@@ -171,6 +241,11 @@ public class Patch {
                             log("start sonu → SoldCheck.install");
                             super.visitVarInsn(Opcodes.ALOAD, 0);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, SC, "install", "(Ljava/lang/Object;)V", false);
+                            // Ardından yan panel düzeni (1.5.0): SoldCheck'in eklediği satır da yeni düzene taşınır
+                            log("start sonu → SidePanels.install");
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitVarInsn(Opcodes.ALOAD, 1);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, SP, "install", "(Ljava/lang/Object;Ljava/lang/Object;)V", false);
                         }
                         if (op == Opcodes.RETURN && cls.endsWith("ui/NkUploaderApp") && name.equals("updateControlStates")) {
                             log("updateControlStates sonu → SoldCheck.update");
@@ -203,6 +278,15 @@ public class Patch {
                     }
 
                     public void visitInvokeDynamicInsn(String n, String d, Handle bsm, Object... args) {
+                        if (textCls && bsm.getName().equals("makeConcatWithConstants") && args.length > 0
+                                && args[0] instanceof String r0 && newText(r0) != null) {
+                            // 1.5.0: alt bilgi "kitapekapp Alt Dükkan Entegrasyonu v…" → "kitapaktar Kitap Aktarım Uygulaması v…",
+                            // bağlantı durumu ve giriş günlüğündeki "NK Mağaza Kodu" → "Kaynak"
+                            String r1 = newText(r0);
+                            log(name + ": metin \"" + r0.replace("\u0001", "{}") + "\" → \"" + r1.replace("\u0001", "{}") + "\"");
+                            Object[] a2 = args.clone(); a2[0] = r1;
+                            super.visitInvokeDynamicInsn(n, d, bsm, a2); return;
+                        }
                         if (bsm.getName().equals("makeConcatWithConstants") && args.length > 0) {
                             String r = String.valueOf(args[0]);
                             String target = null;

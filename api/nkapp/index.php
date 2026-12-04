@@ -181,7 +181,7 @@ if ($username !== '') {
     }
 
     if ($store_code === '') {
-        nk_json_response(null, false, ['Lütfen NadirKitap mağaza kodunuzu (örn: 348635) veya mağaza bağlantınızı (URL) girin.'], 'MISSING_NK_CODE', 400);
+        nk_json_response(null, false, ['Kitapların çekileceği adres tanınamadı. Lütfen NadirKitap mağaza adresinizi girin.'], 'MISSING_NK_CODE', 400);
     }
 } else {
     // Geriye dönük anahtar desteği (varsayılan ilk alt dükkan). Yalnızca panelde açıkça tanımlanmış anahtar kabul edilir;
@@ -207,7 +207,7 @@ if ($route === '/conn') {
     nk_json_response(
         (string)$store_code,
         true,
-        ["{$auth_store_name} alt dükkanına başarıyla bağlanıldı (NK Mağaza Kodu: {$store_code})."]
+        ["{$auth_store_name} alt dükkanına başarıyla bağlanıldı (Kaynak: {$store_code})."]
     );
 }
 

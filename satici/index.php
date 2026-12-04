@@ -429,39 +429,49 @@ if ($tab === 'dukkan') {
 
             <!-- AKTARIM UYGULAMASI: indirme ve giriş bilgileri -->
             <?php
-            // Tek indirme: sunucu kurulurken hazırlanan güncel tam paket (Dockerfile app-bundle). Yoksa eski düzen: 1.4.2 paketi + güncelleme dosyası.
-            $app_bundle = is_file(__DIR__ . '/../downloads/kitapekapp-guncel.zip');
-            $app_ver = $app_bundle ? trim((string)@file_get_contents(__DIR__ . '/../downloads/kitapekapp-guncel.txt')) : '';
-            $app_url = $app_bundle ? '/downloads/kitapekapp-guncel.zip?v=' . rawurlencode($app_ver)
+            // Tek indirme: sunucu kurulurken hazırlanan güncel tam paket (Dockerfile app-bundle → tools/kitapaktar-yama/paketle.sh).
+            // Yoksa eski düzen: GitHub'daki 1.4.2 paketi + güncelleme dosyası.
+            $app_bundle = is_file(__DIR__ . '/../downloads/kitapaktar-guncel.zip');
+            $app_ver = $app_bundle ? trim((string)@file_get_contents(__DIR__ . '/../downloads/kitapaktar-guncel.txt')) : '';
+            $app_url = $app_bundle ? '/downloads/kitapaktar-guncel.zip?v=' . rawurlencode($app_ver)
                 : (trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip');
-            // Tam paket yoksa en yeni güncelleme dosyası (downloads/kitapekapp-<sürüm>-guncelleme.zip)
+            $app_size = $app_bundle ? round(filesize(__DIR__ . '/../downloads/kitapaktar-guncel.zip') / 1048576) . ' MB' : '370 MB';
+            // Tam paket yoksa en yeni güncelleme dosyası (downloads/kitapaktar-<sürüm>-guncelleme.zip)
             $app_upd_ver = '';
-            foreach (glob(__DIR__ . '/../downloads/kitapekapp-*-guncelleme.zip') ?: [] as $f) {
-                if (preg_match('/^kitapekapp-(.+)-guncelleme\.zip$/', basename($f), $vm) && ($app_upd_ver === '' || version_compare($vm[1], $app_upd_ver, '>'))) $app_upd_ver = $vm[1];
+            foreach (glob(__DIR__ . '/../downloads/kitapaktar-*-guncelleme.zip') ?: [] as $f) {
+                if (preg_match('/^kitapaktar-(.+)-guncelleme\.zip$/', basename($f), $vm) && ($app_upd_ver === '' || version_compare($vm[1], $app_upd_ver, '>'))) $app_upd_ver = $vm[1];
             }
-            $app_upd_url = $app_upd_ver !== '' ? '/downloads/kitapekapp-' . rawurlencode($app_upd_ver) . '-guncelleme.zip' : '';
+            $app_upd_url = $app_upd_ver !== '' ? '/downloads/kitapaktar-' . rawurlencode($app_upd_ver) . '-guncelleme.zip' : '';
             // "Satılanları Kontrol Et" düğmeli sürüm indirilebiliyor mu (yoksa yönlendirme Excel yolunu öne çıkarır)
             $sold_app_ready = version_compare($app_bundle ? $app_ver : $app_upd_ver, NK_SOLD_APP_VERSION, '>=');
             ?>
             <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white nk-panel" id="nk-aktarim" hidden>
                 <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div style="max-width: 760px;">
-                        <h6 class="fw-bold text-dark mb-1"><i class="bi bi-pc-display text-danger me-1"></i> Aktarım Uygulaması (kitapekapp)</h6>
+                        <h6 class="fw-bold text-dark mb-1"><i class="bi bi-pc-display text-danger me-1"></i> Aktarım Uygulaması (kitapaktar)</h6>
                         <p class="text-muted fs-7 mb-2">NadirKitap'taki kitaplarınızı bilgisayarınızdan dükkânınıza aktarır ve günceller. Windows bilgisayarda çalışır; Google Chrome kurulu olmalıdır.</p>
                         <ol class="fs-7 mb-0 ps-3">
-                            <li>Uygulamayı indirin. Zip dosyasına <b>sağ tıklayıp "Tümünü ayıkla"</b> deyin ve bir klasöre (ör. Masaüstü) çıkarın; çıkan klasörden <b>kitapekapp-chrome.bat</b> ile açın.
-                                <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın ve <b>kitapekapp.exe</b> dosyasının adını değiştirmeyin; ikisi de "Error opening … kitapekapp.cfg" hatası verir.</div></li>
-                            <li>Giriş bilgileri: <b>Kullanıcı adı</b> <code><?= e($store['username']) ?></code> • <b>Şifre</b> bu panelin şifresi • <b>NadirKitap kodu</b> <code><?= e($store['nadirkitap_code'] ?: '—') ?></code></li>
-                            <li>Açılan Chrome penceresinde NadirKitap güvenlik doğrulaması çıkarsa siz tamamlayın, aktarım kendiliğinden devam eder.</li>
-                            <li><?= $app_bundle ? '<b>Sürüm ' . e($app_ver) . ':</b>' : ($app_upd_ver !== '' ? '<b>' . e($app_upd_ver) . ' güncellemesi:</b>' : '') ?> kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri gelir; görsellerdeki filigran daha iyi temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz.
-                                <?php if ($app_bundle): ?>Eski bir sürüm kuruluysa eski klasörü silip bu paketi kullanın; ayrı güncelleme dosyası gerekmez.<?php elseif ($app_upd_url !== ''): ?>Uygulamayı indirip çıkardıktan sonra
-                                <a href="<?= e($app_upd_url) ?>">güncelleme dosyasını</a> da indirin; içindeki <b>app</b> klasörünü uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin.<?php endif; ?></li>
+                            <?php if ($app_bundle): ?>
+                            <li>Uygulamayı indirin. Zip dosyasına <b>sağ tıklayıp "Tümünü ayıkla"</b> deyin ve bir klasöre (ör. Masaüstü) çıkarın; çıkan klasörün içindeki <b>kitapaktar<?= $app_ver !== '' ? '-' . e($app_ver) : '' ?></b> klasöründe <b>kitapaktar.exe</b> dosyasına çift tıklayın. Kolay açmak için kitapaktar.exe'ye sağ tıklayıp <b>Gönder → Masaüstü (kısayol oluştur)</b> deyin.
+                                <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın ve <b>kitapaktar.exe</b> dosyasının adını değiştirmeyin; ikisi de "Error opening … kitapaktar.cfg" hatası verir.</div></li>
+                            <?php elseif ($app_upd_url === ''): ?>
+                            <li>Uygulamayı (1.4.2 paketi) indirin. Zip dosyasına <b>sağ tıklayıp "Tümünü ayıkla"</b> deyin ve bir klasöre (ör. Masaüstü) çıkarın; çıkan <b>kitapekapp-1.4.2</b> klasöründe <b>kitapekapp.exe</b> dosyasına çift tıklayın.
+                                <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın; açarsanız "Error opening … .cfg" hatası verir.</div></li>
+                            <?php else: ?>
+                            <li>Uygulamayı (1.4.2 paketi) indirin. Zip dosyasına <b>sağ tıklayıp "Tümünü ayıkla"</b> deyin ve bir klasöre (ör. Masaüstü) çıkarın. Sonra <a href="<?= e($app_upd_url) ?>">güncelleme dosyasını</a> da indirip ayıklayın; içindeki her şeyi (<b>app</b> klasörü dahil) uygulama klasörüne kopyalayıp "dosyaları değiştir" deyin. Son olarak uygulama klasöründeki <b>kitapekapp.exe</b> dosyasının adını <b>kitapaktar.exe</b> yapın ve onunla açın.
+                                <div class="text-danger fs-8 mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Uygulamayı zip'in içinden çift tıklayarak açmayın; açarsanız "Error opening … .cfg" hatası verir.</div></li>
+                            <?php endif; ?>
+                            <li>Giriş bilgileri: <b>Kullanıcı adı</b> <code><?= e($store['username']) ?></code> • <b>Şifre</b> bu panelin şifresi • <b>Kitapların çekileceği adres</b> (NadirKitap mağaza adresiniz ya da kodunuz) <code><?= e($store['nadirkitap_code'] ?: '—') ?></code></li>
+                            <li>Açılan Chrome penceresinde NadirKitap güvenlik doğrulaması çıkarsa siz tamamlayın, aktarım kendiliğinden devam eder. Bilgisayarınızda Google Chrome yoksa uygulamayı klasördeki <b>kitapaktar-chromium.bat</b> ile açın (ilk kullanımda kendi tarayıcısını, yaklaşık 150 MB, indirir).</li>
+                            <li><b>Eski sürüm (kitapekapp) kuruluysa:</b> uygulamayı kapatın, eski kitapekapp klasöründeki <b>yedek</b> klasörünü (aktarım yedekleriniz) yeni <b>kitapaktar.exe</b> dosyasının bulunduğu klasöre taşıyın, sonra eski klasörü silin (güncelleme dosyasını eski klasörün içine kopyaladıysanız o klasörü silmeyin; yedek zaten yerindedir). Kaydettiğiniz giriş bilgileri yeni sürümde kendiliğinden gelir. Masaüstündeki ya da görev çubuğundaki eski kısayol artık açılmaz; silip kitapaktar.exe için yenisini oluşturun.</li>
+                            <li><?= $app_bundle ? '<b>Sürüm ' . e($app_ver) . ':</b>' : ($app_upd_ver !== '' ? '<b>' . e($app_upd_ver) . ' güncellemesi:</b>' : '') ?> uygulamanın adı <b>kitapaktar</b> oldu (eski adı kitapekapp)<?= $app_bundle ? ' ve indirme 370 MB\'tan yaklaşık ' . e($app_size) . '\'a indi' : '' ?>. Kitap sayısında <b>500</b> ve <b>Sınırsız</b> (mağazadaki tüm kitaplar) seçenekleri var; görsellerdeki filigran temizlenir (eski ilanlardaki büyük NADIRKITAP logosu dahil). NadirKitap engellemesin diye saatte en fazla 1000 kitap aktarılır: sınır dolunca uygulama bekler, saat dolunca kaldığı yerden kendiliğinden devam eder (bu sırada uygulamayı kapatmayın). Taranan her sayfa ekrana yazılır; NadirKitap geçici olarak yanıt vermezse uygulama bekleyip yeniden dener, aktarım durmaz.
+                                <?php if ($app_bundle): ?>Ayrı güncelleme dosyası gerekmez.<?php endif; ?></li>
                         </ol>
                     </div>
                     <div class="text-center">
                         <?php if ($app_url !== ''): ?>
                             <a href="<?= e($app_url) ?>" class="btn btn-dark fw-semibold px-4 py-2 rounded-3"<?= $app_bundle ? ' download' : ' target="_blank" rel="noopener"' ?>><i class="bi bi-download me-1"></i> Aktarım uygulamasını indir</a>
-                            <div class="text-muted fs-8 mt-1">Windows • <?= $app_bundle ? 'sürüm ' . e($app_ver) . ' • ' : '' ?>yaklaşık 370 MB</div>
+                            <div class="text-muted fs-8 mt-1">Windows • <?= $app_bundle ? 'kitapaktar ' . e($app_ver) . ' • ' : '' ?>yaklaşık <?= e($app_size) ?></div>
                             <?php if (!$app_bundle && $app_upd_url !== ''): ?>
                                 <a href="<?= e($app_upd_url) ?>" class="btn btn-outline-dark btn-sm fw-semibold mt-2 rounded-3"><i class="bi bi-arrow-up-circle me-1"></i> <?= e($app_upd_ver) ?> güncellemesi</a>
                             <?php endif; ?>
@@ -494,7 +504,7 @@ if ($tab === 'dukkan') {
                                 <!-- Tarama bitti ama kitapların çok büyük kısmı görünmüyor (yanlış mağaza kodu vb.): yeniden tarama yetmeyebilir -->
                                 <div class="alert alert-warning fs-7 py-2 px-3 mb-2" id="nkSoldTooMany">
                                     <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Tarama bitti ama NadirKitap'ta görünmeyen kitap sayısı çok fazla; güvenlik için satılanlar belirlenmedi.</div>
-                                    <div>Uygulamadaki NadirKitap kodunun bu dükkânınkiyle (<b><?= e($store['nadirkitap_code'] ?: '—') ?></b>) aynı olduğunu kontrol edin. Doğruysa ve sorun sürerse yöneticiye bildirin ya da <a href="satilan_excel.php" class="fw-semibold">Excel ile satılanları düşür</a> yolunu deneyin.</div>
+                                    <div>Uygulamadaki <b>Kitapların Çekileceği Adres</b> alanına girilen NadirKitap mağazasının bu dükkânınkiyle (<b><?= e($store['nadirkitap_code'] ?: '—') ?></b>) aynı olduğunu kontrol edin. Doğruysa ve sorun sürerse yöneticiye bildirin ya da <a href="satilan_excel.php" class="fw-semibold">Excel ile satılanları düşür</a> yolunu deneyin.</div>
                                 </div>
                             <?php elseif (!$unseen['complete']): ?>
                                 <!-- Uygulama taraması yok ya da eksik: adım adım yol -->

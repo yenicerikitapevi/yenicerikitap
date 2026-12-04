@@ -7,10 +7,16 @@ public final class LimitText {
 
     static boolean unlimited(int n) { return n >= SINIRSIZ; }
 
-    /** "Aktarım başlatılıyor... Hedef Limit: X Kitap | Alt Dükkan: S | NK Mağaza: C" */
+    /** "Aktarım başlatılıyor... Hedef Limit: X Kitap | Alt Dükkan: S | Kaynak: C" (1.5.0: "NK Mağaza" yerine "Kaynak") */
     public static String startLog(int limit, String store, String code) {
         return "Aktarım başlatılıyor... Hedef Limit: " + (unlimited(limit) ? "Sınırsız (mağazadaki tüm kitaplar)" : limit + " Kitap")
-            + " | Alt Dükkan: " + store + " | NK Mağaza: " + code;
+            + " | Alt Dükkan: " + store + " | Kaynak: " + code;
+    }
+    /** Sunucu success=false döndürdüğünde gösterilecek metin (UploadHelper, 1.5.0): sunucunun ilk mesajı (ör. "Şifre hatalı..."),
+     *  yoksa eskisi gibi hata kodu. Önceden ekranda yalnızca ham kod (INVALID_CREDENTIALS, MISSING_NK_CODE) görünüyordu. */
+    public static String apiError(com.netarti.nkapp.dto.ApiResponse<?> r) {
+        String m = r.firstMessage();
+        return m != null && !m.isBlank() ? m : r.error();
     }
     /** Başlat düğmesi */
     public static String button(int limit) {

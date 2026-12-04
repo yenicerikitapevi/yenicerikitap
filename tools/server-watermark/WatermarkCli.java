@@ -9,7 +9,7 @@ import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
- * Sunucuda görsel temizliği için küçük komut satırı aracı: uygulamanın (kitapekapp) temizleyicisini çalıştırır.
+ * Sunucuda görsel temizliği için küçük komut satırı aracı: uygulamanın (kitapaktar, eski adı kitapekapp) temizleyicisini çalıştırır.
  * Ağ ya da yapay zekâ yok. Yalnızca güvenilir eşleşme varsa çıktı yazar (alttaki logo → WmLogo, çapraz desen → WmTile);
  * WmAlign'in koşulsuz yolu kullanılmaz. Çıktı JPEG (kalite 0,92): PNG kaynağın ~10 katı yer kaplıyordu.
  */

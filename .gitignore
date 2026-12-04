@@ -20,4 +20,4 @@ uploads/
 vendor/
 
 # Sunucu kurulurken hazırlanan aktarım uygulaması tam paketi (Dockerfile app-bundle)
-downloads/kitapekapp-guncel.*
+downloads/kitapaktar-guncel.*

@@ -1,0 +1,40 @@
+KITAPAKTAR 1.5.0 (Yeniceri Kitabevi - kitap aktarim uygulamasi)
+
+Uygulamanin yeni adi kitapaktar (eski adi kitapekapp). Paket kuculdu
+(indirme yaklasik 100 MB, eskiden 370 MB); ozellikler ayni.
+
+KURULUM
+1. Zip dosyasina sag tiklayip "Tumunu ayikla" deyin (or. Masaustu).
+   Zip in icinden ACMAYIN.
+2. Cikan kitapaktar-1.5.0 klasorunde kitapaktar.exe'ye cift tiklayin.
+   Pencerenin altinda v1.5.0 yazar.
+3. Giris: Satici Paneli kullanici adiniz ve sifreniz; "Kitaplarin
+   Cekilecegi Adres" alanina NadirKitap magaza adresiniz (ya da kodunuz).
+   Eski surumde kaydettiginiz giris bilgileri kendiliginden gelir.
+4. Kolay acmak icin kitapaktar.exe'ye sag tiklayip
+   "Gonder > Masaustu (kisayol olustur)" deyin.
+
+ESKI SURUM (kitapekapp) KURULUYSA
+1. Eski uygulamayi kapatin.
+2. Eski kitapekapp-... klasorunde "yedek" klasoru varsa onu yeni
+   kitapaktar.exe dosyasinin bulundugu kitapaktar-1.5.0 klasorunun
+   icine tasiyin (aktarim yedekleriniz).
+3. Sonra eski kitapekapp-... klasorunu silin.
+4. Masaustundeki ya da gorev cubugundaki eski kisayol artik acilmaz:
+   silin ve yukaridaki 4. adimla yenisini olusturun.
+
+GOOGLE CHROME YOKSA
+"NadirKitap Oturumu Ac" (raf kodu) Google Chrome ile calisir. Chrome
+kurulu degilse uygulamayi kitapaktar-chromium.bat ile acin; ilk
+kullanimda uygulamanin kendi tarayicisini (Chromium, yaklasik 150 MB)
+internetten indirir.
+
+Not: kitapaktar.exe dosyasinin adini degistirmeyin; app ve runtime
+klasorlerini silmeyin.
+
+GUNCELLEME DOSYASI OLARAK KULLANDIYSANIZ
+Bu dosya ayri guncelleme zip'inden (kitapaktar-1.5.0-guncelleme.zip)
+geldiyse ve icindekileri eski kitapekapp-1.4.2 klasorune kopyaladiysaniz:
+yukaridaki KURULUM ve ESKI SURUM adimlarini UYGULAMAYIN, o klasoru
+SILMEYIN. Ayni klasordeki kitapekapp.exe dosyasinin adini kitapaktar.exe
+yapin ve onunla acin; yedek klasoru yerinde kalir.
