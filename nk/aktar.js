@@ -494,13 +494,14 @@
       description: fieldVal(form, 'aciklama'),
       category1: cat1,
       category2: cat2,
+      categoryCode: /^\d+$/.test(String(catId || '')) ? String(catId) : '',
       sourceUrl: sourceUrl
     };
     return { meta: meta, photos: photos };
   }
 
   /* Dönen bilinmeyen kodlar için düzenleme sayfaları okunur, booksPerRequest'lik gruplarla gönderilir */
-  async function importBooks(codes, rowMap, runId, stats) {
+  async function importBooks(codes, rowMap, runId, stats, missing) {
     var per = Math.max(1, Math.min(5, parseInt(conf.booksPerRequest, 10) || 5));
     var batch = [];
     async function flush() {
@@ -508,15 +509,22 @@
       var items = batch; batch = [];
       var j = await api({ op: 'books', runId: runId || '', items: items });
       stats.saved += +j.saved || 0;
+      var noPhoto = 0;
       (j.results || []).forEach(function (r) {
-        if (r && !r.ok) { stats.failed++; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); }
+        if (r && !r.ok) { stats.failed++; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); return; }
+        if (r && r.photoError) {
+          if (!(+r.photos > 0)) { noPhoto++; stats.noPhoto = (stats.noPhoto || 0) + 1; }
+          stats.photoError = String(r.photoError);
+        }
       });
-      log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi.');
+      log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi' + (noPhoto ? ' (' + noPhoto + ' tanesi fotoğrafsız: fotoğraf alınamadı)' : '') + '.');
     }
     for (var i = 0; i < codes.length; i++) {
       checkStop();
       var code = String(codes[i]);
       var row = rowMap[code] || null;
+      // Sitede olan ama kapaksız kitap: NadirKitap listesinde de fotoğrafı yoksa düzenleme sayfası yeniden okunmaz
+      if (missing && !missing[code] && row && !row.image) { stats.skipped = (stats.skipped || 0) + 1; continue; }
       var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code));
       var item = parseEdit(res.doc, code, row);
       if (!item) { stats.failed++; log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.'); continue; }
@@ -524,6 +532,19 @@
       if (batch.length >= per) await flush();
     }
     await flush();
+  }
+
+  /* page yanıtındaki "missing" (sitede hiç olmayan kodlar); eski sunucu göndermezse unknown kullanılır */
+  function missingSet(j, unknown) {
+    var list = Array.isArray(j.missing) ? j.missing.map(String) : unknown;
+    var m = {};
+    list.forEach(function (c) { m[c] = 1; });
+    return { map: m, count: list.length };
+  }
+  function photoNote(stats) {
+    if (!stats.noPhoto) return '';
+    return ' ' + stats.noPhoto + ' kitap fotoğrafsız (kapaksız) kaydedildi; fotoğrafları sitemize indirilemedi, sonraki aktarımda yeniden denenir.' +
+      (stats.photoError ? ' Son hata: ' + stats.photoError : '');
   }
 
   /* ---------- 1) Satılanları düşür ---------- */
@@ -629,16 +650,19 @@
       var j = await api({ op: 'page', mode: 'new', runId: '', page: page, totalPages: totalPages, rows: rows.slice(0, 100) });
       stats.updated += +j.updated || 0;
       var unknown = (j.unknown || []).map(String);
-      log('Sayfa ' + page + ': ' + rows.length + ' kitap, ' + unknown.length + ' yeni/eksik, ' + (+j.updated || 0) + ' güncellendi.');
+      var ms = missingSet(j, unknown);
+      log('Sayfa ' + page + ': ' + rows.length + ' kitap, ' + ms.count + ' yeni, ' + (unknown.length - ms.count) + ' kapaksız, ' + (+j.updated || 0) + ' güncellendi.');
       if (!unknown.length) break;
       var rowMap = {};
       rows.forEach(function (r) { rowMap[r.code] = r; });
       progress((page - 0.5) / Math.min(maxPages, totalPages), 'Sayfa ' + page + ': ' + unknown.length + ' kitabın bilgileri okunuyor…');
-      await importBooks(unknown, rowMap, '', stats);
+      await importBooks(unknown, rowMap, '', stats, ms.map);
+      // Sayfada sitede olmayan kitap kalmadıysa daha eski sayfalara inilmez (yalnızca kapaksızlar varsa da)
+      if (!ms.count) break;
       if (page === maxPages && page < totalPages) log('En çok ' + maxPages + ' sayfa okunur; daha eskiler için "Tüm mağazayı eşitle"yi kullanın.');
     }
     progress(1, 'Bitti');
-    say('Tamam. ' + stats.saved + ' kitap siteye aktarıldı, ' + stats.updated + ' kitabın fiyat/stoğu güncellendi.' + (stats.failed ? ' ' + stats.failed + ' kitap aktarılamadı (günlüğe bakın).' : ''), 'ok');
+    say('Tamam. ' + stats.saved + ' kitap siteye aktarıldı, ' + stats.updated + ' kitabın fiyat/stoğu güncellendi.' + (stats.failed ? ' ' + stats.failed + ' kitap aktarılamadı (günlüğe bakın).' : '') + photoNote(stats), stats.noPhoto || stats.failed ? 'info' : 'ok');
   }
 
   /* ---------- 3) Tüm mağazayı eşitle ---------- */
@@ -696,13 +720,15 @@
         var rowMap = {};
         pr.rows.forEach(function (r) { rowMap[r.code] = r; });
         log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
-        await importBooks(unknown, rowMap, st.runId, stats);
+        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map);
       } else if (j.updated) {
         log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
       }
       st.total += pr.rows.length;
       st.page = page + 1;
       st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;
+      st.noPhoto = (st.noPhoto || 0) + (stats.noPhoto || 0); stats.noPhoto = 0;
+      if (stats.photoError) st.photoError = stats.photoError;
       st.updated = (st.updated || 0) + stats.updated; stats.updated = 0;
       lsSet(key, st);
     }
@@ -710,8 +736,10 @@
     var fin = await api({ op: 'run_finish', runId: st.runId, total: st.total, error: '' });
     lsDel(key);
     progress(1, 'Bitti');
-    var extra = (+fin.candidates || 0) > 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
-    say((fin.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra, 'ok');
+    // Sunucu mesajı adayları zaten anlatıyorsa aday sayısı yinelenmez
+    var extra = (+fin.candidates || 0) > 0 && String(fin.message || '').indexOf(fin.candidates + ' kitap') < 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
+    say((fin.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra +
+      ' (' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı, ' + (st.updated || 0) + ' güncellendi.)' + photoNote({ noPhoto: st.noPhoto, photoError: st.photoError }), 'ok');
   }
 
   /* ---------- Çalıştırıcı ---------- */
@@ -725,6 +753,7 @@
     try {
       await fn();
       log(name + ' bitti.');
+      refreshStoreLine();
     } catch (e) {
       if (e && e.kind === 'stop') {
         say('Durduruldu.' + (name === 'Tüm mağazayı eşitle' || name === 'Devam' ? ' "Kaldığı yerden devam et" ile sürdürebilirsiniz.' : ''), 'info');
@@ -755,6 +784,16 @@
     start('Tüm mağazayı eşitle', function () { return runFull(false); });
   });
   bResume.addEventListener('click', function () { start('Devam', function () { return runFull(true); }); });
+
+  /* İşten sonra mağaza satırındaki kitap sayısını tazeler (hata olursa sessizce geçilir) */
+  function refreshStoreLine() {
+    api({ op: 'hello' }).then(function (j) {
+      if (j && j.store && store) {
+        store.bookCount = j.store.bookCount;
+        storeLine.textContent = 'Mağaza: ' + (store.name || '—') + (store.bookCount != null ? ' · sitede ' + store.bookCount + ' kitap' : '');
+      }
+    }).catch(function () { /* yok say */ });
+  }
 
   async function hello() {
     setBusy(false);

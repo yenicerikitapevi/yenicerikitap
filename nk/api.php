@@ -355,10 +355,11 @@ try {
         $updated = 0;
         $pdo->beginTransaction();
         $unknown = [];
+        $missing = []; // yalnızca sitede hiç olmayanlar (unknown'un alt kümesi; kapaksızlar hariç)
         foreach ($clean as $code => $r) {
             $code = (string)$code;
             $b = $known[$code] ?? null;
-            if (!$b) { $unknown[] = $code; continue; }
+            if (!$b) { $unknown[] = $code; $missing[] = $code; continue; }
             if (nkb_is_placeholder($b['cover_image'])) $unknown[] = $code; // kapaksız: fotoğraf için tam aktarım gerekir
             $set = [];
             $args = [];
@@ -386,7 +387,7 @@ try {
             $seen = nk_seen_record($run['run_id'], $store_id, 'BOOK', $page, $total_pages, array_map('strval', array_keys($clean)), $store_nk);
         }
         $pdo->commit();
-        nkb_out(['ok' => true, 'updated' => $updated, 'unknown' => array_values(array_unique($unknown)), 'seen' => (bool)$seen]);
+        nkb_out(['ok' => true, 'updated' => $updated, 'unknown' => array_values(array_unique($unknown)), 'missing' => array_values(array_unique($missing)), 'seen' => (bool)$seen]);
     }
 
     // ================= books: tam kitap aktarımı (fotoğraflar sunucuda indirilir) =================
@@ -414,6 +415,13 @@ try {
                 if (isset($meta_in[$k])) $meta[$k] = nkb_str($meta_in[$k], $max);
             }
             $meta['sourceProductCode'] = $code;
+            // NadirKitap kategori numarası (düzenleme sayfasındaki T_kat) tabloda varsa kategori üst kategorisiyle birlikte
+            // oluşturulur/eşlenir (uygulamanın numarayla gönderdiği yol); ad yalnızca numara tanınmazsa kullanılır.
+            $cat_code = nkb_code($meta_in['categoryCode'] ?? '');
+            if ($cat_code !== '' && nk_category_label($cat_code) !== '' && nk_category_ensure($cat_code)) {
+                $meta['category1'] = '';
+                $meta['category2'] = nk_category_label($cat_code);
+            }
             $meta['sourceUrl'] = nkb_nk_url($meta_in['sourceUrl'] ?? '');
             if (trim($meta['name'] ?? '') === '') {
                 $results[] = ['code' => $code, 'ok' => false, 'photos' => 0, 'cleaned' => 0, 'error' => 'Kitap adı okunamadı.'];

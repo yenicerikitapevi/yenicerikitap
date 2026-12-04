@@ -91,6 +91,7 @@ try {
         ['code' => '<x>'],
     ]], $token);
     check($r['status'] === 200 && $r['json']['updated'] === 2 && $r['json']['unknown'] === ['810003', '999999'], 'page: güncellenen 2, bilinmeyen + kapaksız listede');
+    check(($r['json']['missing'] ?? null) === ['999999'], 'page: missing yalnızca sitede olmayan kod');
     check((float)$book('810001')['price'] === 1250.5 && (float)$book('810002')['price'] === 75.0 && $book('810002')['shelf_code'] === 'B-7' && (float)$book('810003')['price'] === 20.0, 'page: fiyat 0/okunamayan fiyat değişmedi, raf güncellendi');
 
     // sold
