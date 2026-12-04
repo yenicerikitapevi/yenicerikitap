@@ -33,7 +33,7 @@ java -cp "$BB:out" Patch cls
 
 # 2) Eklenen sınıflar
 javac -encoding UTF-8 --release 17 -cp "cls:$APP/deps/*" -d cls \
-  "$YAMA/com/netarti/nkapp/ui/LimitText.java" "$YAMA/com/netarti/nkapp/ui/SoldCheck.java" \
+  "$YAMA/com/netarti/nkapp/ui/LimitText.java" "$YAMA/com/netarti/nkapp/ui/SoldCheck.java" "$YAMA/com/netarti/nkapp/ui/SidePanels.java" \
   "$YAMA/com/netarti/nkapp/utility/WmAlign.java" "$YAMA/com/netarti/nkapp/utility/WmLogo.java" \
   "$YAMA/com/netarti/nkapp/utility/WmTile.java"
 

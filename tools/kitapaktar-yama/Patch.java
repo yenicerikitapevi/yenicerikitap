@@ -10,10 +10,12 @@ import java.util.*;
  *  1.4.11: NadirKitap istekleri sınırlayınca ekrana açık mesaj yazılır (uygulama zaten bekleyip yeniden dener);
  *  1.4.9: her liste sayfasındaki tüm ürün kodları (ürün türü ve toplam sayfayla) sunucuya bildirilir (satılanları bulmak için);
  *  1.4.13: "Satılanları Kontrol Et" düğmesi (SoldCheck): yalnızca liste sayfaları taranır, ürün açılmaz/gönderilmez (LimitText.pageItems);
- *  1.5.0: uygulamanın adı "kitapaktar" (pencere başlığı ve alt bilgi), gömülü varsayılan giriş bilgileri boş. */
+ *  1.5.0: uygulamanın adı "kitapaktar" (pencere başlığı ve alt bilgi), gömülü varsayılan giriş bilgileri boş;
+ *         yan panel düzeni (SidePanels: solda giriş ve ayarlar, sağda işlem düğmeleri ve günlük). */
 public class Patch {
     static final String H = "com/netarti/nkapp/ui/LimitText";
     static final String SC = "com/netarti/nkapp/ui/SoldCheck";
+    static final String SP = "com/netarti/nkapp/ui/SidePanels";
     /** 1.5.0: ekranda görünen eski ad → yeni ad (yalnızca metinler; Java paket ve sınıf adları DEĞİŞMEZ, kayıtlı ayarlar paket adına bağlı) */
     static final String OLD_NAME = "kitapekapp", NEW_NAME = "kitapaktar";
     static final String OLD_UPPER = "KİTAPEKAPP", NEW_UPPER = "KİTAPAKTAR";   // üst şerit başlığı Türkçe büyük harfle
@@ -193,6 +195,11 @@ public class Patch {
                             log("start sonu → SoldCheck.install");
                             super.visitVarInsn(Opcodes.ALOAD, 0);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, SC, "install", "(Ljava/lang/Object;)V", false);
+                            // Ardından yan panel düzeni (1.5.0): SoldCheck'in eklediği satır da yeni düzene taşınır
+                            log("start sonu → SidePanels.install");
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitVarInsn(Opcodes.ALOAD, 1);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, SP, "install", "(Ljava/lang/Object;Ljava/lang/Object;)V", false);
                         }
                         if (op == Opcodes.RETURN && cls.endsWith("ui/NkUploaderApp") && name.equals("updateControlStates")) {
                             log("updateControlStates sonu → SoldCheck.update");

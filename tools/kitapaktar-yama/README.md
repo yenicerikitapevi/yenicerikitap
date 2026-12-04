@@ -8,6 +8,7 @@ Sahafların NadirKitap → yenicerikitabevi.com aktarımında kullandığı Wind
   - `application.properties`: `app.name=kitapaktar`, `app.version=1.5.0`. Günlükler `%LOCALAPPDATA%\kitapaktar\logs\kitapaktar.log` (logback.xml).
   - `NkUploaderApp.loadSavedCredentials` içindeki koda gömülü varsayılan kullanıcı adı, şifre ve NadirKitap mağaza adresi (gerçek bir mağazanın bilgileri) boş dizeye çevrildi; `NkUploaderApp` sabit havuzu sıfırdan kurulduğu için eski şifre ve varsayılan değerler sınıf dosyasında kalmadı. Kayıtlı giriş bilgileri etkilenmez. Giriş alanlarının yer tutucu örnek metinlerinde ("Örn: …") aynı mağazanın adı ve NadirKitap adresi durur (şifre değil).
   - **Dikkat:** aynı kullanıcı adı ve şifre herkese açık GitHub `kitapekapp-v1.4.2` release'indeki 1.4.2 jar'ında ve git geçmişindeki eski güncelleme zip'lerinde hâlâ okunabilir (release silinemiyor, panelin yedek indirme bağlantısı oraya gider). Asıl önlem: o satıcı hesabının şifresi sunucuda değiştirilmelidir.
+  - **Yan panel düzeni** (`SidePanels`, `NkUploaderApp.start` sonunda `SoldCheck.install`'dan sonra): yatay ekranda **sol panel** 1. Satıcı Girişi ve NadirKitap Mağaza Bilgisi (etiketler alanların üstünde; bağlantı durumu, Alt Dükkânı aç / Yedek klasörü) ve 2. Çekilecek Kitap Sayısı, Raf Kodu ve Yedekleme Ayarları (kitap sayısı, raf kodu + NadirKitap oturumu, yedekle, yeniden güncelle, sayfa seçimi, ürün türü); **sağ panel** "3. Aktarım ve İşlem Günlüğü": Aktar / Durdur, Satılanları Düşür / Eşitle / Satılanları Kontrol Et (+ açıklaması), durum yazısı, ilerleme çubuğu ve pencere boyunca uzayan günlük. Üst başlık bandı inceltildi, alt bilgi aynı. Denetimler yeniden oluşturulmaz, aynı nesneler yeni kaplara taşınır (olay bağları, `updateControlStates`/`SoldCheck.update`, aktarım sırasındaki kilitler aynen). Uzun yazılar satıra sarılır, kısa yazılar ve düğmeler "..." ile kesilmez; dar pencerede düğmeler alt alta dizilir, sayfa seçimi ve ürün türü alt alta iner. Pencere ekranın kullanılabilir alanına sığdırılır (1500x860'tan küçük ekranda alanın tamamı, büyük ekranda ~%84 genişlik, ortalı; en küçük 900x540). Sol panel gerekirse kendi içinde, çok küçük ekranda (%150 ölçekli 1366x768) pencerenin tamamı kaydırılır. Beklenen düğüm yapısı bulunamazsa düzen hiç değiştirilmez, yarıda hata olursa eski düzen geri kurulur (günlüğe uyarı yazılır).
   - **Değişmeyenler:** Java paket ve sınıf adları (`com.netarti.nkapp`). Kayıtlı giriş bilgileri `Preferences.userNodeForPackage(NkUploaderApp.class)` ile paket adına bağlı (Windows'ta `HKCU\Software\JavaSoft\Prefs\com\netarti\nkapp\ui`), bu yüzden exe/klasör/cfg adı değişse de korunur. Sunucu yolu `/api/nkapp`, ayar anahtarı `nk_app_download_url`, düğme adı "Satılanları Kontrol Et", GitHub'daki `kitapekapp-v1.4.2` release'i.
   - Klasör değişince eski klasörde kalanlar: `yedek\` (göreli yol, uygulama klasörü) ve eski günlükler. OKU-KURULUM.txt yedek klasörünün taşınmasını anlatır.
   - Bilinen kalıntı: exe'nin sürüm kaynağında (dosya özellikleri, Görev Yöneticisi) hâlâ `kit-app` / 1.4.2 yazar; değiştirmek için kaynak düzenleyici (rcedit) gerekir.
@@ -40,8 +41,9 @@ Yama, 1.4.2 dağıtımındaki `app/kit-app-1.4.2-small.jar` dosyasının derlenm
 - `NkUploaderApp$2` (aktarım hatası penceresi)
 - `NkUploaderApp.start` sonunda `SoldCheck.install`, `updateControlStates` sonunda `SoldCheck.update` (1.4.13)
 - `NkUploaderApp.start` ad metinleri ve `loadSavedCredentials` varsayılan değerleri; `NkUploaderApp` sabit havuzu sıfırdan kurulur (1.5.0)
+- `NkUploaderApp.start` sonunda (`SoldCheck.install`'dan sonra) `SidePanels.install(this, stage)` (1.5.0, yan panel düzeni)
 
-Eklenen sınıflar: `LimitText`, `SoldCheck` (ve iç sınıfları), `WmAlign`, `WmLogo`, `WmTile`.
+Eklenen sınıflar: `LimitText`, `SoldCheck` (ve iç sınıfları), `SidePanels` (ve `SidePanels$FlexRow`), `WmAlign`, `WmLogo`, `WmTile`.
 
 ## Yeniden üretme
 
@@ -56,14 +58,14 @@ bash tools/kitapaktar-yama/guncelleme-uret.sh kitapekapp-1.4.2/app downloads/kit
 ```bash
 javac -encoding UTF-8 -cp deps/byte-buddy-1.14.12.jar -d out Patch.java
 java -cp deps/byte-buddy-1.14.12.jar:out Patch cls
-javac -encoding UTF-8 --release 17 -cp "cls:deps/*" -d cls com/netarti/nkapp/ui/LimitText.java com/netarti/nkapp/ui/SoldCheck.java com/netarti/nkapp/utility/WmAlign.java com/netarti/nkapp/utility/WmLogo.java com/netarti/nkapp/utility/WmTile.java
+javac -encoding UTF-8 --release 17 -cp "cls:deps/*" -d cls com/netarti/nkapp/ui/LimitText.java com/netarti/nkapp/ui/SoldCheck.java com/netarti/nkapp/ui/SidePanels.java com/netarti/nkapp/utility/WmAlign.java com/netarti/nkapp/utility/WmLogo.java com/netarti/nkapp/utility/WmTile.java
 ```
 
 - `cls/application.properties`: `app.version=1.5.0`, `app.name=kitapaktar`.
 - `cls/logback.xml`: `kitApp/logs` → `kitapaktar/logs`, `kitapp.log` / `kitapp-%d…` → `kitapaktar.log` / `kitapaktar-%d…`.
 - Jar, 1.4.2'nin kendi `META-INF/MANIFEST.MF` dosyasıyla paketlenir: `jar cfm kitapaktar.jar MANIFEST.MF -C <cls, MANIFEST.MF çıkarılmış> .`
 
-Doğrulama: `NkUploaderApp` dışındaki bütün sınıflar 1.4.13 jar'ıyla bayt bayt aynıdır; `NkUploaderApp`'te yalnızca üç ad metni ve üç varsayılan değer değişir (`javap -c` farkı; sabit havuzu yeniden kurulduğu için `ldc`/`ldc_w` biçimleri de değişir).
+Doğrulama: `NkUploaderApp` dışındaki bütün sınıflar 1.4.13 jar'ıyla bayt bayt aynıdır (eklenen `SidePanels` hariç); `NkUploaderApp`'te yalnızca üç ad metni, üç varsayılan değer ve `start` sonundaki `SidePanels.install` çağrısı değişir (`javap -c` farkı; sabit havuzu yeniden kurulduğu için `ldc`/`ldc_w` biçimleri de değişir).
 
 Güncelleme zip'i (`downloads/kitapaktar-<sürüm>-guncelleme.zip`): `app/kitapaktar.jar`, `app/kitapaktar.cfg`, `OKU-KURULUM.txt`, `kitapaktar-chromium.bat` (son üçü `paket/` klasöründen). Bu zip hem sunucudaki filigran temizleyicisinin (Dockerfile ilk aşama, `app/kitapaktar.jar` → `cleaner.jar`) hem de tam paketin kaynağıdır. Sürüm değişince `jar-uret.sh` içindeki `SURUM`, `paket/kitapaktar.cfg` ve `paket/OKU-KURULUM.txt` birlikte güncellenir; eski güncelleme zip'i silinir (Dockerfile ve Satıcı Paneli en yeni sürümü `sort -V` / `version_compare` ile kendisi bulur).
 
