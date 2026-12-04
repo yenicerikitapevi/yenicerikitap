@@ -3,28 +3,28 @@ WORKDIR /build
 # Sunucuda görsel temizliği: aktarım uygulamasının güncel paketindeki temizleyici (sürüm adı sabit yazılmaz)
 COPY downloads/ ./downloads/
 COPY tools/server-watermark/WatermarkCli.java ./
-RUN set -e; z=$(ls downloads/kitapekapp-*-guncelleme.zip | sort -V | tail -1); echo "temizleyici: $z"; \
-    mkdir x && cd x && jar xf "../$z" && cd .. && cp "$(ls x/app/kit-app-*-small.jar | head -1)" cleaner.jar \
+RUN set -e; z=$(ls downloads/kitapaktar-*-guncelleme.zip | sort -V | tail -1); echo "temizleyici: $z"; \
+    mkdir x && cd x && jar xf "../$z" && cd .. && cp x/app/kitapaktar.jar cleaner.jar \
     && javac -encoding UTF-8 --release 17 -cp cleaner.jar WatermarkCli.java \
     && jar cf runner.jar WatermarkCli.class
 
-# Aktarım uygulaması TEK indirme dosyası: GitHub'daki 1.4.2 tam paketine downloads/ içindeki en yeni güncellemenin app/ klasörü
-# yerleştirilir ve /downloads/kitapekapp-guncel.zip olarak sunulur. İndirme başarısız olursa yapı durmaz (sayfa eski iki düğmeye döner).
+# Aktarım uygulaması (kitapaktar) TEK indirme dosyası: GitHub'daki 1.4.2 tam paketi indirilir, tools/kitapaktar-yama/paketle.sh
+# gereksiz dosyaları (test jar'ları, WebView/Media DLL'leri, JDK araçları, Windows dışı sürücüler) silip downloads/ içindeki en yeni
+# kitapaktar-<sürüm>-guncelleme.zip ile kitapaktar-<sürüm>/ klasörünü kurar → /downloads/kitapaktar-guncel.zip (+ .txt sürüm).
+# Release adı ve zip içindeki klasör adı (kitapekapp-1.4.2) değişmez. İndirme ya da betik başarısız olursa yapı durmaz
+# (paket üretilmez, Satıcı Paneli eski "1.4.2 + güncelleme" düğmelerine döner).
 FROM alpine:3.20 AS app-bundle
 ARG KITAPEKAPP_BASE_URL=https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip
-RUN apk add --no-cache curl unzip zip
+RUN apk add --no-cache bash curl unzip zip
 COPY downloads/ /src/
-RUN mkdir -p /out && cd /tmp && ( set -e; \
-      upd=$(ls /src/kitapekapp-*-guncelleme.zip | sort -V | tail -1); \
-      v=$(basename "$upd" | sed 's/^kitapekapp-\(.*\)-guncelleme\.zip$/\1/'); \
-      curl -fsSL --retry 3 -o base.zip "$KITAPEKAPP_BASE_URL"; \
-      mkdir b && unzip -q base.zip -d b && rm base.zip; \
-      src=$(ls -d b/kitapekapp-* | head -1); mv "$src" "b/kitapekapp-$v"; \
-      rm -f b/kitapekapp-$v/app/kit-app-*-small.jar; \
-      unzip -q -o "$upd" 'app/*' -d "b/kitapekapp-$v"; \
-      printf 'KITAPEKAPP %s (Yeniceri Kitabevi aktarim uygulamasi)\r\n\r\n1. Zip dosyasina sag tiklayip "Tumunu ayikla" deyin (or. Masaustu). Zip in icinden ACMAYIN.\r\n2. Cikan klasorde kitapekapp-chrome.bat ile acin. Pencerenin altinda v%s yazar.\r\n3. Giris: Satici Paneli kullanici adiniz ve sifreniz, NadirKitap magaza kodunuz.\r\n\r\nNot: exe dosyalarinin adini degistirmeyin. Eski surum kuruluysa eski klasoru silip bunu kullanin.\r\n' "$v" "$v" > "b/kitapekapp-$v/OKU-KURULUM.txt"; \
-      cd b && zip -qr -6 /out/kitapekapp-guncel.zip "kitapekapp-$v" && printf '%s' "$v" > /out/kitapekapp-guncel.txt \
-    ) || (echo "UYARI: aktarim uygulamasi tam paketi hazirlanamadi" && rm -f /out/kitapekapp-guncel.*); ls -la /out
+COPY tools/kitapaktar-yama/paketle.sh /paketle.sh
+# Adımlar && ile bağlı: herhangi biri başarısız olursa paket dosyaları silinir ve yapı sürer.
+RUN mkdir -p /out && cd /tmp \
+    && { upd=$(ls /src/kitapaktar-*-guncelleme.zip | sort -V | tail -1) \
+         && curl -fsSL --retry 3 -o base.zip "$KITAPEKAPP_BASE_URL" \
+         && bash /paketle.sh base.zip "$upd" /out /tmp/pk; } \
+    || { echo "UYARI: aktarim uygulamasi tam paketi hazirlanamadi"; rm -f /out/kitapaktar-guncel.* /out/.kitapaktar-guncel.zip.tmp; }; \
+    rm -rf /tmp/base.zip /tmp/pk; ls -la /out
 
 FROM php:8.2-apache
 
@@ -37,7 +37,7 @@ RUN mkdir -p /usr/share/man/man1 && apt-get update && apt-get install -y \
     && a2enmod rewrite headers expires deflate \
     && sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
 
-# Kapak resmi ve toplu kitap (kitApp) yüklemeleri için PHP boyut sınırları
+# Kapak resmi ve toplu kitap (aktarım uygulaması) yüklemeleri için PHP boyut sınırları
 RUN printf "upload_max_filesize=64M\npost_max_size=64M\nmax_file_uploads=50\nmemory_limit=256M\nmax_execution_time=180\n" > /usr/local/etc/php/conf.d/uploads.ini
 # PHP hataları ziyaretçiye/uygulamaya gösterilmez, Render loglarına (stderr) yazılır (JSON yanıtlar bozulmasın)
 RUN printf "display_errors=Off\ndisplay_startup_errors=Off\nlog_errors=On\nerror_log=/dev/stderr\nerror_reporting=E_ALL & ~E_DEPRECATED & ~E_STRICT\n" > /usr/local/etc/php/conf.d/errors.ini

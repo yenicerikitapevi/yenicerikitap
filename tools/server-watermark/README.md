@@ -4,7 +4,7 @@ Yönetim paneli → **Görsel Temizliği** (`/admin/index.php?p=Watermarks`). Bu
 
 ## Kurulum
 
-Dockerfile `downloads/` klasöründeki en yeni `kitapekapp-*-guncelleme.zip` paketindeki temizleyiciyi kullanır (sürüm adı sabit yazılmaz; uygulama güncellendiğinde sunucu temizleyicisi de güncellenir). Derleme aşaması Java 17 ile küçük bir CLI adaptörü derler; çalışma imajına Java, SLF4J ve Commons Lang eklenir. Paket içindeki `nk_wm_mask.dat` ayrıca indirilmez. Docker imajını yeniden derleyip dağıtmak gerekir; yalnızca PHP dosyalarını kopyalamak yeterli değildir.
+Dockerfile `downloads/` klasöründeki en yeni `kitapaktar-*-guncelleme.zip` paketindeki temizleyiciyi (`app/kitapaktar.jar`) kullanır (sürüm adı sabit yazılmaz; uygulama güncellendiğinde sunucu temizleyicisi de güncellenir). Derleme aşaması Java 17 ile küçük bir CLI adaptörü derler; çalışma imajına Java, SLF4J ve Commons Lang eklenir. Paket içindeki `nk_wm_mask.dat` ayrıca indirilmez. Docker imajını yeniden derleyip dağıtmak gerekir; yalnızca PHP dosyalarını kopyalamak yeterli değildir.
 
 Render'ın mevcut `/var/data` diskiyle varsayılan yedek dizini `/var/data/watermark-jobs` olur. Diğer kurulumlarda `WATERMARK_DATA_DIR` web kökü **dışındaki kalıcı ve PHP tarafından yazılabilen** bir dizine ayarlanmalıdır. Araç, web kökü içindeki yedek dizinini reddeder. Sunucuda `proc_open`, PDO SQLite/MySQL ve GD açık olmalıdır. SQLite varsayılanında kuyruk tabloları mevcut uygulama veritabanında oluşturulur; MySQL'de tabloların InnoDB kullanması gerekir.
 

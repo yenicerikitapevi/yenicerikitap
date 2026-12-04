@@ -320,7 +320,7 @@ function nk_sync_store($store_id, $max_pages = 5) {
 
     // Cloudflare engeli durumunda bilgilendir
     if ($hit_cloudflare && empty($all_active_items)) {
-        $msg = "NadirKitap güvenlik duvarı (Cloudflare) web sunucusunun doğrudan taramasını durdurdu. Masaüstü kitapekapp uygulaması üzerinden oturumlu aktarımı tercih edebilirsiniz.";
+        $msg = "NadirKitap güvenlik duvarı (Cloudflare) web sunucusunun doğrudan taramasını durdurdu. Masaüstü aktarım uygulaması (kitapaktar) üzerinden oturumlu aktarımı tercih edebilirsiniz.";
         db_query("UPDATE stores SET last_sync_at = ?, last_sync_result = ? WHERE id = ?", [
             date('Y-m-d H:i:s'),
             'Hata: Cloudflare bot engeli',
@@ -448,7 +448,7 @@ function nk_sync_placeholder_id($table, $name) {
 
 /* =====================================================================
  * TAM AKTARIMLA SATILANLARI DÜŞÜRME
- * NadirKitap sunucudan gelen taramayı Cloudflare ile engelliyor; aktarım uygulaması (kit-app) ise sahafın kendi
+ * NadirKitap sunucudan gelen taramayı Cloudflare ile engelliyor; aktarım uygulaması (kitapaktar, eski adı kitapekapp) ise sahafın kendi
  * bilgisayarındaki Chrome ile okuyor. "Daha önce aktarılmış kitapları da yeniden güncelle" açık aktarımlarda
  * uygulama mağazadaki her kitabı gönderir: hangi sayfada hangi kodların görüldüğü kaydedilir. Son 48 saatteki
  * bu aktarımlar birlikte mağazanın tamamını kapsıyorsa, hiçbirinde görünmeyen kitaplar NadirKitap'ta satılmıştır.
@@ -505,7 +505,7 @@ if ($is_sqlite_nk) {
 }
 const NK_SEEN_TYPES = ['BOOK' => 'Kitap & Dergi', 'EPHEMERA' => 'Sanat & Koleksiyon'];
 const NK_SEEN_SPAN_HOURS = 12; // bir türün bütün sayfaları en fazla bu kadar saat içinde taranmış olmalı (araya satış girip sayfalar kaymasın)
-const NK_SOLD_APP_VERSION = '1.4.13';                 // yalnızca liste sayfalarını tarayan düğmenin geldiği uygulama sürümü
+const NK_SOLD_APP_VERSION = '1.4.13';                 // düğmenin geldiği uygulama sürümü (kitapaktar 1.5.0 ve sonrası da sayılır: version_compare >=)
 const NK_SOLD_APP_BUTTON  = 'Satılanları Kontrol Et'; // uygulamadaki düğmenin adı
 
 /** Uygulama taraması yokken/eksikken sahafa gösterilen adım adım yol (düz metin; bildirim kutusu HTML göstermez) */

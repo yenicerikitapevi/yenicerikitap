@@ -1,6 +1,17 @@
-# kitapekapp yaması (1.4.13)
+# kitapaktar yaması (1.5.0)
 
-Aktarım uygulamasındaki kitap sınırı değiştirildi. 1.4.13 sürümünde:
+Sahafların NadirKitap → yenicerikitabevi.com aktarımında kullandığı Windows uygulaması (Java 17 + JavaFX, jpackage). Kaynak kodu yok;
+1.4.2 dağıtımındaki jar'ın derlenmiş sınıflarına ASM yamaları uygulanır. Uygulamanın eski adı **kitapekapp** (1.4.13'e kadar).
+
+- **1.5.0:** Uygulamanın adı **kitapaktar** oldu ve indirme paketi küçüldü (370 MB → yaklaşık 100 MB; aşağıda "Paket düzeni").
+  - Pencere başlığı, üst şerit ve alt bilgi: "kitapaktar — Satıcı Alt Dükkan & NadirKitap Aktarım Uygulaması", "KİTAPAKTAR — ALT DÜKKAN & NADİRKİTAP AKTARIM ARACI", "kitapaktar Alt Dükkan Entegrasyonu v1.5.0" (`NkUploaderApp`, `ldc` sabitleri ve `makeConcatWithConstants` tarifi; `Patch.OLD_NAME/NEW_NAME`). Jar'da ekranda görünen başka ad metni yok (bütün sınıfların sabit havuzu tarandı).
+  - `application.properties`: `app.name=kitapaktar`, `app.version=1.5.0`. Günlükler `%LOCALAPPDATA%\kitapaktar\logs\kitapaktar.log` (logback.xml).
+  - `NkUploaderApp.loadSavedCredentials` içindeki koda gömülü varsayılan kullanıcı adı, şifre ve NadirKitap mağaza adresi (gerçek bir mağazanın bilgileri) boş dizeye çevrildi; `NkUploaderApp` sabit havuzu sıfırdan kurulduğu için eski değerler sınıf dosyasında da kalmadı. Kayıtlı giriş bilgileri etkilenmez.
+  - **Değişmeyenler:** Java paket ve sınıf adları (`com.netarti.nkapp`). Kayıtlı giriş bilgileri `Preferences.userNodeForPackage(NkUploaderApp.class)` ile paket adına bağlı (Windows'ta `HKCU\Software\JavaSoft\Prefs\com\netarti\nkapp\ui`), bu yüzden exe/klasör/cfg adı değişse de korunur. Sunucu yolu `/api/nkapp`, ayar anahtarı `nk_app_download_url`, düğme adı "Satılanları Kontrol Et", GitHub'daki `kitapekapp-v1.4.2` release'i.
+  - Klasör değişince eski klasörde kalanlar: `yedek\` (göreli yol, uygulama klasörü) ve eski günlükler. OKU-KURULUM.txt yedek klasörünün taşınmasını anlatır.
+  - Bilinen kalıntı: exe'nin sürüm kaynağında (dosya özellikleri, Görev Yöneticisi) hâlâ `kit-app` / 1.4.2 yazar; değiştirmek için kaynak düzenleyici (rcedit) gerekir.
+
+Önceki sürümler (kitapekapp):
 
 - **500** seçeneği açık.
 - **1000** seçeneğinin yerine **Sınırsız** geldi. Sınırsız'ın değeri 100000'dir, yani pratikte mağazadaki tüm kitaplar aktarılır.
@@ -27,34 +38,68 @@ Yama, 1.4.2 dağıtımındaki `app/kit-app-1.4.2-small.jar` dosyasının derlenm
 - `UploadProcessor` (bekleme yazıları, sayfa günlüğü, liste sayfası yeniden denemesi, görülen kodların bildirimi, ürünlerin `LimitText.pageItems` üzerinden hazırlanması)
 - `NkUploaderApp$2` (aktarım hatası penceresi)
 - `NkUploaderApp.start` sonunda `SoldCheck.install`, `updateControlStates` sonunda `SoldCheck.update` (1.4.13)
+- `NkUploaderApp.start` ad metinleri ve `loadSavedCredentials` varsayılan değerleri; `NkUploaderApp` sabit havuzu sıfırdan kurulur (1.5.0)
 
 Eklenen sınıflar: `LimitText`, `SoldCheck` (ve iç sınıfları), `WmAlign`, `WmLogo`, `WmTile`.
 
 ## Yeniden üretme
 
-Aşağıdaki komutları `kit-app-1.4.2-small.jar` dosyasının açıldığı `cls/` klasörünün bir üstünde çalıştırın:
+Jar ve güncelleme zip'i 1.4.2 dağıtımından (GitHub `kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip`, içindeki `kitapekapp-1.4.2/app` klasörü) üretilir. JDK 17 ya da sonrası gerekir.
 
 ```bash
-javac -encoding UTF-8 -cp byte-buddy-1.14.12.jar -d out Patch.java
+bash tools/kitapaktar-yama/guncelleme-uret.sh kitapekapp-1.4.2/app downloads/kitapaktar-1.5.0-guncelleme.zip
 ```
 
-```bash
-java -cp byte-buddy-1.14.12.jar:out Patch cls
-```
+`guncelleme-uret.sh`, `jar-uret.sh`'ı çağırır. `jar-uret.sh`'ın yaptıkları (elle de yapılabilir: komutlar bu klasörde çalıştırılır; `cls/` 1.4.2 jar'ının açıldığı klasör, `deps/` 1.4.2'nin `app/deps` klasörü):
 
 ```bash
+javac -encoding UTF-8 -cp deps/byte-buddy-1.14.12.jar -d out Patch.java
+java -cp deps/byte-buddy-1.14.12.jar:out Patch cls
 javac -encoding UTF-8 --release 17 -cp "cls:deps/*" -d cls com/netarti/nkapp/ui/LimitText.java com/netarti/nkapp/ui/SoldCheck.java com/netarti/nkapp/utility/WmAlign.java com/netarti/nkapp/utility/WmLogo.java com/netarti/nkapp/utility/WmTile.java
 ```
 
-Ardından iki düzenleme yapın:
+- `cls/application.properties`: `app.version=1.5.0`, `app.name=kitapaktar`.
+- `cls/logback.xml`: `kitApp/logs` → `kitapaktar/logs`, `kitapp.log` / `kitapp-%d…` → `kitapaktar.log` / `kitapaktar-%d…`.
+- Jar, 1.4.2'nin kendi `META-INF/MANIFEST.MF` dosyasıyla paketlenir: `jar cfm kitapaktar.jar MANIFEST.MF -C <cls, MANIFEST.MF çıkarılmış> .`
 
-- `cls/application.properties` dosyasında `app.version=1.4.13` olsun.
-- `app/*.cfg` dosyalarında jar adı `kit-app-1.4.13-small.jar`, `app.version` ve `jpackage.app-version` değerleri `1.4.13` olsun.
+Doğrulama: `NkUploaderApp` dışındaki bütün sınıflar 1.4.13 jar'ıyla bayt bayt aynıdır; `NkUploaderApp`'te yalnızca üç ad metni ve üç varsayılan değer değişir (`javap -c` farkı; sabit havuzu yeniden kurulduğu için `ldc`/`ldc_w` biçimleri de değişir).
 
-Jar, `cls/` içeriğinden 1.4.2'nin kendi `META-INF/MANIFEST.MF` dosyasıyla paketlenir: `jar cfm kit-app-1.4.13-small.jar MANIFEST.MF -C <cls, MANIFEST.MF çıkarılmış> .` (değişmeyen sınıflar 1.4.12 ile bayt bayt aynıdır).
+Güncelleme zip'i (`downloads/kitapaktar-<sürüm>-guncelleme.zip`): `app/kitapaktar.jar`, `app/kitapaktar.cfg`, `OKU-KURULUM.txt`, `kitapaktar-chromium.bat` (son üçü `paket/` klasöründen). Bu zip hem sunucudaki filigran temizleyicisinin (Dockerfile ilk aşama, `app/kitapaktar.jar` → `cleaner.jar`) hem de tam paketin kaynağıdır. Sürüm değişince `jar-uret.sh` içindeki `SURUM`, `paket/kitapaktar.cfg` ve `paket/OKU-KURULUM.txt` birlikte güncellenir; eski güncelleme zip'i silinir (Dockerfile ve Satıcı Paneli en yeni sürümü `sort -V` / `version_compare` ile kendisi bulur).
 
-`deps/` klasörü 1.4.2 dağıtımındaki `app/deps` klasörüdür (WmAlign derlenirken gerekir).
+## Paket düzeni ve küçültme
 
-Dağıtım: `downloads/kitapekapp-1.4.13-guncelleme.zip` (`app/` klasörü: jar ve iki `.cfg`; kökte `OKU-KURULUM.txt`). Bu paket, mevcut 1.4.2 - 1.4.12 klasörünün içine kopyalanır.
+`paketle.sh <1.4.2 dağıtım zip'i> <güncelleme zip'i> <çıktı klasörü>` → `kitapaktar-guncel.zip` + `kitapaktar-guncel.txt`. Dockerfile'ın `app-bundle` aşaması bunu GitHub'dan indirilen 1.4.2 zip'iyle çalıştırır; yerelde de aynı komut çalışır (bash, unzip, zip). Başarısız olursa yapı durmaz, paket üretilmez ve Satıcı Paneli eski "1.4.2 + güncelleme dosyası" düzenine döner.
+
+```
+kitapaktar-1.5.0/
+  kitapaktar.exe            1.4.2'deki kitapekapp.exe (jpackage başlatıcısı; app\<exe adı>.cfg dosyasını okur)
+  kitapaktar-chromium.bat   Chrome'u olmayanlar için: APP_BROWSER=playwright (Chromium'u ilk kullanımda indirir)
+  OKU-KURULUM.txt
+  app/kitapaktar.cfg        19 classpath girdisi (jar + 18 deps), -Dapp.name=kitapaktar, -Dapp.version=1.5.0
+  app/kitapaktar.jar
+  app/deps/                 18 jar; driver-bundle yalnızca driver/win32_x64, jna yalnızca win32-x86-64
+  runtime/                  1.4.2'nin Java 17 + JavaFX çalışma ortamı (lib/modules aynen), aşağıdakiler çıkarılmış
+```
+
+Ölçülen boyut (1.5.0): zip 105 663 210 bayt (Windows'ta ~101 MB), açılmış ~125 MB, 403 dosya. 1.4.2: 369 MB zip, 440 MB açılmış.
+
+Yöntem "güvenli küçültme": Java çalışma ortamı jlink ile yeniden kurulmaz; yalnızca `paketle.sh`'taki açık listelerde adı geçen dosyalar silinir. Listedeki bir dosya tabanda yoksa betik durur. Silmeden sonra kök/`app` içeriği, `runtime/bin`'deki exe'ler (yalnızca java.exe, javaw.exe), beklenen dosyalar (jvm.dll, jli.dll, JavaFX glass/prism DLL'leri, lib/modules, tzmappings, conf, …) ve cfg tutarlılığı (her classpath girdisi pakette, her deps jar'ı classpath'te, jar ile cfg sürümü aynı) denetlenir.
+
+Silinenler ve kanıtı:
+
+| Grup | Kanıt |
+|---|---|
+| `kit-app.exe`, 4 `.bat`, `app/kit-app.cfg`, `app/kitapekapp.cfg`, `app/.jpackage.xml`, 1.4.2 jar'ı | kit-app.exe kitapekapp.exe'nin bayt bayt aynısı; jar'daki `app.browser=chrome` varsayılan ve Chrome yolu kendiliğinden aranıyor; exe'de `.jpackage.xml` dizesi yok (cfg exe adıyla bulunur) |
+| deps: junit*, mockito*, assertj, mockwebserver*, hamcrest, opentest4j, apiguardian, objenesis, byte-buddy* | Kalan 18 jar + uygulama jar'ının sabit havuzlarında bu jar'lardaki sınıflara tek başvuru playwright'ın JUnit eklentisi (`com.microsoft.playwright.junit`, `impl.junit`) ve doğrulama sınıfları (`assertions`, `AssertionsBase`); uygulama bunları kullanmıyor (yalnızca Playwright, Browser, BrowserContext, BrowserType, Page, Locator, Response, Cookie) |
+| deps: annotations-13.0, error_prone_annotations | Yalnızca derleme zamanı açıklamaları; hiçbir sınıf başvurmuyor |
+| deps: okhttp-5.3.2.jar, okio-3.16.4.jar | Sınıf içermiyor (yalnızca Kotlin metadata); sınıflar `-jvm` jar'larında |
+| deps: javafx-*-17.0.9(-win).jar (12) | Son eksizler sınıfsız; -win jar'ları runtime'daki JavaFX modülleri (17.0.17) tarafından gölgeleniyor, DLL'ler `runtime/bin/javafx`'ten yükleniyor |
+| runtime/bin/javafx: jfxwebkit, jfxmedia, fxplugins, gstreamer-lite, glib-lite | Uygulama `javafx.scene.web` / `javafx.scene.media` kullanmıyor |
+| runtime/bin: 34 JDK aracı (javac, jar, jlink, jpackage, keytool, …) | Uygulama çalıştırmıyor; java.exe (playwright modunda Chromium kurulumu alt süreci) ve javaw.exe kalıyor |
+| runtime/lib: ct.sym, jvm.lib, jawt.lib | ct.sym yalnızca `javac --release` için; .lib dosyaları C bağlama kitaplıkları |
+| driver-bundle: linux, linux-arm64, mac, mac-arm64 | `DriverJar.platformDir()` Windows'ta her zaman `win32_x64`; `DriverJar.class` ve sınıf sayısı korunur |
+| jna: Windows 64 bit dışındaki 25 `jnidispatch` | jna KESİN gerekli (`SystemSleepGuard`); yalnızca `com/sun/jna/win32-x86-64/jnidispatch.dll` kalır |
+
+Kalanlar (şüpheli olan kalır): bütün diğer DLL'ler (api-ms-win-*, javaaccessbridge, windowsaccessbridge-64, jdwp vb.), `lib/modules` (78 modül), conf/, lib/security, tzmappings, jvm.cfg, javafx.properties, jrt-fs.jar, javafx-swt.jar, legal/.
 
 Sitede zaten olan kitapların fotoğrafları aktarımda yeniden çekilmez. Yeni temizliğin onlara da uygulanması için panelde **Disk Kullanımı → Görselleri yenile** düğmesine basılır; sonraki aktarımda fotoğraflar bir kez yeniden çekilir.
