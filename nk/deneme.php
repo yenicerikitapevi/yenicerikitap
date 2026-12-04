@@ -3,8 +3,9 @@
  * Yer imi (bookmarklet) DENEMESİ sayfası: sahaf deneme düğmesini yer imi çubuğuna ekler,
  * NadirKitap'ta kendi mağaza sayfasındayken tıklar; düğme dört şeyi dener ve sonucu ekranda gösterir:
  *  A) NadirKitap sayfasını sahafın oturumuyla okuma, B) bu siteye doğrudan gönderim (nk/ping.php, CORS),
- *  C) bu siteden betik yükleme (nk/test.js), D) yedek yol: yeni pencere + postMessage (nk/pencere.php).
- * Hiçbir kitap bilgisi okunmaz/gönderilmez, hiçbir şey kaydedilmez.
+ *  C) bu siteden betik yükleme (nk/test.js), D) yedek yol: yeni pencere + postMessage (nk/pencere.php),
+ *  E) bir NadirKitap fotoğrafını yer imiyle indirme, F) aynı fotoğrafı sunucumuzla indirme (nk/ping.php).
+ * Hiçbir kitap bilgisi gönderilmez, hiçbir şey kaydedilmez (yalnızca fotoğrafın adresi denemeye gider).
  */
 require_once __DIR__ . '/../config.php';
 
@@ -43,7 +44,8 @@ $bookmarklet = 'javascript:' . rawurlencode($src);
 <body>
 <main>
   <h1>NadirKitap yer imi denemesi</h1>
-  <p class="lead">Kurulumsuz aktarım (yer imi düğmesi) NadirKitap'ta çalışır mı, bunu bir kerelik deniyoruz. Deneme hiçbir kitap bilgisi okumaz, göndermez ya da değiştirmez; şifrenizi görmez.</p>
+  <p class="lead">Kurulumsuz aktarım (yer imi düğmesi) NadirKitap'ta çalışır mı, bunu bir kerelik deniyoruz. Deneme hiçbir kitap bilgisi göndermez ya da değiştirmez, hiçbir şey kaydetmez; şifrenizi görmez. Yalnızca fotoğraf indirme denemesi için kitaplarınızdan birinin fotoğraf adresi kullanılır.</p>
+  <p class="lead"><b>Düğmeyi daha önce eklediyseniz:</b> eskisini silip aşağıdaki yeni düğmeyi yeniden ekleyin (yeni sürümde fotoğraf denemesi de var).</p>
 
   <div class="card">
     <h2>1. Deneme düğmesini yer imi çubuğuna ekleyin</h2>
@@ -66,7 +68,7 @@ $bookmarklet = 'javascript:' . rawurlencode($src);
       <li>NadirKitap'a giriş yapın ve <b>kendi mağaza sayfanızı</b> açın.</li>
       <li>Yer imi çubuğundaki <b>📚 NK Deneme</b>'ye tıklayın.</li>
       <li>Küçük bir pencere açılıp kendiliğinden kapanabilir; tarayıcı "açılır pencere engellendi" derse <b>izin verin</b> ve düğmeye bir kez daha tıklayın.</li>
-      <li>Sağ üstte çıkan kutuda dört satır ve bir <b>Sonuç kodu</b> (ör. <code>A1 B1 C0 D1</code>) görünecek. <b>Bu kutunun ekran görüntüsünü gönderin.</b></li>
+      <li>Sağ üstte çıkan kutuda altı satır ve bir <b>Sonuç kodu</b> (ör. <code>A1 B1 C1 D1 E0 F1</code>) görünecek. <b>Bu kutunun ekran görüntüsünü gönderin.</b></li>
     </ol>
     <p class="note">Denemeyi Chrome'da yapın; mümkünse Edge'de de bir kez deneyin. Deneme bitince yer imini silebilirsiniz.</p>
   </div>
