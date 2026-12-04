@@ -679,9 +679,23 @@ function init_sqlite_db($db) {
 // Tek seferlik göç: stores.plain_hint içindeki açık şifreler temizlenir (sütun silinmez).
 // Özet açık şifreyle uyuşmuyorsa önce özet açık şifreden yeniden üretilir ki giriş bozulmasın.
 // Bayrak (settings: sec_plain_hint_cleared) konduktan sonra her istekte yalnızca önbellekli setting() okunur.
+// Eski sürümün koda yazılı varsayılan ilk dükkân şifresi (git geçmişinde açık) hâlâ kullanılıyorsa çalışmaz hâle getirilir:
+// özet rastgele bir değerle değiştirilir, yer imi anahtarları iptal edilir, yöneticiye Alt Dükkanlar'da uyarı gösterilir.
+// Şifrenin kendisi kodda tutulmaz; yalnızca SHA-256 özeti karşılaştırılır.
+const SEC_OLD_DEFAULT_STORE_PW_SHA256 = 'c2674079046627af42523255ceb8becd9cadfa012b9322df4a497e63ffa8287a';
 try {
     if (setting('sec_plain_hint_cleared', '') !== '1') {
-        foreach (db_fetch_all("SELECT id, password_hash, plain_hint FROM stores WHERE plain_hint IS NOT NULL AND plain_hint <> ''") as $ph_row) {
+        $ph_disabled = [];
+        foreach (db_fetch_all("SELECT id, name, password_hash, plain_hint FROM stores WHERE plain_hint IS NOT NULL AND plain_hint <> ''") as $ph_row) {
+            if (hash_equals(SEC_OLD_DEFAULT_STORE_PW_SHA256, hash('sha256', (string)$ph_row['plain_hint']))) {
+                db_query("UPDATE stores SET password_hash = ?, plain_hint = NULL WHERE id = ?", [password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), $ph_row['id']]);
+                try {
+                    db_query("UPDATE nk_tokens SET revoked_at = ? WHERE store_id = ? AND revoked_at IS NULL", [date('Y-m-d H:i:s'), $ph_row['id']]);
+                } catch (Throwable $ignore_tok) {} // anahtar tablosu henüz yoksa iptal edilecek anahtar da yoktur
+                $ph_disabled[] = (int)$ph_row['id'];
+                log_action('Varsayılan Şifre Kapatıldı', 'Stores', $ph_row['id'], 'Varsayılan şifre devre dışı bırakıldı; Alt Dükkanlar\'dan yeni şifre belirleyin: ' . $ph_row['name']);
+                continue;
+            }
             if (!password_verify((string)$ph_row['plain_hint'], (string)$ph_row['password_hash'])) {
                 db_query("UPDATE stores SET password_hash = ? WHERE id = ?", [password_hash((string)$ph_row['plain_hint'], PASSWORD_DEFAULT), $ph_row['id']]);
             }
@@ -691,6 +705,14 @@ try {
             db_query("UPDATE settings SET setting_value = '1' WHERE setting_key = 'sec_plain_hint_cleared'");
         } else {
             db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('sec_plain_hint_cleared', '1')");
+        }
+        if ($ph_disabled) {
+            // Alt Dükkanlar sayfası bu dükkânlar için uyarı gösterir; şifre yenilenince listeden çıkar (admin/modules/stores.php)
+            if (db_fetch("SELECT id FROM settings WHERE setting_key = 'sec_default_pw_notice'")) {
+                db_query("UPDATE settings SET setting_value = ? WHERE setting_key = 'sec_default_pw_notice'", [implode(',', $ph_disabled)]);
+            } else {
+                db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('sec_default_pw_notice', ?)", [implode(',', $ph_disabled)]);
+            }
         }
     }
 } catch (Throwable $ignore_ph) {}

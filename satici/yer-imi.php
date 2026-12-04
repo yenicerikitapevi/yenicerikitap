@@ -180,7 +180,7 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : '�
                 <div class="d-flex gap-3 mb-3"><span class="step-num">2</span><div>Herhangi bir NadirKitap sayfasındayken yer imi çubuğundaki <b>📚 Yeniçeri Aktar</b> düğmesine tıklayın. Sağ üstte Yeniçeri aktarım paneli açılır.</div></div>
                 <div class="d-flex gap-3 mb-3"><span class="step-num">3</span><div>Panelden işlemi seçin:
                     <ul class="mb-0 fs-7">
-                        <li><b>Satılanları düşür</b> — NadirKitap'taki "Sattıklarım" listesine bakar; satılan kitaplar burada satıştan kalkar (çok stoklu kitapların stoğu bir kez azaltılır).</li>
+                        <li><b>Satılanları düşür</b> — NadirKitap'taki "Sattıklarım" listesine bakar; satılan kitaplar burada satıştan kalkar (çok stoklu kitapların stoğu NadirKitap'taki güncel stokla eşitlenir).</li>
                         <li><b>Yeni kitapları aktar</b> — sitede henüz olmayan kitaplarınızı fotoğraflarıyla aktarır (fotoğraflardaki filigran temizlenir).</li>
                         <li><b>Tüm mağazayı eşitle</b> — mağazanızın bütün sayfalarını okur; fiyat, stok ve raf kodlarını günceller. NadirKitap'ta artık görünmeyen kitaplar hemen silinmez: <a href="index.php#satilanlar">Satılanları Düşür</a> bölümünde onayınızı bekler.</li>
                     </ul>

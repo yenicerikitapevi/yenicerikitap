@@ -171,6 +171,22 @@ function nkb_is_placeholder($cover): bool {
     return $c === '' || basename($c) === 'book_placeholder.svg';
 }
 
+/**
+ * Kitaplarım listesindeki fiyat: istemci sayı olarak gönderir (yeni aktar.js); eski istemci ekrandaki metni ("1.250 TL")
+ * gönderebilir. Türkçe biçim: nokta binlik, virgül ondalık ayıracı. Dönüş: [fiyat, tam_sayı_mı (liste kuruş göstermez)].
+ */
+function nkb_list_price($v): array {
+    if (is_int($v) || (is_float($v) && is_finite($v))) {
+        $p = max(0.0, round((float)$v, 2));
+        return [$p, abs($p - floor($p)) < 0.005];
+    }
+    $s = nkb_str($v, 40);
+    if ($s === '') return [0.0, false];
+    $p = nk_parse_price($s);
+    $t = str_ireplace(['TL', '₺', ' ', "\u{00A0}"], '', $s);
+    return [$p, !preg_match('/[.,]\d{1,2}$/', $t) || abs($p - floor($p)) < 0.005];
+}
+
 /** Yalnızca https://*.nadirkitap.com adresleri */
 function nkb_nk_url($v): string {
     $u = nkb_str($v, 1000);
@@ -235,6 +251,7 @@ try {
         }
         $statuses = ['odemebekleyen', 'kargobekleyen', 'onaybekleyen', 'transfer', 'tamamlanan'];
         $res = ['dropped' => 0, 'decremented' => 0, 'already' => 0, 'unknown' => 0, 'stocked' => 0, 'ignored' => 0];
+        $recheck = [];
         $drop_ids = [];
         $now = date('Y-m-d H:i:s');
         $cache = [];
@@ -270,20 +287,13 @@ try {
                 $cache[$code]['is_active'] = 0;
                 continue;
             }
-            // Çok stoklu kitap: sipariş başına YALNIZCA BİR KEZ azaltılır; sipariş no yoksa dokunulmaz
+            // Çok stoklu kitap: stok burada AZALTILMAZ. Sattıklarım geçmiş siparişleri de (tamamlanan) gösterir ve bu satışlar
+            // NadirKitap'taki stokta zaten düşülmüştür; liste sayfası (page) ya da masaüstü uygulaması o stoğu siteye yazmış
+            // olabilir. Sipariş bir kez kaydedilir ve kod istemciye "recheck" olarak döner: istemci kitabın güncel stoğunu
+            // Kitaplarım'dan (Ürün Kodu araması) okuyup page ile gönderir. Böylece aynı satış iki kez düşülmez.
             if ($okey === '') { $res['stocked']++; continue; }
-            db_query("INSERT INTO nk_bm_sold (store_id, order_key, code, qty, action, created_at) VALUES (?, ?, ?, ?, 'dec', ?)", [$store_id, $okey, $code, $qty, $now]);
-            $new = max(0, $stock - $qty);
-            if ($new <= 0) {
-                $drop_ids[$bid] = true;
-                $res['dropped']++;
-                $cache[$code]['is_active'] = 0;
-            } else {
-                db_query("UPDATE books SET stock = ? WHERE id = ? AND store_id = ?", [$new, $bid, $store_id]);
-                book_touch($bid);
-                $res['decremented']++;
-            }
-            $cache[$code]['stock'] = $new;
+            db_query("INSERT INTO nk_bm_sold (store_id, order_key, code, qty, action, created_at) VALUES (?, ?, ?, ?, 'chk', ?)", [$store_id, $okey, $code, $qty, $now]);
+            $recheck[$code] = true;
         }
         if ($drop_ids) {
             nk_drop_unseen($store_id, array_keys($drop_ids), 'sold');
@@ -292,12 +302,13 @@ try {
         $parts = [];
         if ($res['dropped']) $parts[] = $res['dropped'] . ' kitap satıştan kaldırıldı';
         if ($res['decremented']) $parts[] = $res['decremented'] . ' kitabın stoğu azaltıldı';
+        if ($recheck) $parts[] = count($recheck) . ' çok stoklu kitabın güncel stoğu NadirKitap\'tan okunacak';
         if ($res['already']) $parts[] = $res['already'] . ' satış daha önce işlenmişti';
         if ($res['stocked']) $parts[] = $res['stocked'] . ' çok stoklu kitabın sipariş numarası okunamadığı için stoğuna dokunulmadı';
         if ($res['unknown']) $parts[] = $res['unknown'] . ' ürün sitede bu mağazada yok';
         $msg = $parts ? implode('; ', $parts) . '.' : 'İşlenecek satış bulunamadı.';
         log_action('Yer İmi: Satılanlar', 'Stores', $store_id, "{$store_name}: " . count($items) . " satır; {$msg}");
-        nkb_out(array_merge(['ok' => true], $res, ['message' => $msg]));
+        nkb_out(array_merge(['ok' => true], $res, ['recheck' => array_map('strval', array_keys($recheck)), 'message' => $msg]));
     }
 
     // ================= run_start: tam eşitleme başlangıcı =================
@@ -337,7 +348,7 @@ try {
             if ($code === '' || isset($clean[$code])) continue;
             $stock = $r['stock'] ?? null;
             $clean[$code] = [
-                'price' => nkb_str($r['price'] ?? '', 40),
+                'price' => nkb_list_price($r['price'] ?? ''), // [fiyat, liste kuruşsuz mu]
                 'stock' => $stock === null || $stock === '' ? null : nkb_int($stock, 0, 100000, -1),
                 'shelf' => nkb_str($r['shelf'] ?? '', 100),
             ];
@@ -360,19 +371,29 @@ try {
             $code = (string)$code;
             $b = $known[$code] ?? null;
             if (!$b) { $unknown[] = $code; $missing[] = $code; continue; }
-            if (nkb_is_placeholder($b['cover_image'])) $unknown[] = $code; // kapaksız: fotoğraf için tam aktarım gerekir
             $set = [];
             $args = [];
-            $price = $r['price'] !== '' ? nk_parse_price($r['price']) : 0.0;
-            if ($price > 0 && abs($price - (float)$b['price']) >= 0.005) { $set[] = 'price = ?'; $args[] = $price; }
+            [$price, $whole] = $r['price'];
+            $old_price = (float)$b['price'];
+            $price_changed = $price > 0 && abs($price - $old_price) >= 0.005
+                // Liste kuruş göstermez ("14 TL"): sitedeki 14,50 TL her eşitlemede 14'e/15'e çevrilmez
+                && !($whole && $price >= floor($old_price) - 0.005 && $price <= ceil($old_price) + 0.005)
+                // Ayrıştırma koruması: fiyat bir anda yüzde birinin altına inmez (ör. "1.250" → 1,25)
+                && !($old_price > 0 && $price < $old_price / 100);
+            if ($price_changed) { $set[] = 'price = ?'; $args[] = $price; }
+            $active_after = (int)$b['is_active'] === 1;
             if ($r['stock'] !== null && $r['stock'] >= 0) {
                 if ((int)$r['stock'] !== (int)$b['stock']) { $set[] = 'stock = ?'; $args[] = (int)$r['stock']; }
                 if ((int)$r['stock'] > 0 && (int)$b['is_active'] !== 1 && ($price > 0 || (float)$b['price'] > 0)
                     && !db_fetch("SELECT id FROM nk_bm_sold WHERE store_id = ? AND code = ? AND action = 'drop' AND created_at >= ? LIMIT 1", [$store_id, $code, $guard_from])) {
                     $set[] = 'is_active = 1'; // NadirKitap'ta yeniden satışta: sitede de satışa açılır
+                    $active_after = true;
                 }
             }
             if ($r['shelf'] !== '' && $r['shelf'] !== trim((string)$b['shelf_code'])) { $set[] = 'shelf_code = ?'; $args[] = $r['shelf']; }
+            // Kapaksız kitap fotoğraf için tam aktarıma (books) gönderilir; satıştan kalkmış (satılmış) kitap gönderilmez,
+            // yoksa books onu yeniden satışa açardı.
+            if ($active_after && nkb_is_placeholder($b['cover_image'])) $unknown[] = $code;
             if ($set) {
                 $args[] = (int)$b['id'];
                 $args[] = $store_id;
@@ -384,7 +405,14 @@ try {
         $seen = false;
         if ($run) {
             // Kitaplarım listesi tüm ürün türlerini birlikte gösterir: sayfalar "BOOK" türüne yazılır (bkz. run_finish)
-            $seen = nk_seen_record($run['run_id'], $store_id, 'BOOK', $page, $total_pages, array_map('strval', array_keys($clean)), $store_nk);
+            $seen_codes = array_map('strval', array_keys($clean));
+            if (!empty($body['merge'])) {
+                // Sayfa kayması nedeniyle yeniden okunan sayfa: önceki okumada görülen kodlar korunur
+                foreach (db_fetch_all("SELECT code FROM nk_seen_codes WHERE run_id = ? AND ptype = 'BOOK' AND page = ?", [$run['run_id'], $page]) as $sc) {
+                    $seen_codes[] = (string)$sc['code'];
+                }
+            }
+            $seen = nk_seen_record($run['run_id'], $store_id, 'BOOK', $page, $total_pages, $seen_codes, $store_nk);
         }
         $pdo->commit();
         nkb_out(['ok' => true, 'updated' => $updated, 'unknown' => array_values(array_unique($unknown)), 'missing' => array_values(array_unique($missing)), 'seen' => (bool)$seen]);
@@ -444,8 +472,27 @@ try {
                 $perr[] = $stats['failed'] . ' fotoğraf alınamadı' . (!empty($stats['errors'][0]) ? ' (' . mb_substr((string)$stats['errors'][0], 0, 160, 'UTF-8') . ')' : '');
             }
             if ($perr) $res['photoError'] = implode('; ', $perr) . '.';
+            // Satıştan kalkmış kitap books ile yeniden açılmaz: nk_save_items her zaman is_active=1 ve stok>=1 yazar.
+            // Son NKB_REOPEN_GUARD_DAYS günde Sattıklarım'dan düşürülen ya da NadirKitap'ta stoğu 0 görünen kitabın
+            // yalnızca bilgileri/fotoğrafları güncellenir; satış durumu ve stoğu kayıttan sonra eski hâline döndürülür.
+            $nk_stock0 = isset($meta['stockCount']) && preg_match('/^\s*0+\s*$/', $meta['stockCount']);
+            $prev = db_fetch("SELECT id, stock, is_active FROM books WHERE store_id = ? AND nadirkitap_code = ? ORDER BY id DESC LIMIT 1", [$store_id, $code]);
+            $hold = null; // [stock, is_active] kayıttan sonra yazılacak
+            if ($prev && (int)$prev['is_active'] !== 1 && ($nk_stock0
+                || db_fetch("SELECT id FROM nk_bm_sold WHERE store_id = ? AND code = ? AND action = 'drop' AND created_at >= ? LIMIT 1",
+                    [$store_id, $code, date('Y-m-d H:i:s', time() - NKB_REOPEN_GUARD_DAYS * 86400)]))) {
+                $hold = [(int)$prev['stock'], 0];
+            } elseif ($nk_stock0) {
+                $hold = [0, $prev ? (int)$prev['is_active'] : 0]; // NadirKitap'ta stok yok: sitede satın alınamaz
+            }
             try {
-                $r = nk_save_items($store_id, [['meta' => $meta, 'images' => $images]]);
+                // false: Yeniçeri'nin kendi (mağazasız) kitapları yer imi anahtarıyla asla devralınmaz
+                $r = nk_save_items($store_id, [['meta' => $meta, 'images' => $images]], false);
+                if ($hold && !empty($r['book_ids'])) {
+                    db_query("UPDATE books SET stock = ?, is_active = ? WHERE id = ? AND store_id = ?", [$hold[0], $hold[1], (int)$r['book_ids'][0], $store_id]);
+                    book_touch((int)$r['book_ids'][0]);
+                    $res['held'] = true;
+                }
                 $res['ok'] = $r['saved'] > 0;
                 if ($res['ok']) { $saved++; $photo_total += count($images); }
                 else $res['error'] = 'Kitap kaydedilemedi.';

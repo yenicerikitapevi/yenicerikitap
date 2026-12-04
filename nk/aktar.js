@@ -322,6 +322,16 @@
   }
 
   /* ---------- Kitaplarım sayfası ---------- */
+  /* Ekrandaki fiyat ("14 TL", "1.250 TL", "1.250,50 TL") sayıya çevrilir: nokta binlik, virgül ondalık ayıracıdır.
+     Okunamazsa '' (sunucu fiyata dokunmaz). */
+  function parsePrice(t) {
+    t = clean(t).replace(/TL|₺/gi, '').replace(/\s+/g, '');
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/^\d+(,\d+)?$/.test(t)) t = t.replace(',', '.');
+    else if (!/^\d+(\.\d{1,2})?$/.test(t)) return '';
+    var n = parseFloat(t);
+    return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : '';
+  }
   function parseList(doc, url) {
     var rows = [];
     var boxes = doc.querySelectorAll('input.item-checkbox[name="delkits[]"]');
@@ -345,7 +355,7 @@
       var tds = tr.querySelectorAll('td');
       for (var d = tds.length - 1; d >= 0; d--) {
         var pt = clean(tds[d].textContent);
-        if (/\d.*(TL|₺)\s*$/i.test(pt) && pt.length < 40) { price = pt; break; }
+        if (/\d.*(TL|₺)\s*$/i.test(pt) && pt.length < 40) { price = parsePrice(pt); break; }
       }
       var image = '';
       var img = tr.querySelector('img');
@@ -378,10 +388,15 @@
     }
     return max;
   }
+  /* Listenin toplam ürün sayısı ("Toplam 19543 ürün bulundu"); okunamazsa 0 */
+  function listTotalItems(doc) {
+    var ti = doc.getElementById('totalItems');
+    return ti ? (parseInt(clean(ti.textContent).replace(/\D/g, ''), 10) || 0) : 0;
+  }
   function listPath(sort, page) { return LIST_BASE + '&sort=' + encodeURIComponent(sort) + '&page=' + page; }
-  function isAscending(rows) {
-    if (rows.length < 2) return false;
-    return parseInt(rows[0].code, 10) < parseInt(rows[rows.length - 1].code, 10);
+  /* Tek kitap: Kitaplarım'da Ürün Kodu araması (yalnızca GET) */
+  function codePath(code) {
+    return '/banaozel_kitaplarim.php?status=active&q_adi=&q_yazar=&q_yayinevi=&q_kod=' + encodeURIComponent(code) + '&q_raf=&kategori=all&sort=newest&page=1';
   }
 
   /* ---------- Kitap düzenleme sayfası (yalnızca okunur, form gönderilmez) ---------- */
@@ -610,7 +625,9 @@
         var items = parseSold(res.doc, filter);
         items.forEach(function (it) {
           var k = it.order + '|' + it.code + '|' + it.status;
-          if (all[k]) all[k].qty += it.qty; else { all[k] = it; total++; }
+          // Aynı satır ikinci kez görülürse (sayfalar arası kayma) adet toplanmaz: NadirKitap'ta bir ürün siparişe
+          // tek satır olarak girer, adet "Miktar" ile gelir.
+          if (all[k]) all[k].qty = Math.max(all[k].qty, it.qty); else { all[k] = it; total++; }
         });
         log(filter + (pg > 1 ? ' s.' + pg : '') + ': ' + items.length + ' ürün');
         path = nextSoldPath(res.doc, pg, filter, seen);
@@ -623,16 +640,57 @@
       return;
     }
     progress(0.95, 'Siteye gönderiliyor (' + list.length + ' ürün)…');
-    var sum = { dropped: 0, decremented: 0, already: 0, unknown: 0 }, lastMsg = '';
+    var sum = { dropped: 0, decremented: 0, already: 0, unknown: 0 }, lastMsg = '', recheck = [];
     for (var i = 0; i < list.length; i += 1000) {
       var j = await api({ op: 'sold', items: list.slice(i, i + 1000) });
       ['dropped', 'decremented', 'already', 'unknown'].forEach(function (k) { sum[k] += +j[k] || 0; });
+      (j.recheck || []).forEach(function (c) { c = String(c); if (recheck.indexOf(c) < 0) recheck.push(c); });
       lastMsg = j.message || '';
     }
+    log('Satıştan kaldırılan: ' + sum.dropped + (recheck.length ? ', stoğu denetlenecek: ' + recheck.length : ''));
+    var chk = recheck.length ? await recheckStock(recheck) : null;
     progress(1, 'Bitti');
-    log('Satıştan kaldırılan: ' + sum.dropped + ', stok düşülen: ' + sum.decremented);
-    say(lastMsg && list.length <= 1000 ? lastMsg
-      : ('Tamam. ' + sum.dropped + ' kitap satıştan kaldırıldı, ' + sum.decremented + ' kitabın stoğu düşürüldü, ' + sum.already + ' zaten işlenmişti, ' + sum.unknown + ' sitede yok.'), 'ok');
+    var msg = lastMsg && list.length <= 1000 ? lastMsg
+      : ('Tamam. ' + sum.dropped + ' kitap satıştan kaldırıldı, ' + sum.already + ' zaten işlenmişti, ' + sum.unknown + ' sitede yok.');
+    if (chk) {
+      msg += ' Çok stoklu kitaplar: ' + chk.updated + ' kitabın stoğu NadirKitap\'taki güncel stokla eşitlendi' +
+        (chk.gone ? ', ' + chk.gone + ' kitap NadirKitap\'ta satışta görünmediği için sitede stoğu 0 yapıldı' : '') +
+        (chk.unsure ? ', ' + chk.unsure + ' kitabın stoğu okunamadı ("Tüm mağazayı eşitle" ile düzelir)' : '') + '.';
+    }
+    say(msg, 'ok');
+  }
+
+  /* Çok stoklu satılan kitaplar: stok, sipariş sayılarak düşülmez (geçmiş siparişler NadirKitap stoğunda zaten düşülmüş
+     olur); kitabın NadirKitap'taki güncel stoğu Kitaplarım'dan Ürün Kodu aramasıyla okunur ve page ile siteye yazılır. */
+  async function recheckStock(codes) {
+    var out = { updated: 0, gone: 0, unsure: 0 }, rows = [];
+    async function send() {
+      if (!rows.length) return;
+      var j = await api({ op: 'page', mode: 'new', runId: '', page: 1, totalPages: 1, rows: rows });
+      out.updated += +j.updated || 0;
+      rows = [];
+    }
+    for (var i = 0; i < codes.length; i++) {
+      checkStop();
+      progress(0.95 + 0.05 * i / codes.length, 'Stok denetleniyor: ' + (i + 1) + ' / ' + codes.length);
+      var res = await nkGet(codePath(codes[i]));
+      var found = parseList(res.doc, res.url);
+      var row = null;
+      for (var k = 0; k < found.length; k++) if (found[k].code === codes[i]) { row = found[k]; break; }
+      if (row) {
+        rows.push({ code: row.code, price: row.price, stock: row.stock, shelf: row.shelf });
+      } else if (!found.length && res.doc.querySelector('form[name="kitaplistem"]') && res.doc.getElementById('totalItems') && listTotalItems(res.doc) === 0) {
+        // Arama sonuç vermedi: kitap NadirKitap'ta satışta değil (tüm adetler satıldı). Sitede satın alınamasın.
+        rows.push({ code: codes[i], price: '', stock: 0, shelf: '' });
+        out.gone++;
+      } else {
+        out.unsure++;
+        log('Kod ' + codes[i] + ': NadirKitap stoğu okunamadı.');
+      }
+      if (rows.length >= 100) await send();
+    }
+    await send();
+    return out;
   }
 
   /* ---------- 2) Yeni kitapları aktar ---------- */
@@ -670,18 +728,23 @@
     var key = progKey();
     var st = resume ? lsGet(key) : null;
     var first = null;
+    // Sunucu tam taramanın bütün sayfalarının 12 saat içinde görülmesini ister; daha eski yarım eşitleme sürdürülmez
+    if (st && st.started && Date.now() - st.started > 11 * 3600000) {
+      if (!confirm('Yarım kalan eşitleme ' + fmtMin(Date.now() - st.started) + ' önce başlamış. Bu arada satılan ve eklenen kitaplar sayfaları kaydırdığı için eşitlemenin baştan başlaması gerekiyor.\n\nBaştan başlansın mı?')) {
+        say('Eşitleme başlatılmadı.', 'info');
+        return;
+      }
+      lsDel(key);
+      st = null;
+    }
     if (!st) {
-      // Sabit sıralama: önce "en eskiden yeniye" denenir (yeni eklenenler sona düşer, sayfalar kaymaz);
-      // NadirKitap bunu desteklemiyorsa (kodlar artan sırada değilse) varsayılan "en yeni" sıralamaya dönülür.
-      var sort = 'oldest';
+      // NadirKitap Kitaplarım yalnızca newest / name_asc / price_asc / rating_desc sıralamalarını sunar ("en eski" yok):
+      // "en yeni" kullanılır. Tarama sırasında satılan/silinen kitaplar sonraki sayfaları öne kaydırır; bu, toplam ürün
+      // sayısının azalmasından anlaşılır ve bir önceki sayfa yeniden okunur (aşağıda).
+      var sort = 'newest';
       progress(null, 'Kitaplarım okunuyor…');
       var res = await nkGet(listPath(sort, 1));
       var rows = parseList(res.doc, res.url);
-      if (!isAscending(rows)) {
-        sort = 'newest';
-        res = await nkGet(listPath(sort, 1));
-        rows = parseList(res.doc, res.url);
-      }
       var totalPages = listTotalPages(res.doc, rows.length);
       if (!rows.length) { say('Kitaplarım sayfasında kitap bulunamadı.', 'info'); progress(1, 'Bitti'); return; }
       var est = totalPages * avgDelay();
@@ -692,7 +755,7 @@
         return;
       }
       var rs = await api({ op: 'run_start', mode: 'full' });
-      st = { runId: String(rs.runId || ''), sort: sort, page: 1, totalPages: totalPages, total: 0, saved: 0, updated: 0, started: Date.now() };
+      st = { runId: String(rs.runId || ''), sort: sort, page: 1, totalPages: totalPages, total: 0, saved: 0, updated: 0, started: Date.now(), items: listTotalItems(res.doc) };
       lsSet(key, st);
       first = { doc: res.doc, url: res.url, rows: rows };
       log('Eşitleme başladı: ' + totalPages + ' sayfa.');
@@ -700,6 +763,20 @@
       log('Kaldığı yerden devam: sayfa ' + st.page + ' / ' + st.totalPages);
     }
     var stats = { saved: 0, failed: 0, updated: 0 };
+    /* Bir liste sayfasını sunucuya gönderir, sitede olmayan/kapaksız kitapları aktarır */
+    async function sendPage(page, rows, merge) {
+      var j = await api({ op: 'page', mode: 'full', runId: st.runId, page: page, totalPages: st.totalPages, rows: rows.slice(0, 100), merge: !!merge });
+      stats.updated += +j.updated || 0;
+      var unknown = (j.unknown || []).map(String);
+      if (unknown.length) {
+        var rowMap = {};
+        rows.forEach(function (r) { rowMap[r.code] = r; });
+        log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
+        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map);
+      } else if (j.updated) {
+        log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
+      }
+    }
     while (st.page <= st.totalPages) {
       checkStop();
       var page = st.page;
@@ -713,17 +790,19 @@
         if (tp > 0 && tp !== st.totalPages && pr.rows.length) st.totalPages = Math.max(tp, page);
       }
       if (!pr.rows.length) { log('Sayfa ' + page + ' boş; liste sona erdi.'); break; }
-      var j = await api({ op: 'page', mode: 'full', runId: st.runId, page: page, totalPages: st.totalPages, rows: pr.rows.slice(0, 100) });
-      stats.updated += +j.updated || 0;
-      var unknown = (j.unknown || []).map(String);
-      if (unknown.length) {
-        var rowMap = {};
-        pr.rows.forEach(function (r) { rowMap[r.code] = r; });
-        log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
-        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map);
-      } else if (j.updated) {
-        log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
+      // Kayma denetimi: toplam ürün sayısı önceki okumadan bu yana azaldıysa önceki sayfalarda kitap satılmış/silinmiş
+      // olabilir; bu sayfanın ilk kitapları önceki sayfaya kaymış ve hiç okunmamış olur. Önceki sayfa yeniden okunur ve
+      // sunucuda o sayfanın daha önce görülen kodlarıyla birleştirilir (merge).
+      var items = listTotalItems(pr.doc);
+      if (page > 1 && items > 0 && +st.items > 0 && items < +st.items) {
+        checkStop();
+        log('Toplam ürün ' + st.items + ' → ' + items + ': sayfa ' + (page - 1) + ' kayma için yeniden okunuyor.');
+        var rb = await nkGet(listPath(st.sort, page - 1));
+        var prevRows = parseList(rb.doc, rb.url);
+        if (prevRows.length) await sendPage(page - 1, prevRows, true);
       }
+      if (items > 0) st.items = items;
+      await sendPage(page, pr.rows, false);
       st.total += pr.rows.length;
       st.page = page + 1;
       st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;

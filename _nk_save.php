@@ -42,6 +42,9 @@ function nk_parse_price($val) {
         $s = str_replace(',', '.', $s);
     } elseif (strpos($s, ',') !== false) {
         $s = str_replace(',', '.', $s);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s)) {
+        // Yalnızca nokta var ve her noktadan sonra tam üç rakam: Türkçe binlik ayırıcı ("1.250 TL" = 1250; "14.00" ondalıktır)
+        $s = str_replace('.', '', $s);
     }
     $num = (float)preg_replace('/[^0-9.]/', '', $s);
     return max(0.0, round($num, 2));
@@ -124,8 +127,11 @@ function nk_clean_description($html) {
  * Tek veritabanı işlemiyle yazılır; hata olursa geri alınır, günlüğe yazılır ve istisna yeniden fırlatılır
  * (çağıran kendi yanıtını üretir). Dönüş: ['saved' => kaydedilen kitap sayısı, 'codes' => kaydedilen NadirKitap kodları,
  * 'book_ids' => kaydedilen kitapların id'leri].
+ * $claim_unowned=false: mağazasız (store_id NULL, Yeniçeri'nin kendi) kitaplara asla dokunulmaz; aynı kodla bu mağazaya
+ * yeni kayıt açılır. Yer imi yolu (nk/api.php) bunu kullanır: anahtarı ele geçiren ya da başka bir sahaf, kitabevinin
+ * NadirKitap kodunu bilerek onun kitabını kendi mağazasına taşıyamaz.
  */
-function nk_save_items(?int $store_id, array $items): array {
+function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true): array {
     if (!is_dir(UPLOAD_DIR)) {
         @mkdir(UPLOAD_DIR, 0775, true);
     }
@@ -229,7 +235,9 @@ function nk_save_items(?int $store_id, array $items): array {
             // yalnızca bu dükkanın veya henüz dükkana bağlanmamış eski kayıtlar güncellenir.
             $existing_book = null;
             if ($nk_code !== '') {
-                if ($store_id) {
+                if ($store_id && !$claim_unowned) {
+                    $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND store_id = ? ORDER BY id DESC", [$nk_code, $store_id]);
+                } elseif ($store_id) {
                     $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND (store_id = ? OR store_id IS NULL) ORDER BY store_id DESC", [$nk_code, $store_id]);
                 } else {
                     $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND store_id IS NULL", [$nk_code]);

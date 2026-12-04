@@ -124,6 +124,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
         $pass_hash = $existing['password_hash'];
         if ($password !== '') {
             $pass_hash = password_hash($password, PASSWORD_DEFAULT);
+            // Varsayılan şifresi kapatılan dükkâna yeni şifre verildi: uyarı listesinden çıkar
+            $pw_notice = array_filter(explode(',', setting('sec_default_pw_notice', '')));
+            if (in_array((string)$edit_id, $pw_notice, true)) {
+                db_query("UPDATE settings SET setting_value = ? WHERE setting_key = 'sec_default_pw_notice'", [implode(',', array_diff($pw_notice, [(string)$edit_id]))]);
+            }
         }
         db_query(
             "UPDATE stores SET name = ?, slug = ?, username = ?, password_hash = ?, plain_hint = NULL, nadirkitap_code = ?, nadirkitap_url = ?, city = ?, phone = ?, description = ?, is_active = ?, commission_rate = ? WHERE id = ?",
@@ -187,6 +192,19 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
         </a>
     <?php endif; ?>
 </div>
+
+<?php
+$pw_notice_ids = array_map('intval', array_filter(explode(',', setting('sec_default_pw_notice', ''))));
+$pw_notice_stores = array_values(array_filter($stores_list, fn($s) => in_array((int)$s['id'], $pw_notice_ids, true)));
+if ($pw_notice_stores): ?>
+    <div class="alert alert-warning rounded-4 mb-4">
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Varsayılan şifre devre dışı bırakıldı.</strong>
+        Eski sürümün herkesçe bilinen ilk şifresi güvenlik için kapatıldı ve yer imi anahtarları iptal edildi.
+        Aşağıdaki dükkân(lar) için Alt Dükkanlar'da yeni şifre belirleyin (masaüstü uygulaması ve Satıcı Paneli girişi yeni şifreyle çalışır):
+        <?php foreach ($pw_notice_stores as $i => $pws): ?><?= $i ? ', ' : ' ' ?><a href="index.php?p=Stores&action=edit&id=<?= (int)$pws['id'] ?>" class="alert-link"><?= e($pws['name']) ?></a><?php endforeach; ?>
+    </div>
+<?php endif; ?>
 
 <?php if ($action === 'add' || $action === 'edit'): ?>
     <div class="card border-0 shadow-sm rounded-4">

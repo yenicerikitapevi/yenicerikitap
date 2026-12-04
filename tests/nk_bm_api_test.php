@@ -38,6 +38,11 @@ $mk('810001', 50, 1, 'nk_a.jpg');
 $mk('810002', 75, 3, 'nk_b.jpg');
 $mk('810003', 20, 1, 'book_placeholder.svg');
 for ($i = 10; $i < 40; $i++) $mk('8100' . $i, 10, 1, 'nk_f' . $i . '.jpg');
+$mk('810040', 14.5, 2, 'nk_k.jpg');   // kuruşlu fiyat
+$mk('810041', 1000, 5, 'nk_l.jpg');   // 1000 TL üstü, çok stoklu
+// Yeniçeri'nin kendi (mağazasız) kitabı: yer imi anahtarıyla devralınmamalı
+db_query("INSERT INTO books (store_id, title, author_id, publisher_id, category_id, price, stock, cover_image, is_active, nadirkitap_code) VALUES (NULL, 'Kitabevi Kitabı', ?, ?, ?, 500, 1, 'ev.jpg', 1, '777001')", [$au, $pu, $cat]);
+$house_id = (int)db_last_id();
 $token = nk_token_create($sid, 'test');
 $book = function ($code) use ($sid) { return db_fetch("SELECT * FROM books WHERE store_id = ? AND nadirkitap_code = ?", [$sid, $code]); };
 
@@ -94,6 +99,17 @@ try {
     check(($r['json']['missing'] ?? null) === ['999999'], 'page: missing yalnızca sitede olmayan kod');
     check((float)$book('810001')['price'] === 1250.5 && (float)$book('810002')['price'] === 75.0 && $book('810002')['shelf_code'] === 'B-7' && (float)$book('810003')['price'] === 20.0, 'page: fiyat 0/okunamayan fiyat değişmedi, raf güncellendi');
 
+    // page: Türkçe binlik ayırıcı, kuruş göstermeyen liste, sayı olarak gelen fiyat
+    $r = api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [
+        ['code' => '810040', 'price' => '14 TL', 'stock' => 2],
+        ['code' => '810041', 'price' => '1.250 TL', 'stock' => 5],
+    ]], $token);
+    check((float)$book('810040')['price'] === 14.5 && (float)$book('810041')['price'] === 1250.0, 'page: "1.250 TL" = 1250, "14 TL" sitedeki 14,50\'yi bozmadı');
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810041', 'price' => 1300, 'stock' => 5], ['code' => '810040', 'price' => 16, 'stock' => 2]]], $token);
+    check((float)$book('810041')['price'] === 1300.0 && (float)$book('810040')['price'] === 16.0, 'page: sayı olarak gelen fiyat yazıldı');
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810041', 'price' => '1,30 TL', 'stock' => 5]]], $token);
+    check((float)$book('810041')['price'] === 1300.0, 'page: yüzde birin altına düşen fiyat yazılmadı');
+
     // sold
     $sold = ['op' => 'sold', 'items' => [
         ['code' => '810001', 'order' => 'S-1', 'qty' => 1, 'status' => 'kargobekleyen'],
@@ -103,10 +119,18 @@ try {
     ]];
     $r = api($sold, $token);
     $j = $r['json'];
-    check($j['ok'] && $j['dropped'] === 1 && $j['decremented'] === 1 && $j['unknown'] === 1 && $j['stocked'] === 1, 'sold: stok 1 düştü, stok 3 azaldı');
-    check((int)$book('810001')['is_active'] === 0 && (int)$book('810001')['stock'] === 0 && (int)$book('810002')['stock'] === 2, 'sold: veritabanı');
+    check($j['ok'] && $j['dropped'] === 1 && $j['decremented'] === 0 && $j['unknown'] === 1 && $j['stocked'] === 1 && $j['recheck'] === ['810002'], 'sold: stok 1 düştü, stok 3 denetime (recheck) gönderildi');
+    check((int)$book('810001')['is_active'] === 0 && (int)$book('810001')['stock'] === 0 && (int)$book('810002')['stock'] === 3, 'sold: veritabanı (çok stoklu kitap sayılarak azaltılmadı)');
     $r = api($sold, $token);
-    check($r['json']['already'] === 2 && $r['json']['dropped'] === 0 && $r['json']['decremented'] === 0 && (int)$book('810002')['stock'] === 2, 'sold: aynı sipariş ikinci kez azaltmadı');
+    check($r['json']['already'] === 2 && $r['json']['dropped'] === 0 && $r['json']['recheck'] === [] && (int)$book('810002')['stock'] === 3, 'sold: aynı sipariş ikinci kez işlenmedi');
+    // Geçmiş (tamamlanan) siparişler: NK stoğu 5, sitede 5; 5 eski sipariş stoğu iki kez düşürmemeli
+    $hist = ['op' => 'sold', 'items' => array_map(function ($n) { return ['code' => '810041', 'order' => 'H-' . $n, 'qty' => 1, 'status' => 'tamamlanan']; }, range(1001, 1005))];
+    $r = api($hist, $token);
+    check($r['json']['dropped'] === 0 && $r['json']['recheck'] === ['810041'] && (int)$book('810041')['stock'] === 5 && (int)$book('810041')['is_active'] === 1, 'sold: geçmiş siparişler stoklu kitabı satıştan kaldırmadı');
+    // İstemci stoğu Kitaplarım'dan okuyup page ile yazar (önce page, sonra sold sırası da aynı sonucu verir)
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810041', 'price' => '', 'stock' => 4]]], $token);
+    api(['op' => 'sold', 'items' => [['code' => '810041', 'order' => 'H-2001', 'qty' => 1, 'status' => 'kargobekleyen']]], $token);
+    check((int)$book('810041')['stock'] === 4, 'sold: page sonrası gelen sipariş stoğu ikinci kez düşürmedi');
     api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810001', 'price' => '50 TL', 'stock' => 1]]], $token);
     check((int)$book('810001')['is_active'] === 0, 'page: Sattıklarım\'dan yeni düşürülen kitap yeniden açılmadı');
 
@@ -120,12 +144,16 @@ try {
     check($r['json']['ok'] && $r['json']['candidates'] === 0 && $r['json']['complete'] === false, 'run_finish yarım: aday yok');
     $u = nk_seen_candidates($sid);
     check(empty($u['complete']) && !$u['candidates'], 'yarım tarama: nk_seen_candidates tamam saymadı');
-    api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'rows' => $rows(range(810026, 810039))], $token);
+    api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'rows' => $rows(array_merge(range(810026, 810039), [810040, 810041]))], $token);
     $r = api(['op' => 'run_finish', 'runId' => $run, 'total' => 30, 'error' => ''], $token);
     check($r['json']['complete'] === true && $r['json']['candidates'] === 2, 'run_finish tam: 2 aday (810010, 810011)');
     $u = nk_seen_candidates($sid);
     check(!empty($u['complete']) && array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'], 'tam tarama: adaylar onay bekliyor');
     check((int)$book('810010')['is_active'] === 1, 'tam tarama: adaylar otomatik düşürülmedi');
+    // merge: kayma sonrası yeniden okunan sayfa önceki kodları korur
+    api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'merge' => true, 'rows' => $rows(['810010'])], $token);
+    $pc = array_column(db_fetch_all("SELECT code FROM nk_seen_codes WHERE run_id = ? AND page = 2", [$run]), 'code');
+    check(in_array('810010', $pc, true) && in_array('810026', $pc, true), 'page merge: sayfanın eski ve yeni kodları birlikte');
     $r = api(['op' => 'page', 'mode' => 'full', 'runId' => 'ynb_1_20260101_000000_abcdef', 'page' => 1, 'rows' => []], $token);
     check($r['status'] === 400, 'page full: bilinmeyen runId 400');
 
@@ -142,6 +170,22 @@ try {
     $b = $book('820001');
     check($b && (float)$b['price'] === 120.0 && (int)$b['stock'] === 2 && $b['shelf_code'] === 'C-3' && $b['cover_image'] === 'book_placeholder.svg', 'books: kitap kaydedildi');
     check(!isset($res[1]['error']) && strpos($res[1]['photoError'] ?? '', 'geçersiz') !== false, 'books: geçersiz fotoğraf adresi atlandı, kitap kaydedildi');
+
+    // books: Yeniçeri'nin kendi kitabı devralınmaz
+    $r = api(['op' => 'books', 'items' => [['meta' => ['sourceProductCode' => '777001', 'name' => 'Ele gecirildi', 'price' => '1 TL']]]], $token);
+    $hb = db_fetch("SELECT * FROM books WHERE id = ?", [$house_id]);
+    check($hb['store_id'] === null && $hb['title'] === 'Kitabevi Kitabı' && (float)$hb['price'] === 500.0, 'books: mağazasız (kitabevi) kitabı değişmedi');
+    $own = $book('777001');
+    check($own && (int)$own['id'] !== $house_id, 'books: aynı kod satıcının mağazasına ayrı kayıt olarak eklendi');
+
+    // books: Sattıklarım'dan yeni düşürülen kitap ve NK stoğu 0 olan kitap yeniden satışa açılmaz
+    $st1 = (int)$book('810001')['stock'];
+    $r = api(['op' => 'books', 'items' => [['meta' => ['sourceProductCode' => '810001', 'name' => 'Sentetik 810001', 'price' => '50', 'stockCount' => '1']]]], $token);
+    check(($r['json']['results'][0]['ok'] ?? false) && (int)$book('810001')['is_active'] === 0 && (int)$book('810001')['stock'] === $st1, 'books: yeni düşürülen kitap kapalı kaldı');
+    $r = api(['op' => 'books', 'items' => [['meta' => ['sourceProductCode' => '810003', 'name' => 'Sentetik 810003', 'price' => '20', 'stockCount' => '0']]]], $token);
+    check((int)$book('810003')['stock'] === 0, 'books: NK stoğu 0 → sitede stok 0');
+    $r = api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810001', 'price' => 50, 'stock' => 0]]], $token);
+    check(!in_array('810001', $r['json']['unknown'] ?? [], true), 'page: satıştan kalkmış kapaksız kitap aktarım listesine konmadı');
     $r = api(['op' => 'books', 'items' => array_fill(0, 6, ['meta' => []])], $token);
     check($r['status'] === 400, 'books: 6 öğe 400');
 
