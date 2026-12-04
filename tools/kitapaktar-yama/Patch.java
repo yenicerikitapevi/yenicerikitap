@@ -34,6 +34,7 @@ public class Patch {
         TEXTS.put("1. Satıcı Girişi ve NadirKitap Mağaza Bilgisi", "1. Satıcı Girişi ve Kitapların Çekileceği Adres");
         TEXTS.put("NadirKitap Kodu veya Bağlantısı:", "Kitapların Çekileceği Adres:");
         TEXTS.put("Örn: https://www.nadirkitap.com/umay-sahaf-sahaf348635.html veya 348635", "Örn: https://www.nadirkitap.com/magazaniz-sahaf123.html");
+        TEXTS.put("Örn: umaysahaf", "Örn: kullaniciadiniz");
         TEXTS.put("NadirKitap Bilgisi Gerekli", "Adres Gerekli");
         TEXTS.put("Lütfen NadirKitap mağaza kodunuzu (örn: 348635) veya mağaza bağlantınızı (URL) girin.", "Lütfen kitapların çekileceği adresi girin.");
         TEXTS.put("kitapaktar Alt Dükkan Entegrasyonu v\u0001  |  Sunucu: \u0001", "kitapaktar Kitap Aktarım Uygulaması v\u0001  |  Sunucu: \u0001");
