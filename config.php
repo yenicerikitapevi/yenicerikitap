@@ -165,19 +165,17 @@ foreach ($user_account_cols as $col_name => $col_type) {
     }
 }
 
-// Varsayılan ilk Alt Dükkan (Umay Sahaf) kaydı yoksa otomatik oluştur
+// Varsayılan ilk Alt Dükkan (Umay Sahaf) kaydı: yalnızca hiç mağaza yoksa oluşturulur.
+// Şifre koda yazılmaz: rastgele bir değerin özeti saklanır; yönetici gerçek şifreyi panelden (Alt Dükkanlar) belirler.
 try {
     $store_cnt = (int)($pdo->query("SELECT COUNT(*) FROM stores")->fetchColumn() ?: 0);
     if ($store_cnt === 0) {
-        $default_pass_plain = 'umay348635';
-        $default_pass_hash  = password_hash($default_pass_plain, PASSWORD_DEFAULT);
-        $stmt_seed = $pdo->prepare("INSERT INTO stores (name, slug, username, password_hash, plain_hint, nadirkitap_code, nadirkitap_url, city, description, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+        $stmt_seed = $pdo->prepare("INSERT INTO stores (name, slug, username, password_hash, plain_hint, nadirkitap_code, nadirkitap_url, city, description, is_active) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 1)");
         $stmt_seed->execute([
             'Umay Sahaf',
             'umay-sahaf',
             'umaysahaf',
-            $default_pass_hash,
-            $default_pass_plain,
+            password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
             '348635',
             'https://www.nadirkitap.com/umay-sahaf-sahaf348635.html',
             'Ankara',
@@ -677,6 +675,25 @@ function init_sqlite_db($db) {
         ('paytr_test_mode', '1');");
 }
 
+// Tek seferlik göç: stores.plain_hint içindeki açık şifreler temizlenir (sütun silinmez).
+// Özet açık şifreyle uyuşmuyorsa önce özet açık şifreden yeniden üretilir ki giriş bozulmasın.
+// Bayrak (settings: sec_plain_hint_cleared) konduktan sonra her istekte yalnızca önbellekli setting() okunur.
+try {
+    if (setting('sec_plain_hint_cleared', '') !== '1') {
+        foreach (db_fetch_all("SELECT id, password_hash, plain_hint FROM stores WHERE plain_hint IS NOT NULL AND plain_hint <> ''") as $ph_row) {
+            if (!password_verify((string)$ph_row['plain_hint'], (string)$ph_row['password_hash'])) {
+                db_query("UPDATE stores SET password_hash = ? WHERE id = ?", [password_hash((string)$ph_row['plain_hint'], PASSWORD_DEFAULT), $ph_row['id']]);
+            }
+            db_query("UPDATE stores SET plain_hint = NULL WHERE id = ?", [$ph_row['id']]);
+        }
+        if (db_fetch("SELECT id FROM settings WHERE setting_key = 'sec_plain_hint_cleared'")) {
+            db_query("UPDATE settings SET setting_value = '1' WHERE setting_key = 'sec_plain_hint_cleared'");
+        } else {
+            db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('sec_plain_hint_cleared', '1')");
+        }
+    }
+} catch (Throwable $ignore_ph) {}
+
 require_once __DIR__ . '/_paytr.php';
 
 // Ziyaret / trafik kaydı (Raporlar ve Satıcı Paneli)
@@ -706,6 +723,9 @@ require_once __DIR__ . '/_showcases.php';
 require_once __DIR__ . '/_blog.php';
 require_once __DIR__ . '/_blogai.php';
 require_once __DIR__ . '/_blog_points.php';
+
+// Yer imi (bookmarklet) aktarım anahtarları
+require_once __DIR__ . '/_nk_token.php';
 
 /**
  * Sahaf kitapları için kondisyon (durum) tanımları; vitrinde "Kondisyon durumuna dikkat ediniz" kutusunda gösterilir.

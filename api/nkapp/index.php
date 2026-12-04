@@ -161,7 +161,7 @@ if ($username !== '') {
     if ((int)$store_row['is_active'] !== 1) {
         nk_json_response(null, false, ['Bu alt dükkan hesabı şu anda pasif durumdadır.'], 'STORE_INACTIVE', 403);
     }
-    $pass_ok = password_verify($password, $store_row['password_hash']) || ($store_row['plain_hint'] !== null && $store_row['plain_hint'] !== '' && hash_equals((string)$store_row['plain_hint'], $password));
+    $pass_ok = password_verify($password, (string)$store_row['password_hash']);
     if (!$pass_ok) {
         nk_json_response(null, false, ['Şifre hatalı. Lütfen şifrenizi kontrol edin.'], 'INVALID_CREDENTIALS', 401);
     }
