@@ -1,4 +1,4 @@
-KITAPAKTAR 1.5.0 (Yeniceri Kitabevi - NadirKitap aktarim uygulamasi)
+KITAPAKTAR 1.5.0 (Yeniceri Kitabevi - kitap aktarim uygulamasi)
 
 Uygulamanin yeni adi kitapaktar (eski adi kitapekapp). Paket kuculdu
 (indirme yaklasik 100 MB, eskiden 370 MB); ozellikler ayni.
@@ -8,8 +8,9 @@ KURULUM
    Zip in icinden ACMAYIN.
 2. Cikan kitapaktar-1.5.0 klasorunde kitapaktar.exe'ye cift tiklayin.
    Pencerenin altinda v1.5.0 yazar.
-3. Giris: Satici Paneli kullanici adiniz ve sifreniz, NadirKitap magaza
-   kodunuz. Eski surumde kaydettiginiz giris bilgileri kendiliginden gelir.
+3. Giris: Satici Paneli kullanici adiniz ve sifreniz; "Kitaplarin
+   Cekilecegi Adres" alanina NadirKitap magaza adresiniz (ya da kodunuz).
+   Eski surumde kaydettiginiz giris bilgileri kendiliginden gelir.
 4. Kolay acmak icin kitapaktar.exe'ye sag tiklayip
    "Gonder > Masaustu (kisayol olustur)" deyin.
 

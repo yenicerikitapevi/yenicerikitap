@@ -148,8 +148,8 @@ public final class SoldCheck {
             ((Button) field(app, "stopUploadButton")).setDisable(false);
             ((ProgressBar) field(app, "progressBar")).setProgress(0);
             app.updateControlStates();
-            app.appendLog(BUTTON_TEXT + " başlatıldı: NadirKitap mağaza " + app.connectedStoreCode
-                + " liste sayfaları taranıyor (kitap aktarılmıyor). Durdurmak için 'Aktarımı Durdur'.");
+            app.appendLog(BUTTON_TEXT + " başlatıldı: kaynak (" + app.connectedStoreCode
+                + ") liste sayfaları taranıyor (kitap aktarılmıyor). Durdurmak için 'Aktarımı Durdur'.");
             Task<String> task = new ScanTask(app, token);
             setField(app, "currentUploadTask", task); // Durdur düğmesi bu görevi iptal eder
             Thread t = new Thread(task, "sold-check-thread");
