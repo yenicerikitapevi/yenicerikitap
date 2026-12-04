@@ -121,15 +121,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
         if (!$existing) {
             redirect('index.php?p=Stores');
         }
-        $pass_hash  = $existing['password_hash'];
-        $plain_hint = $existing['plain_hint'];
+        $pass_hash = $existing['password_hash'];
         if ($password !== '') {
-            $pass_hash  = password_hash($password, PASSWORD_DEFAULT);
-            $plain_hint = $password;
+            $pass_hash = password_hash($password, PASSWORD_DEFAULT);
+            // Varsayılan şifresi kapatılan dükkâna yeni şifre verildi: uyarı listesinden çıkar
+            $pw_notice = array_filter(explode(',', setting('sec_default_pw_notice', '')));
+            if (in_array((string)$edit_id, $pw_notice, true)) {
+                db_query("UPDATE settings SET setting_value = ? WHERE setting_key = 'sec_default_pw_notice'", [implode(',', array_diff($pw_notice, [(string)$edit_id]))]);
+            }
         }
         db_query(
-            "UPDATE stores SET name = ?, slug = ?, username = ?, password_hash = ?, plain_hint = ?, nadirkitap_code = ?, nadirkitap_url = ?, city = ?, phone = ?, description = ?, is_active = ?, commission_rate = ? WHERE id = ?",
-            [$name, $slug, $username, $pass_hash, $plain_hint, $nk_code ?: null, $nk_url ?: null, $city, $phone, $description, $is_active, $commission, $edit_id]
+            "UPDATE stores SET name = ?, slug = ?, username = ?, password_hash = ?, plain_hint = NULL, nadirkitap_code = ?, nadirkitap_url = ?, city = ?, phone = ?, description = ?, is_active = ?, commission_rate = ? WHERE id = ?",
+            [$name, $slug, $username, $pass_hash, $nk_code ?: null, $nk_url ?: null, $city, $phone, $description, $is_active, $commission, $edit_id]
         );
         db_query(
             "UPDATE stores SET company_type = ?, company_title = ?, contact_name = ?, email = ?, tax_office = ?, tax_number = ?, address = ?, iban = ? WHERE id = ?",
@@ -144,8 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
         }
         $pass_hash = password_hash($password, PASSWORD_DEFAULT);
         db_query(
-            "INSERT INTO stores (name, slug, username, password_hash, plain_hint, nadirkitap_code, nadirkitap_url, city, phone, description, is_active, commission_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [$name, $slug, $username, $pass_hash, $password, $nk_code ?: null, $nk_url ?: null, $city, $phone, $description, $is_active, $commission]
+            "INSERT INTO stores (name, slug, username, password_hash, plain_hint, nadirkitap_code, nadirkitap_url, city, phone, description, is_active, commission_rate) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)",
+            [$name, $slug, $username, $pass_hash, $nk_code ?: null, $nk_url ?: null, $city, $phone, $description, $is_active, $commission]
         );
         $new_id = (int)db_last_id();
         db_query(
@@ -190,6 +193,19 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
     <?php endif; ?>
 </div>
 
+<?php
+$pw_notice_ids = array_map('intval', array_filter(explode(',', setting('sec_default_pw_notice', ''))));
+$pw_notice_stores = array_values(array_filter($stores_list, fn($s) => in_array((int)$s['id'], $pw_notice_ids, true)));
+if ($pw_notice_stores): ?>
+    <div class="alert alert-warning rounded-4 mb-4">
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Varsayılan şifre devre dışı bırakıldı.</strong>
+        Eski sürümün herkesçe bilinen ilk şifresi güvenlik için kapatıldı ve yer imi anahtarları iptal edildi.
+        Aşağıdaki dükkân(lar) için Alt Dükkanlar'da yeni şifre belirleyin (masaüstü uygulaması ve Satıcı Paneli girişi yeni şifreyle çalışır):
+        <?php foreach ($pw_notice_stores as $i => $pws): ?><?= $i ? ', ' : ' ' ?><a href="index.php?p=Stores&action=edit&id=<?= (int)$pws['id'] ?>" class="alert-link"><?= e($pws['name']) ?></a><?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
 <?php if ($action === 'add' || $action === 'edit'): ?>
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white border-bottom p-4">
@@ -204,7 +220,7 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold fs-7">Alt Dükkan / Sahaf Adı *</label>
-                        <input type="text" name="name" class="form-control" placeholder="Örn: Umay Sahaf" value="<?= e($store_data['name'] ?? '') ?>" required>
+                        <input type="text" name="name" class="form-control" placeholder="Örn: Kitap Sahaf" value="<?= e($store_data['name'] ?? '') ?>" required>
                         <small class="text-muted">Sitede müşterilere görünecek mağaza adı.</small>
                     </div>
 
@@ -221,7 +237,7 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
                     <div class="col-md-6">
                         <div class="p-3 bg-light rounded-3 border h-100">
                             <label class="form-label fw-bold text-dark fs-7"><i class="bi bi-person-badge text-danger me-1"></i> Uygulama Giriş Kullanıcı Adı *</label>
-                            <input type="text" name="username" class="form-control" placeholder="Örn: umaysahaf" value="<?= e($store_data['username'] ?? '') ?>" required>
+                            <input type="text" name="username" class="form-control" placeholder="Örn: kitapsahaf" value="<?= e($store_data['username'] ?? '') ?>" required>
                             <small class="text-muted d-block mt-1">Satıcının masaüstü aktarım uygulamasında giriş yapacağı kullanıcı adı (boşluksuz).</small>
                         </div>
                     </div>
@@ -231,14 +247,14 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
                             <label class="form-label fw-bold text-dark fs-7">
                                 <i class="bi bi-key-fill text-danger me-1"></i> Uygulama Giriş Şifresi <?= $edit_id > 0 ? '(Değiştirmek için doldurun)' : '*' ?>
                             </label>
-                            <input type="text" name="password" class="form-control" placeholder="<?= $edit_id > 0 ? 'Mevcut: ' . e($store_data['plain_hint'] ?? '***') : 'Örn: umay348635' ?>" value="<?= $edit_id === 0 ? e($store_data['plain_hint'] ?? '') : '' ?>" <?= $edit_id > 0 ? '' : 'required' ?>>
+                            <input type="text" name="password" class="form-control" placeholder="<?= $edit_id > 0 ? 'Boş bırakırsanız değişmez' : 'Yeni şifre' ?>" value="" autocomplete="new-password" <?= $edit_id > 0 ? '' : 'required' ?>>
                             <small class="text-muted d-block mt-1">Satıcıya vereceğiniz şifre. Masaüstü uygulamasında bu şifre ile oturum açar.</small>
                         </div>
                     </div>
 
                     <div class="col-md-12">
                         <label class="form-label fw-semibold fs-7">Varsayılan NadirKitap Mağaza Bağlantısı (URL) veya Kodu (Opsiyonel)</label>
-                        <input type="text" name="nadirkitap_input" class="form-control" placeholder="Örn: https://www.nadirkitap.com/umay-sahaf-sahaf348635.html veya 348635" value="<?= e($store_data['nadirkitap_url'] ?: ($store_data['nadirkitap_code'] ?? '')) ?>">
+                        <input type="text" name="nadirkitap_input" class="form-control" placeholder="Örn: https://www.nadirkitap.com/ornek-sahaf-sahaf123456.html veya 123456" value="<?= e($store_data['nadirkitap_url'] ?: ($store_data['nadirkitap_code'] ?? '')) ?>">
                         <small class="text-muted">Buraya yazabilir veya boş bırakabilirsiniz; kullanıcı masaüstü uygulamasında kendi NadirKitap bağlantısını ya da kodunu girdiğinde otomatik güncellenir.</small>
                     </div>
 
@@ -394,7 +410,7 @@ $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şi
                                             <span class="text-muted">Kullanıcı:</span> <code class="fw-bold text-dark"><?= e($s['username']) ?></code>
                                         </div>
                                         <div class="fs-7">
-                                            <span class="text-muted">Şifre:</span> <code class="fw-bold text-primary"><?= e($s['plain_hint'] ?: 'Belirlendi') ?></code>
+                                            <span class="text-muted">Şifre:</span> <span class="fw-semibold text-success">Belirlendi</span>
                                         </div>
                                         <a href="../satici/" target="_blank" class="fs-8 text-muted"><i class="bi bi-graph-up me-1"></i>Satıcı paneli: /satici/</a>
                                     </td>
