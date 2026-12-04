@@ -15,8 +15,9 @@ KURULUM
 
 ESKI SURUM (kitapekapp) KURULUYSA
 1. Eski uygulamayi kapatin.
-2. Eski kitapekapp-... klasorunde "yedek" klasoru varsa onu bu yeni
-   kitapaktar-1.5.0 klasorunun icine tasiyin (aktarim yedekleriniz).
+2. Eski kitapekapp-... klasorunde "yedek" klasoru varsa onu yeni
+   kitapaktar.exe dosyasinin bulundugu kitapaktar-1.5.0 klasorunun
+   icine tasiyin (aktarim yedekleriniz).
 3. Sonra eski kitapekapp-... klasorunu silin.
 4. Masaustundeki ya da gorev cubugundaki eski kisayol artik acilmaz:
    silin ve yukaridaki 4. adimla yenisini olusturun.
@@ -29,3 +30,10 @@ internetten indirir.
 
 Not: kitapaktar.exe dosyasinin adini degistirmeyin; app ve runtime
 klasorlerini silmeyin.
+
+GUNCELLEME DOSYASI OLARAK KULLANDIYSANIZ
+Bu dosya ayri guncelleme zip'inden (kitapaktar-1.5.0-guncelleme.zip)
+geldiyse ve icindekileri eski kitapekapp-1.4.2 klasorune kopyaladiysaniz:
+yukaridaki KURULUM ve ESKI SURUM adimlarini UYGULAMAYIN, o klasoru
+SILMEYIN. Ayni klasordeki kitapekapp.exe dosyasinin adini kitapaktar.exe
+yapin ve onunla acin; yedek klasoru yerinde kalir.
