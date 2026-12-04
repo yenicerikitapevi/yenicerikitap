@@ -18,10 +18,10 @@
     var r = document.createElement('div'); r.textContent = '⏳ ' + label; list.appendChild(r);
     return function (ok, msg) { codes[key] = ok ? 1 : 0; r.textContent = (ok ? '✅ ' : '❌ ') + label + (msg ? ' — ' + msg : ''); done(); };
   }
-  var total = 4;
+  var total = 6;
   function done() {
     var n = Object.keys(codes).length; if (n < total) return;
-    sum.textContent = 'Sonuç kodu: A' + codes.a + ' B' + codes.b + ' C' + codes.c + ' D' + codes.d;
+    sum.textContent = 'Sonuç kodu: A' + codes.a + ' B' + codes.b + ' C' + codes.c + ' D' + codes.d + ' E' + codes.e + ' F' + codes.f;
   }
   function timeout(ms, f) { var t = setTimeout(function () { f(false, 'zaman aşımı'); }, ms); return function () { clearTimeout(t); }; }
 
@@ -66,4 +66,31 @@
     };
     window.addEventListener('message', onMsg);
   }
+
+  /* E ve F: NadirKitap fotoğrafı. Önce bu sayfada, yoksa Kitaplarım sayfasında bir kitap fotoğrafı adresi bulunur. */
+  var e = row('e', 'Fotoğrafı yer imiyle indirme');
+  var f = row('f', 'Fotoğrafı sunucumuzla indirme');
+  function isPhoto(u) { return /\/fotograf\/|Kitap[-_A-Za-z]*_?\d{8,}[^\/]*\.(jpe?g|png|webp)/i.test(u || ''); }
+  function findPhoto() {
+    var imgs = document.images;
+    for (var i = 0; i < imgs.length; i++) { var u = imgs[i].currentSrc || imgs[i].src; if (isPhoto(u) && /^https:/.test(u)) return Promise.resolve(u); }
+    return fetch('/banaozel_kitaplarim.php', { credentials: 'include' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = t.match(/<img[^>]+src="([^"]+)"/g) || [];
+      for (var j = 0; j < m.length; j++) { var src = m[j].replace(/^.*src="/, '').replace(/"$/, '').replace(/&amp;/g, '&'); var abs = new URL(src, location.href).href; if (isPhoto(abs)) return abs; }
+      return null;
+    });
+  }
+  findPhoto().then(function (u) {
+    if (!u) { e(false, 'fotoğraf bulunamadı'); f(false, 'fotoğraf bulunamadı'); return; }
+    var host = new URL(u).hostname;
+    fetch(u, { mode: 'cors', credentials: 'omit' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (bl) { e(bl.size > 1000, host + ', ' + Math.round(bl.size / 1024) + ' KB'); })
+      .catch(function (er) { e(false, host + ': engellendi (' + String(er && er.message || er) + ')'); });
+    fetch(B + '/nk/ping.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: 'nk-foto', url: u }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { f(!!(j && j.foto_ok), j ? (j.foto || 'yanıt yok') : 'yanıt yok'); })
+      .catch(function (er) { f(false, 'sunucuya ulaşılamadı (' + String(er && er.message || er) + ')'); });
+  }).catch(function (er) { e(false, String(er && er.message || er)); f(false, 'fotoğraf adresi alınamadı'); });
 })();
