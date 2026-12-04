@@ -48,6 +48,7 @@ public class Patch {
         return r.equals(s) ? null : r;
     }
     static int changes = 0;
+    static boolean apiErrorDone = false;
 
     public static void main(String[] a) throws Exception {
         Path root = Path.of(a[0]);
@@ -58,6 +59,8 @@ public class Patch {
         patch(root.resolve("com/netarti/nkapp/core/UploadClient.class"));
         patch(root.resolve("com/netarti/nkapp/utility/ImageUtil.class"));
         patch(root.resolve("com/netarti/nkapp/core/UploadProcessor.class"));
+        patch(root.resolve("com/netarti/nkapp/core/UploadHelper.class"));
+        if (!apiErrorDone) throw new IllegalStateException("UploadHelper: sunucu hata kodu çağrısı bulunamadı");
         System.out.println("TOPLAM DEĞİŞİKLİK: " + changes);
         // Metinlerden biri bulunamadıysa (taban jar farklı) sessizce eski metinle devam etme
         Set<String> missing = new LinkedHashSet<>(TEXTS.keySet()); missing.removeAll(TEXTS_USED);
@@ -87,6 +90,9 @@ public class Patch {
                     final boolean textCls = nkApp || cls.equals("com/netarti/nkapp/ui/NkUploaderApp$1");   // ekran metinleri (ad + TEXTS)
                     final boolean credMethod = nkApp && name.equals("loadSavedCredentials");
                     boolean credDefaultNext = false;
+                    // Sunucu yanıtı success=false: hata penceresinde ham kod (ör. MISSING_NK_CODE) yerine sunucunun Türkçe mesajı (1.5.0)
+                    final boolean apiCheck = cls.equals("com/netarti/nkapp/core/UploadHelper") && name.equals("a")
+                        && desc.equals("(Lokhttp3/Response;Ljava/lang/String;Ljava/lang/String;Lcom/netarti/nkapp/dto/ApiResponse;)V");
                     final boolean stageMethod = cls.endsWith("UploadProcessor") && name.equals("a") && desc.startsWith("(Lcom/netarti/nkapp/core/UploadProcessor$CategoryStage;Lcom/netarti/nkapp/enums/PageMode;III");
 
                     public void visitCode() {
@@ -164,6 +170,12 @@ public class Patch {
                     }
 
                     public void visitMethodInsn(int op, String owner, String mname, String mdesc, boolean itf) {
+                        if (apiCheck && !apiErrorDone && op == Opcodes.INVOKEVIRTUAL && owner.equals("com/netarti/nkapp/dto/ApiResponse")
+                                && mname.equals("error") && mdesc.equals("()Ljava/lang/String;")) {
+                            apiErrorDone = true; log("sunucu hata yanıtı → LimitText.apiError (ham kod yerine sunucu mesajı)");
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, H, "apiError", "(Lcom/netarti/nkapp/dto/ApiResponse;)Ljava/lang/String;", false);
+                            return;
+                        }
                         if (stageMethod && op == Opcodes.INVOKEVIRTUAL && owner.equals("com/netarti/nkapp/core/UploadProcessor") && mname.equals("a")
                                 && mdesc.equals("(Ljava/lang/String;I)Lcom/netarti/nkapp/dto/SearchPageResult;")) {
                             // Liste sayfası: açılamazsa (NadirKitap 5xx / bağlantı) bekleyip yeniden dene, hemen aktarımı bitirme
