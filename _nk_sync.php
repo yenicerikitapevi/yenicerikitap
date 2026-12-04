@@ -505,6 +505,17 @@ if ($is_sqlite_nk) {
 }
 const NK_SEEN_TYPES = ['BOOK' => 'Kitap & Dergi', 'EPHEMERA' => 'Sanat & Koleksiyon'];
 const NK_SEEN_SPAN_HOURS = 12; // bir türün bütün sayfaları en fazla bu kadar saat içinde taranmış olmalı (araya satış girip sayfalar kaymasın)
+const NK_SOLD_APP_VERSION = '1.4.13';                 // yalnızca liste sayfalarını tarayan düğmenin geldiği uygulama sürümü
+const NK_SOLD_APP_BUTTON  = 'Satılanları Kontrol Et'; // uygulamadaki düğmenin adı
+
+/** Uygulama taraması yokken/eksikken sahafa gösterilen adım adım yol (düz metin; bildirim kutusu HTML göstermez) */
+function nk_sold_guide_text() {
+    return 'Satılanları bulmak için NadirKitap mağazanızın uygulamayla taranması gerekiyor (NadirKitap sunucumuzdan taramaya izin vermiyor). '
+        . '1) Aktarım uygulamasını (' . NK_SOLD_APP_VERSION . ' ya da sonrası) açın. '
+        . '2) "' . NK_SOLD_APP_BUTTON . '" düğmesine basın; uygulama yalnızca NadirKitap liste sayfalarını tarar, kitap aktarmaz. '
+        . '3) Tarama bitince Satıcı Paneli\'nde "Satılanları Düşür" bölümünü yenileyin: satılmış görünen kitaplar orada listelenir, onaylayınca satıştan kalkar. '
+        . 'Uygulamayı kullanamıyorsanız NadirKitap\'tan indirdiğiniz güncel ürün listesiyle "Excel ile satılanları düşür" seçeneğini kullanabilirsiniz.';
+}
 
 /** Uygulamanın bir liste sayfasında gördüğü kodlar (sayfa NadirKitap'tan açıldığı anda) */
 function nk_seen_record($run_id, $store_id, $ptype, $page, $total_pages, array $codes, $nk_code = '') {
@@ -544,7 +555,7 @@ function nk_seen_candidates($store_id) {
     $out = ['runs' => [], 'pages' => [], 'seen' => 0, 'candidates' => [], 'complete' => false, 'safe' => false, 'note' => '', 'method' => 'seen'];
     if (!$rows) {
         $out['runs'] = [['run_id' => '']];
-        $out['note'] = 'Son ' . NK_RUN_WINDOW_HOURS . ' saatteki taramalar başka bir NadirKitap mağaza kodundan yapılmış; şu anki mağazanızı (' . $cur . ') "Tüm Ürünler" ve "Sınırsız" seçip tarayın.';
+        $out['note'] = 'Son ' . NK_RUN_WINDOW_HOURS . ' saatteki taramalar başka bir NadirKitap mağaza kodundan yapılmış; şu anki mağazanızı (' . $cur . ') uygulamadaki "' . NK_SOLD_APP_BUTTON . '" düğmesiyle tarayın.';
         return $out;
     }
     // Kapsam için yalnızca son taramanın NK_SEEN_SPAN_HOURS saatlik dilimi: farklı günlerde taranan parçalar birleştirilmez
@@ -609,7 +620,7 @@ function nk_seen_candidates($store_id) {
     $out['seen'] = count($codes);
     $note = 'Son taramalar — ' . implode('; ', $parts) . '; ' . count($codes) . ' kitap görüldü.';
     if (!$complete || !$codes) {
-        $out['note'] = $note . ($codes ? '' : ' Hiç kitap görülmedi.') . ' Mağazanın tamamı taranmadan satılanlar belirlenmez (eksik sayfaları "Sayfa" seçeneğiyle, "Tüm Ürünler" seçili ve ' . NK_SEEN_SPAN_HOURS . ' saat içinde tarayın).';
+        $out['note'] = $note . ($codes ? '' : ' Hiç kitap görülmedi.') . ' Mağazanın tamamı taranmadan satılanlar belirlenmez: uygulamada (' . NK_SOLD_APP_VERSION . ') "' . NK_SOLD_APP_BUTTON . '" düğmesine basıp taramanın bitmesini bekleyin. (Eski yöntem de çalışır: "Tüm Ürünler" seçili aktarımla eksik sayfaları "Sayfa" seçeneğiyle ' . NK_SEEN_SPAN_HOURS . ' saat içinde tarayın.)';
         return $out;
     }
     $first_start = $out['runs'][0]['started_at'] ?? date('Y-m-d H:i:s', $latest - NK_SEEN_SPAN_HOURS * 3600);
@@ -621,7 +632,8 @@ function nk_seen_candidates($store_id) {
     }
     // Akıl sağlığı sınırı: kitapların büyük kısmı görünmüyorsa tarama hatalıdır (yanlış mağaza, boş sonuç sayfası...)
     if ($cand && count($cand) > max(20, (int)floor(count($active) * 0.3))) {
-        $out['note'] = $note . ' Ama sitedeki ' . count($active) . ' kitabın ' . count($cand) . ' tanesi NadirKitap\'ta görünmüyor; bu kadar çok olması taramanın eksik ya da hatalı olduğunu gösteriyor. Satılanlar belirlenmedi; mağazayı yeniden tarayın, sorun sürerse yöneticiye bildirin.';
+        $out['too_many'] = true; // tarama bitti ama görünmeyen çok fazla: panelde "tamamlanmamış" yerine ayrı uyarı
+        $out['note'] = $note . ' Ama sitedeki ' . count($active) . ' kitabın ' . count($cand) . ' tanesi NadirKitap\'ta görünmüyor; bu kadar çok olması taramanın eksik ya da hatalı olduğunu gösteriyor. Satılanlar belirlenmedi; uygulamada "' . NK_SOLD_APP_BUTTON . '" ile mağazayı yeniden tarayın, sorun sürerse yöneticiye bildirin.';
         return $out;
     }
     $out['complete'] = true;
@@ -645,7 +657,7 @@ function nk_unseen_candidates($store_id) {
     $runs = db_fetch_all("SELECT * FROM nk_runs WHERE store_id = ? AND forced = 1 AND finished_at IS NOT NULL AND (error IS NULL OR error = '') AND started_at >= ? ORDER BY started_at ASC", [$store_id, $since]);
     $out = ['runs' => $runs, 'pages' => [], 'seen' => 0, 'candidates' => [], 'complete' => false, 'safe' => false, 'note' => ''];
     if (!$runs) {
-        $out['note'] = 'Son ' . NK_RUN_WINDOW_HOURS . ' saatte "Daha önce aktarılmış kitapları da yeniden güncelle" işaretli, hatasız biten bir aktarım yok.';
+        $out['note'] = 'Son ' . NK_RUN_WINDOW_HOURS . ' saatte uygulamayla yapılmış bir mağaza taraması yok. Uygulamada (' . NK_SOLD_APP_VERSION . ') "' . NK_SOLD_APP_BUTTON . '" düğmesine basın.';
         return $out;
     }
     $ids = array_column($runs, 'run_id');
@@ -714,19 +726,24 @@ function nk_sold_sync($store_id, $confirmed = false, $only_ids = null) {
                 if (!$ids) return ['success' => false, 'message' => 'Liste siz bakarken değişti; sayfayı yenileyip listeyi yeniden kontrol edin.'];
             }
             $n = nk_drop_unseen($store_id, $ids);
-            return ['success' => true, 'message' => "NadirKitap'ta artık görünmeyen {$n} kitap satıştan kaldırıldı. " . $u['note']];
+            return ['success' => true, 'dropped' => $n, 'message' => "NadirKitap'ta artık görünmeyen {$n} kitap satıştan kaldırıldı. " . $u['note']];
+        }
+        if ($u['complete'] && $u['candidates'] && !$confirmed) {
+            return ['success' => true, 'message' => 'Tarama tamam: satılmış görünen ' . count($u['candidates']) . ' kitap Satıcı Paneli\'nde "Satılanları Düşür" bölümünde listelendi; kontrol edip onaylayınca satıştan kalkar. ' . $u['note']];
         }
         return ['success' => false, 'message' => 'Satılanlar düşürülmedi: ' . $u['note']];
     }
-    $res = nk_sync_store($store_id, 40);
-    if (!empty($res['is_cloudflare']) || (empty($res['success']) && stripos((string)$res['message'], 'HTTP 403') !== false)) {
-        $res['message'] = 'NadirKitap sunucudan taramayı engelliyor. Satılanları bulmak için aktarım uygulamasıyla (1.4.9 ve sonrası) "Tüm Ürünler" ve "Sınırsız" seçip mağazanın tamamını tarayın, sonra tekrar deneyin.';
+    // Uygulama taraması yok. NadirKitap sunucumuzdan gelen taramayı kalıcı olarak engelliyor (Cloudflare/403): sunucu taraması
+    // yalnızca ~45 saniye bekletip aynı hatayla dönüyordu. Engel kalkarsa Site Ayarları'nda nk_server_scan = 1 ile yeniden açılabilir.
+    if (setting('nk_server_scan', '0') === '1') {
+        $res = nk_sync_store($store_id, 40);
+        if (!empty($res['success'])) return ['success' => true, 'message' => (string)$res['message']];
     }
-    return ['success' => !empty($res['success']), 'message' => (string)$res['message']];
+    return ['success' => false, 'message' => nk_sold_guide_text()];
 }
 
-/** Görünmeyen (satılmış) kitapları satıştan kaldırır; yalnızca verilen ID'ler ve bu dükkânın kitapları */
-function nk_drop_unseen($store_id, array $book_ids) {
+/** Görünmeyen (satılmış) kitapları satıştan kaldırır; yalnızca verilen ID'ler ve bu dükkânın kitapları. $source: 'scan' (uygulama taraması) | 'excel' */
+function nk_drop_unseen($store_id, array $book_ids, $source = 'scan') {
     $store_id = (int)$store_id;
     $ids = array_values(array_filter(array_map('intval', $book_ids)));
     if (!$ids) return 0;
@@ -736,8 +753,76 @@ function nk_drop_unseen($store_id, array $book_ids) {
     db_query("UPDATE books SET is_active = 0, stock = 0 WHERE id IN ({$in})");
     db_query("DELETE FROM book_showcase WHERE book_id IN ({$in})");
     $n = count($mine);
-    $msg = "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı.";
+    $msg = $source === 'excel'
+        ? "NadirKitap Excel listesinde bulunmayan {$n} kitap satıştan kaldırıldı."
+        : "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı.";
     db_query("UPDATE stores SET last_sync_at = ?, last_sync_result = ? WHERE id = ?", [date('Y-m-d H:i:s'), $msg, $store_id]);
-    log_action('Satılanları Düşürme (Tam Aktarım)', 'Stores', $store_id, $msg);
+    log_action($source === 'excel' ? 'Satılanları Düşürme (Excel)' : 'Satılanları Düşürme (Tam Aktarım)', 'Stores', $store_id, $msg);
     return $n;
+}
+
+/* =====================================================================
+ * EXCEL İLE SATILANLARI DÜŞÜRME (uygulama kullanılamıyorsa yedek yol)
+ * Sahaf NadirKitap'tan indirdiği güncel ürün listesini yükler (satici/satilan_excel.php; dosya tarayıcıda okunur,
+ * sunucuya yalnızca Resim-1/2/3 değerleri gelir). Listede ürün kodu olmadığı için eşleştirme görsel dosya adlarıyla
+ * yapılır (books.nk_image_names). Sitede aktif olup görsel adlarından hiçbiri listede geçmeyen kitaplar "satılmış
+ * görünüyor" sayılır; sahaf listeyi görüp onaylar. Görsel adı olmayan kitaplar kontrol edilemez, asla düşürülmez.
+ * ===================================================================== */
+const NK_XLS_MAX_ROWS = 60000;     // bir dosyadan alınan en fazla satır
+const NK_XLS_BELONG_MIN = 0.5;     // eşleştirilebilir kitapların en az bu oranı Excel'de bulunmalı (yoksa dosya bu dükkânın değil)
+const NK_XLS_SAFE_RATIO = 0.3;     // adaylar bu oranı (en az NK_XLS_SAFE_MIN) aşarsa toplu onay kapalı
+const NK_XLS_SAFE_MIN = 20;
+
+/** Görsel değerinin karşılaştırma anahtarı: yol/adres kısmı atılır, küçük harf, uzantısız ("Kitap_2023…JPG" → "kitap_2023…"); anlamsız adlar '' */
+function nk_xls_image_key($v) {
+    $v = trim((string)$v);
+    if ($v === '') return '';
+    if (preg_match('#^https?://#i', $v)) $v = (string)parse_url($v, PHP_URL_PATH);
+    $v = rawurldecode(basename(str_replace('\\', '/', $v)));
+    $n = si_image_name($v); // _store_import.php: "image.jpg" gibi adları ve uzantısızları eler
+    return $n === '' ? '' : preg_replace('/\.(jpe?g|png|webp)$/', '', $n);
+}
+
+/**
+ * Excel satırlarına (her satır: Resim-1/2/3 değerleri) göre satılmış görünen kitaplar.
+ * Dönüş: rows (Excel satırı), rows_named (görsel adı olan satır), active (aktif kitap), matchable (görsel adı olan aktif kitap),
+ *        found (Excel'de bulunan), missing (bulunmayan), unmatchable (görsel adı olmayan aktif kitap), candidates (düşürülebilecek id listesi),
+ *        status: 'ok' | 'no_names' (Excel'de görsel adı yok) | 'no_matchable' (dükkânda görsel adlı kitap yok) | 'foreign' (dosya bu dükkânın değil) | 'too_many' (eşik aşıldı, toplu onay kapalı)
+ */
+function nk_xls_sold_check($store_id, array $rows) {
+    $store_id = (int)$store_id;
+    $out = ['rows' => 0, 'rows_named' => 0, 'active' => 0, 'matchable' => 0, 'found' => 0, 'missing' => 0, 'unmatchable' => 0, 'candidates' => [], 'status' => 'ok'];
+    $keys = [];
+    foreach (array_slice($rows, 0, NK_XLS_MAX_ROWS) as $r) {
+        $out['rows']++;
+        $named = false;
+        foreach (array_slice((array)$r, 0, 3) as $v) {
+            if (!is_scalar($v)) continue;
+            $k = nk_xls_image_key($v);
+            if ($k !== '') { $keys[$k] = true; $named = true; }
+        }
+        if ($named) $out['rows_named']++;
+    }
+    // Dükkânın aktif kitapları (yalnızca gereken sütunlar; 20.000 kitapta da birkaç MB)
+    foreach (db_fetch_all("SELECT id, nk_image_names FROM books WHERE store_id = ? AND is_active = 1", [$store_id]) as $b) {
+        $out['active']++;
+        $bk = [];
+        foreach ((array)(json_decode((string)$b['nk_image_names'], true) ?: []) as $nm) {
+            if (!is_scalar($nm)) continue;
+            $k = nk_xls_image_key($nm);
+            if ($k !== '') $bk[] = $k;
+        }
+        if (!$bk) { $out['unmatchable']++; continue; }
+        $out['matchable']++;
+        $hit = false;
+        foreach ($bk as $k) { if (isset($keys[$k])) { $hit = true; break; } }
+        if ($hit) $out['found']++;
+        else $out['candidates'][] = (int)$b['id'];
+    }
+    if (!$keys) { $out['status'] = 'no_names'; $out['candidates'] = []; return $out; }
+    $out['missing'] = count($out['candidates']); // Excel'de bulunmayan eşleştirilebilir kitap (dosya reddedilse de özette gösterilir)
+    if (!$out['matchable']) { $out['status'] = 'no_matchable'; return $out; }
+    if ($out['found'] < $out['matchable'] * NK_XLS_BELONG_MIN) { $out['status'] = 'foreign'; $out['candidates'] = []; return $out; }
+    if (count($out['candidates']) > max(NK_XLS_SAFE_MIN, (int)floor($out['matchable'] * NK_XLS_SAFE_RATIO))) $out['status'] = 'too_many';
+    return $out;
 }

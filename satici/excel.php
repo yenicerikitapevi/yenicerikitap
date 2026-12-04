@@ -67,7 +67,10 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
                 <h1 class="h4 fw-bold mb-1"><i class="bi bi-file-earmark-spreadsheet text-success me-2"></i>Excel'den Toplu Kitap Ekle</h1>
                 <p class="text-muted fs-7 mb-0">Kitap listenizi Excel (.xlsx, .xls) ya da CSV dosyası olarak yükleyin; kitaplar dükkânınıza eklenir.</p>
             </div>
-            <a href="excel.php?sablon=1" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1"></i>Örnek Şablonu İndir (CSV)</a>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="satilan_excel.php" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-octagon me-1"></i>Excel ile Satılanları Düşür</a>
+                <a href="excel.php?sablon=1" class="btn btn-outline-success btn-sm"><i class="bi bi-download me-1"></i>Örnek Şablonu İndir (CSV)</a>
+            </div>
         </div>
 
         <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 fs-7">
@@ -175,57 +178,18 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="excel-oku.js?v=<?= (int)@filemtime(__DIR__ . '/excel-oku.js') ?>"></script>
     <script>
     (function () {
         const TOKEN = <?= json_encode($token) ?>;
         const LOOKUP_ON = <?= $limit > 0 ? 'true' : 'false' ?>;
         const MAX_ROWS = 5000;
-        const dec = s => { const t = document.createElement('textarea'); t.innerHTML = String(s ?? ''); return t.value; }; // HTML varlıklarını güvenle çöz (&quot; gibi)
-        const IMG_KEYS = ['image_url', 'image_2', 'image_3'];
-        // Dosya adı mı (adres değil, jpg/jpeg/png/webp, yol ayıracı yok, "image.jpg" gibi anlamsız ad değil)
-        const isImgName = v => { v = String(v || '').trim().toLowerCase(); return v !== '' && !/^https?:\/\//.test(v) && !/[\/\\]/.test(v) && /\.(jpe?g|png|webp)$/.test(v) && !/^(image|img|photo|foto)[\s_\-()\d]*\.[a-z]+$/.test(v); };
+        const {dec, isImgName, esc, simplify, FIELDS, IMG_KEYS} = XlsOku; // satici/excel-oku.js
         const $ = id => document.getElementById(id);
-        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-        // Eşlenecek alanlar: anahtar, etiket, başlık eşleşme deseni (Türkçe karakterler sadeleştirilmiş başlıkta aranır)
-        const FIELDS = [
-            ['isbn', 'ISBN / Barkod', /^(isbn|barkod|barcode|ean)/],
-            ['title', 'Kitap Adı *', /^(kitap ?adi|kitap|adi\b|ad\b|baslik|urun ?adi|urun|eser)/],
-            ['author', 'Yazar', /^(yazar|author)/],
-            ['publisher', 'Yayınevi', /^(yayin ?evi|yayinevi|yayinci|yayinlari|publisher)/],
-            ['price', 'Fiyat *', /^(satis ?fiyat|fiyat|price|tutar|ucret)/],
-            ['old_price', 'Eski Fiyat', /^(eski ?fiyat|liste ?fiyat|indirimsiz|old)/],
-            ['stock', 'Stok', /^(stok|adet|miktar|stock|qty)/],
-            ['category', 'Kategori', /^(kategori|tur|category)/],
-            ['shelf_code', 'Raf Kodu', /^(raf|shelf)/],
-            ['condition', 'Durum / Kondisyon', /^(durum|kondisyon|condition)/],
-            ['year', 'Basım Yılı', /^(basim ?yili|yayin ?yili|yil|baski ?yili|year)/],
-            ['pages', 'Sayfa Sayısı', /^(sayfa|pages)/],
-            ['summary', 'Açıklama', /^(aciklama|ozet|not|description|summary)(?! ?[234]( |$))/],
-            ['summary2', 'Açıklama 2', /^aciklama ?2/],
-            ['summary3', 'Açıklama 3', /^aciklama ?3/],
-            ['summary4', 'Açıklama 4', /^aciklama ?4/],
-            ['feature', 'Özellik', /^(ozellik|feature)/],
-            ['translator', 'Çevirmen', /^(ceviren|cevirmen|translator)/],
-            ['preparer', 'Hazırlayan', /^(hazirlayan|preparer)/],
-            ['publish_place', 'Yayın Yeri', /^(yayin ?yeri|basim ?yeri|publish)/],
-            ['dimensions', 'Ebat', /^(ebat|boyut|dimension)/],
-            ['language', 'Dil', /^(dil\b|language)/],
-            ['cover_type', 'Cilt', /^(cilt|cover)/],
-            // Resim-1/2/3 (NadirKitap) ve "Görsel Adresi": adres ya da görsel dosya adı; "CİHAZDAKİ RESİM ADI" sütunları eşlenmez
-            ['image_url', 'Görsel 1 (kapak)', /^(gorsel ?(adresi|1)?$|resim ?1$|kapak|image ?1?$|foto|url)/],
-            ['image_2', 'Görsel 2', /^(gorsel ?2|resim ?2$|image ?2$)/],
-            ['image_3', 'Görsel 3', /^(gorsel ?3|resim ?3$|image ?3$)/],
-        ];
-        const simplify = s => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         let wb = null, grid = [], map = {}, rows = [], stop = false;
 
-        const cellStr = v => v === null || v === undefined ? '' : (typeof v === 'number' ? (Number.isInteger(v) ? v.toFixed(0) : String(v).replace('.', ',')) : (v instanceof Date ? '' : String(v).trim()));
-
         function loadSheet(name) {
-            const ws = wb.Sheets[name];
-            const data = XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: ''});
-            const r0 = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
-            grid = data.map((r, i) => { const a = r.map(cellStr); a.rowNo = r0 + i + 1; return a; }).filter(r => r.some(c => c !== '')); // dosyadaki gerçek satır no
+            grid = XlsOku.sheetGrid(wb, name); // her satırda rowNo: dosyadaki gerçek satır no
             buildMap();
         }
         function headerNames() {
@@ -236,13 +200,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
         }
         function buildMap() {
             const heads = headerNames();
-            map = {};
-            if ($('xHeader').checked) {
-                FIELDS.forEach(([k, , re]) => {
-                    const i = heads.findIndex((h, idx) => h && re.test(simplify(h)) && !Object.values(map).includes(idx));
-                    if (i >= 0) map[k] = i;
-                });
-            }
+            map = $('xHeader').checked ? XlsOku.autoMap(heads) : {};
             $('xMapGrid').innerHTML = FIELDS.map(([k, label]) => `<div class="col-md-4 col-lg-3"><label class="form-label fw-semibold fs-8 mb-1">${label}</label>
                 <select class="form-select form-select-sm x-map" data-k="${k}"><option value="">— yok —</option>${heads.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h || ('Sütun ' + (i + 1)))}</option>`).join('')}</select></div>`).join('');
             document.querySelectorAll('.x-map').forEach(s => s.addEventListener('change', () => { readMap(); build(); }));
@@ -290,15 +248,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
             const f = e.target.files[0];
             if (!f) return;
             try {
-                let buf = await f.arrayBuffer();
-                // CSV: UTF-8 (BOM'lu/BOM'suz) okunur; UTF-8 değilse Windows-1254 (Türkçe Excel) denenir
-                if (/\.(csv|txt)$/i.test(f.name)) {
-                    let txt;
-                    try { txt = new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch (_) { txt = new TextDecoder('windows-1254').decode(buf); }
-                    wb = XLSX.read(txt.replace(/^﻿/, ''), {type: 'string', raw: true});
-                } else {
-                    wb = XLSX.read(buf, {type: 'array'});
-                }
+                wb = await XlsOku.readFile(f);
                 $('xSheet').innerHTML = wb.SheetNames.map(n => `<option>${esc(n)}</option>`).join('');
                 $('xSheetWrap').style.display = wb.SheetNames.length > 1 ? '' : 'none';
                 loadSheet(wb.SheetNames[0]);

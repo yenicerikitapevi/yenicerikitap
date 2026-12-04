@@ -152,10 +152,10 @@ track_view('store', null, $store['id'] ?? null);
                     <?php endif; ?>
                 </div>
                 <div class="d-flex gap-2">
-                    <form method="POST" action="satici/index.php" class="d-inline" onsubmit="var btn=this.querySelector('button'); btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Eşitleniyor...';">
+                    <form method="POST" action="satici/index.php" class="d-inline" onsubmit="var btn=this.querySelector('button'); btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Kontrol ediliyor...';">
                         <input type="hidden" name="action" value="sync_nk">
-                        <button type="submit" class="btn btn-warning btn-sm fw-bold shadow-sm">
-                            <i class="bi bi-lightning-charge-fill me-1"></i> NadirKitap ile Eşitle & Satılanları Düşür
+                        <button type="submit" class="btn btn-warning btn-sm fw-bold shadow-sm" title="Aktarım uygulamasındaki &quot;<?= e(NK_SOLD_APP_BUTTON) ?>&quot; taramasına göre satılanları bulur; sonuç Satıcı Paneli'nde gösterilir">
+                            <i class="bi bi-lightning-charge-fill me-1"></i> Satılanları Düşür
                         </button>
                     </form>
                     <a href="satici/" class="btn btn-dark btn-sm fw-bold">Sahaf Paneli</a>
