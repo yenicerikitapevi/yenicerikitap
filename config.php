@@ -713,6 +713,7 @@ require_once __DIR__ . '/_mail.php';
 
 // NadirKitap otomatik senkronizasyon ve satılan kitapları düşürme motoru
 require_once __DIR__ . '/_nk_sync.php';
+require_once __DIR__ . '/_nk_save.php'; // kitap kaydetme yolu (uygulama + yer imi) ve sunucuda fotoğraf indirme/temizleme
 require_once __DIR__ . '/_messages.php';
 require_once __DIR__ . '/_store_orders.php';
 require_once __DIR__ . '/_shipping_label.php';
