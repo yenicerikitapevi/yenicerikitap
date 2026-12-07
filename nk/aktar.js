@@ -109,7 +109,7 @@
 
   var box = el('div', FONT + 'box-sizing:border-box;width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:#fff;color:#1d2433;border:2px solid #e8590c;border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:left;');
   var head = el('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px;');
-  head.appendChild(el('div', FONT + 'font-weight:700;font-size:15px;color:#1f2a44;', 'Yeniçeri Kitabevi aktarım'));
+  head.appendChild(el('div', FONT + 'font-weight:700;font-size:15px;color:#1f2a44;', 'kitapaktar · Yeniçeri Kitabevi'));
   var xBtn = el('button', FONT + 'border:0;background:transparent;color:#5a6270;font-size:20px;line-height:1;cursor:pointer;padding:0 2px;', '×');
   xBtn.type = 'button'; xBtn.title = 'Kapat';
   head.appendChild(xBtn);
