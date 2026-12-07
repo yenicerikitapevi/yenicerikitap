@@ -137,12 +137,12 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : '�
                     <h2 class="h5 fw-bold mb-2"><i class="bi bi-check-circle-fill text-success me-1"></i> Düğmeniz hazır — şimdi yer imi çubuğuna ekleyin</h2>
                     <div class="alert alert-warning fs-7 py-2"><i class="bi bi-exclamation-triangle-fill me-1"></i>Bu düğme <b>yalnızca şimdi, bu sayfada bir kez</b> gösterilir. Sayfadan çıkmadan ekleyin. Düğmeyi (ya da kodunu) kimseyle paylaşmayın: düğmeye sahip olan mağazanıza kitap aktarabilir.</div>
                     <p class="mb-2"><b>Kolay yol:</b> aşağıdaki kırmızı düğmeyi farenizle tutup yer imi çubuğuna <b>sürükleyip bırakın</b>.</p>
-                    <div class="my-3"><a class="bm-btn" href="<?= e($bookmarklet) ?>" onclick="alert('Bu düğmeye burada tıklamayın: tutup yer imi çubuğuna sürükleyin, sonra NadirKitap sayfasındayken oradan tıklayın.');return false;">📚 Yeniçeri Aktar</a></div>
+                    <div class="my-3"><a class="bm-btn" href="<?= e($bookmarklet) ?>" onclick="alert('Bu düğmeye burada tıklamayın: tutup yer imi çubuğuna sürükleyin, sonra NadirKitap sayfasındayken oradan tıklayın.');return false;">📚 kitapaktar</a></div>
                     <p class="mb-1"><b>Sürükleme olmazsa elle ekleyin:</b></p>
                     <ol class="fs-7">
                         <li>Aşağıdaki <b>Kodu kopyala</b> düğmesine basın.</li>
                         <li>Yer imi çubuğuna sağ tıklayın → <b>Sayfa ekle…</b> (Edge'de <b>Sık kullanılanı ekle</b>) seçin.</li>
-                        <li>Ad kutusuna <code>📚 Yeniçeri Aktar</code>, Adres (URL) kutusuna kopyaladığınız kodu yapıştırıp kaydedin.</li>
+                        <li>Ad kutusuna <code>📚 kitapaktar</code>, Adres (URL) kutusuna kopyaladığınız kodu yapıştırıp kaydedin.</li>
                     </ol>
                     <textarea id="bmCode" class="form-control bm-code" readonly><?= e($bookmarklet) ?></textarea>
                     <div class="d-flex align-items-center gap-2 mt-2">
@@ -177,7 +177,7 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : '�
             <div class="card-body p-4">
                 <h2 class="h5 fw-bold mb-3">2. Nasıl kullanılır?</h2>
                 <div class="d-flex gap-3 mb-3"><span class="step-num">1</span><div>NadirKitap'a (<b>www.nadirkitap.com</b>) kendi sahaf hesabınızla <b>giriş yapın</b>.</div></div>
-                <div class="d-flex gap-3 mb-3"><span class="step-num">2</span><div>Herhangi bir NadirKitap sayfasındayken yer imi çubuğundaki <b>📚 Yeniçeri Aktar</b> düğmesine tıklayın. Sağ üstte Yeniçeri aktarım paneli açılır.</div></div>
+                <div class="d-flex gap-3 mb-3"><span class="step-num">2</span><div>Herhangi bir NadirKitap sayfasındayken yer imi çubuğundaki <b>📚 kitapaktar</b> düğmesine tıklayın. Sağ üstte kitapaktar paneli açılır.</div></div>
                 <div class="d-flex gap-3 mb-3"><span class="step-num">3</span><div>Panelden işlemi seçin:
                     <ul class="mb-0 fs-7">
                         <li><b>Satılanları düşür</b> — NadirKitap'taki "Sattıklarım" listesine bakar; satılan kitaplar burada satıştan kalkar (çok stoklu kitapların stoğu NadirKitap'taki güncel stokla eşitlenir).</li>
@@ -230,7 +230,7 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : '�
         </div>
 
         <div class="alert alert-light border rounded-4 fs-7">
-            <i class="bi bi-pc-display me-1"></i>Yer imini kullanamayanlar için <b>masaüstü uygulaması (kitapaktar)</b> de kullanılabilir.
+            <i class="bi bi-pc-display me-1"></i>Yer imini kullanamayanlar için kitapaktar'ın <b>masaüstü uygulaması</b> da kullanılabilir.
             <a href="index.php#aktarim" class="fw-semibold">Uygulamayı indirme bölümüne git</a>.
         </div>
     </main>

@@ -424,7 +424,7 @@ if ($tab === 'dukkan') {
             <!-- KURULUMSUZ AKTARIM: yer imi düğmesi (önerilen); masaüstü uygulaması aşağıda kalır -->
             <div class="bg-white rounded-4 shadow-sm border border-danger-subtle p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="fs-7">
-                    <b><i class="bi bi-bookmark-star text-danger me-1"></i>Kurulumsuz aktarım: Yer imi düğmesi <span class="badge bg-success fs-8">Önerilen</span></b>
+                    <b><i class="bi bi-bookmark-star text-danger me-1"></i>Kurulumsuz aktarım: kitapaktar yer imi düğmesi <span class="badge bg-success fs-8">Önerilen</span></b>
                     <div class="text-muted fs-8">Program kurmadan, NadirKitap sayfasında tek tıkla: satılanları düşür, yeni kitapları aktar, tüm mağazayı eşitle.</div>
                 </div>
                 <a href="yer-imi.php" class="btn btn-danger btn-sm fw-semibold"><i class="bi bi-bookmark-plus me-1"></i> Yer imi düğmesini kur</a>
