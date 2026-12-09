@@ -92,7 +92,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_cleanup'])) {
         try {
             $pdo->exec("VACUUM INTO " . $pdo->quote($backup));
         } catch (Throwable $e) {
-            if (!@copy(SQLITE_PATH, $backup)) {
+            // WAL kipinde son değişiklikler -wal dosyasında durur: kopyalamadan önce ana dosyaya aktar. Aktarım tam değilse
+            // (başka bir istek okurken busy, ya da aktarılmayan sayfa kaldıysa) ana dosyanın kopyası eksik olur: yedek alınmaz.
+            $ckpt_ok = true;
+            if (strtolower((string)$pdo->query('PRAGMA journal_mode')->fetchColumn()) === 'wal') {
+                try {
+                    $ck = $pdo->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetch(PDO::FETCH_NUM);
+                    $ckpt_ok = is_array($ck) && (int)$ck[0] === 0 && (int)$ck[1] === (int)$ck[2];
+                } catch (Throwable $ignore_ckpt) {
+                    $ckpt_ok = false;
+                }
+            }
+            if (!$ckpt_ok || !@copy(SQLITE_PATH, $backup)) {
                 set_flash('danger', 'Yedek alınamadığı için temizlik yapılmadı: ' . $e->getMessage());
                 redirect('index.php?p=Cleanup');
             }

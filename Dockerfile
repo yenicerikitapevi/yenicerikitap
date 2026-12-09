@@ -33,7 +33,7 @@ RUN mkdir -p /usr/share/man/man1 && apt-get update && apt-get install -y \
     libsqlite3-dev libpng-dev libjpeg62-turbo-dev libwebp-dev \
     default-jre-headless libslf4j-java libcommons-lang3-java \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
-    && docker-php-ext-install pdo pdo_sqlite pdo_mysql gd exif \
+    && docker-php-ext-install pdo pdo_sqlite pdo_mysql gd exif opcache \
     && a2enmod rewrite headers expires deflate \
     && sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
 
@@ -41,6 +41,19 @@ RUN mkdir -p /usr/share/man/man1 && apt-get update && apt-get install -y \
 RUN printf "upload_max_filesize=64M\npost_max_size=64M\nmax_file_uploads=50\nmemory_limit=256M\nmax_execution_time=180\n" > /usr/local/etc/php/conf.d/uploads.ini
 # PHP hataları ziyaretçiye/uygulamaya gösterilmez, Render loglarına (stderr) yazılır (JSON yanıtlar bozulmasın)
 RUN printf "display_errors=Off\ndisplay_startup_errors=Off\nlog_errors=On\nerror_log=/dev/stderr\nerror_reporting=E_ALL & ~E_DEPRECATED & ~E_STRICT\n" > /usr/local/etc/php/conf.d/errors.ini
+
+# OPcache: PHP dosyaları her istekte yeniden derlenmez (~20 ms/istek kazanç). Uygulama çalışırken PHP dosyası yazmaz
+# (kod yalnızca imajla gelir, her deploy yeni imaj kurar), bu yüzden dosya değişikliği denetimi kapalı (validate_timestamps=0).
+RUN printf "opcache.enable=1\nopcache.enable_cli=0\nopcache.memory_consumption=64\nopcache.interned_strings_buffer=8\nopcache.max_accelerated_files=10000\nopcache.validate_timestamps=0\n" > /usr/local/etc/php/conf.d/opcache-perf.ini
+
+# Apache (prefork) eşzamanlı işlem sınırı: 512 MB'lık Render starter sunucusunda Debian varsayılanı (150 işlem) bellek tükenmesine
+# (OOM, kapsayıcının yeniden başlaması) yol açabilir. Her PHP işlemi en fazla memory_limit=256M kullanabilir; tipik istek
+# 20-40 MB, ağır yönetim sayfası 75-150 MB, görsel temizleyici (Java) ~100-150 MB. 16 işlem tipik yükte ~400 MB'ın altında kalır;
+# fazlası kuyrukta bekler (hata almaz). Sınır çok düşük tutulmaz: giriş denemesi gecikmesi (sleep), blog/NadirKitap işleri gibi uzun
+# süren istekler işlem tutar; hepsi dolarsa PayTR ödeme bildirimi de beklerdi. Boşta bekleyen bağlantıları mod_reqtimeout
+# (Debian'da açık) keser. MaxConnectionsPerChild: işlemler ara sıra yenilenir (bellek sızıntısı birikmez).
+RUN printf "<IfModule mpm_prefork_module>\n    StartServers 2\n    MinSpareServers 2\n    MaxSpareServers 6\n    ServerLimit 16\n    MaxRequestWorkers 16\n    MaxConnectionsPerChild 500\n</IfModule>\n" > /etc/apache2/conf-available/zz-prefork-limits.conf \
+    && a2enconf zz-prefork-limits
 
 # Fotoğraftan kitap tanıma (ISBN yardımcısı) için PHP paketleri: Anthropic SDK + Guzzle
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

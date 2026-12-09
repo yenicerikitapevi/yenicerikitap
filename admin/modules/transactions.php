@@ -4,11 +4,16 @@
  */
 if (!defined('SITE_URL')) exit;
 
+require_once __DIR__ . '/_pager.php';
+
+// Sayfa başına 50 kayıt: tüm işlemleri tek sayfada basmak sayfayı onlarca MB yapıyordu
+$pg = admin_pager_state(db_fetch("SELECT COUNT(*) as cnt FROM transactions")['cnt'] ?? 0, 50);
 $transactions = db_fetch_all("SELECT t.*, o.order_number, u.name as customer_name 
                             FROM transactions t 
                             LEFT JOIN orders o ON t.order_id = o.id 
                             LEFT JOIN users u ON o.user_id = u.id 
-                            ORDER BY t.created_at DESC");
+                            ORDER BY t.created_at DESC, t.id DESC
+                            LIMIT {$pg['per_page']} OFFSET {$pg['offset']}");
 ?>
 
 <div class="d-flex align-items-center justify-content-between mb-4">
@@ -78,5 +83,6 @@ $transactions = db_fetch_all("SELECT t.*, o.order_number, u.name as customer_nam
                 </tbody>
             </table>
         </div>
+        <?php admin_pager_render($pg, 'ödeme kaydı'); ?>
     </div>
 </div>

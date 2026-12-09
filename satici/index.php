@@ -76,6 +76,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk'
     }
     redirect('index.php?' . http_build_query(array_filter(['q' => $_POST['q'] ?? '', 'durum' => $_POST['durum'] ?? '', 'page' => $_POST['page'] ?? ''])));
 }
+// Oturum kilidini erken bırak (yalnızca GET/HEAD): yavaş bir rapor sekmesi aynı tarayıcıdaki diğer tıklamaları (yönetim
+// paneli dahil, aynı oturum çerezi) bekletmesin. POST işlemleri yukarıda bitti (hepsi redirect ile çıkar); bu noktadan sonra
+// sayfa oturuma yazmaz. Görsel sekmesinin (bulkimages.php) belirteci ve uyarı mesajı kapatmadan önce hazırlanır.
+$flash_html = get_flash();
+if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+    if (empty($_SESSION['bulk_images_token'])) $_SESSION['bulk_images_token'] = bin2hex(random_bytes(16));
+    session_release_for_read();
+}
+
 $report_base     = 'index.php?tab=rapor&';
 $tab             = in_array($_GET['tab'] ?? '', ['rapor', 'mesaj', 'siparis', 'hakedis', 'gorsel'], true) ? $_GET['tab'] : 'dukkan';
 
@@ -200,7 +209,7 @@ if ($tab === 'dukkan') {
         </div>
     </nav>
     <main class="container-xl pb-5">
-        <?= get_flash() ?>
+        <?= $flash_html ?>
         <?php
         $my_campaigns = array_filter(campaigns_active(), function ($c) use ($report_store_id) {
             return in_array($c['scope_type'], ['all', 'store'], true) && campaign_matches($c, ['id' => 0, 'store_id' => $report_store_id, 'category_id' => 0, 'author_id' => 0, 'publisher_id' => 0]);

@@ -87,11 +87,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['op'])) {
         log_action('Aktarım Görselleri Yenilenecek', 'Storage', null, date('d.m.Y H:i'));
         set_flash('success', 'Tamam. Bundan sonraki aktarımda, sitede zaten olan kitapların fotoğrafları da bir kez yeniden çekilecek (yeni filigran temizliğiyle). Eski fotoğraflar otomatik silinir.');
     } elseif ($op === 'vacuum' && $is_sqlite) {
-        $before = (int)@filesize(SQLITE_PATH);
+        // -wal dosyası da sayılır (WAL kipinde VACUUM yeni veritabanını önce oraya yazar)
+        $db_bytes = function () { clearstatcache(); return (int)@filesize(SQLITE_PATH) + (int)@filesize(SQLITE_PATH . '-wal'); };
+        $before = $db_bytes();
         try {
             $pdo->exec('VACUUM');
-            clearstatcache();
-            $freed = max(0, $before - (int)@filesize(SQLITE_PATH));
+            // WAL kipinde: -wal'deki sayfaları ana dosyaya aktarıp -wal dosyasını boşalt (disk hemen geri kazanılsın)
+            try { $pdo->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll(); } catch (Throwable $ignore_ckpt) {}
+            $freed = max(0, $before - $db_bytes());
             log_action('Veritabanı Sıkıştırıldı', 'Storage', null, $fmt_bytes($freed));
             set_flash('success', 'Veritabanı sıkıştırıldı, ' . $fmt_bytes($freed) . ' yer açıldı.');
         } catch (Throwable $e) {

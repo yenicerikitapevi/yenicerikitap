@@ -94,6 +94,24 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
     }
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_books_nk_code ON books(nadirkitap_code);");
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_books_store_id ON books(store_id);");
+    // Yönetim paneli sorguları (Yazar & Yayınevi kitap sayıları, Müşteriler, Siparişler, menü rozeti) için eksik indeksler.
+    // IF NOT EXISTS: yalnızca ilk istekte kurulur, sonra hiçbir şey yapmaz. MySQL'de bu sütunlar schema.sql'deki
+    // FOREIGN KEY tanımları sayesinde zaten indeksli (InnoDB yabancı anahtar sütununa indeksi kendisi açar).
+    try {
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_books_author ON books(author_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_books_publisher ON books(publisher_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_books_category ON books(category_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_order_items_book ON order_items(book_id);");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_cm_is_read ON contact_messages(is_read);");
+        // nk_run_codes _nk_sync.php'de oluşturulur (MySQL'de INDEX(run_id) var, SQLite'ta yoktu); tablo henüz yoksa atlanır
+        if ($pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'nk_run_codes'")->fetchColumn()) {
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_nk_run_codes_run ON nk_run_codes(run_id, page);");
+        }
+    } catch (Throwable $e) {
+        error_log('[Yeniceri] Indeks olusturulamadi (sonraki istekte yeniden denenir): ' . $e->getMessage());
+    }
 } else {
     $pdo->exec("CREATE TABLE IF NOT EXISTS contact_messages (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), email VARCHAR(255), subject VARCHAR(255), message TEXT, is_read TINYINT DEFAULT 0, ip_address VARCHAR(64), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
     $pdo->exec("CREATE TABLE IF NOT EXISTS stores (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(180) NOT NULL, slug VARCHAR(180) UNIQUE, username VARCHAR(100) UNIQUE NOT NULL, password_hash VARCHAR(255) NOT NULL, plain_hint VARCHAR(120) NULL, nadirkitap_code VARCHAR(64) NULL, nadirkitap_url VARCHAR(255) NULL, city VARCHAR(100) NULL, phone VARCHAR(60) NULL, description TEXT NULL, logo VARCHAR(255) NULL, is_active TINYINT DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
@@ -382,7 +400,8 @@ function init_sqlite_fallback() {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
         ]);
         // Aynı anda gelen siparişlerde "database is locked" hatası yerine kısa süre bekle
-        $pdo->exec('PRAGMA busy_timeout = 5000');
+        $pdo->exec('PRAGMA busy_timeout = 10000');
+        sqlite_tune_connection($pdo);
 
         if ($is_new) {
             init_sqlite_db($pdo);
@@ -394,6 +413,116 @@ function init_sqlite_fallback() {
                 <p>Lütfen MySQL servisinizin (XAMPP/Laragon) açık olduğunu ya da PHP konfigürasyonunuzda <code>pdo_mysql</code> / <code>pdo_sqlite</code> sürücülerinin aktif olduğunu kontrol edin.</p>
              </div>');
     }
+}
+
+/**
+ * İstenen SQLite günlük kipi: varsayılan WAL (okuyanlar yazanı, yazan okuyanları beklemez).
+ * Acil geri dönüş: SQLITE_WAL=0 ortam değişkeni eski kipe (delete) döndürür.
+ */
+function sqlite_desired_journal_mode($env_value) {
+    return ((string)$env_value === '0') ? 'delete' : 'wal';
+}
+
+/**
+ * Her SQLite bağlantısında hız ayarları (yalnızca SQLite sürücüsü):
+ * - journal_mode=WAL dosyada kalıcıdır; yalnızca kip farklıysa değiştirilir (değiştirmek kısa bir yazma kilidi ister,
+ *   o an meşgulse bir sonraki istekte yeniden denenir). -wal / -shm dosyaları veritabanının yanında (/var/data) durur.
+ * - synchronous varsayılan (FULL) kalır: sunucu/elektrik kesintisinde onaylanmış sipariş/ödeme kaybolmaz
+ *   (WAL'de FULL, her işlemde yalnızca -wal dosyasını eşitler; yine eski kipten çok hızlıdır).
+ * - temp_store varsayılan (dosya) kalır: VACUUM ve büyük GROUP BY geçici verisi RAM'e değil diske yazılır (512 MB sunucu).
+ * - ~8 MB sayfa önbelleği (512 MB'lık sunucuda birkaç Apache işlemi aynı anda çalışır).
+ */
+function sqlite_tune_connection($db) {
+    try {
+        $want = sqlite_desired_journal_mode(getenv('SQLITE_WAL'));
+        $mode = strtolower((string)$db->query('PRAGMA journal_mode')->fetchColumn());
+        if ($mode !== $want) {
+            $mode = strtolower((string)$db->query('PRAGMA journal_mode = ' . $want)->fetchColumn());
+        }
+        if ($mode === 'wal') {
+            // -wal dosyası denetim noktasından sonra 64 MB'a kırpılır (VACUUM gibi büyük işlemlerden sonra diskte şişip kalmasın)
+            $db->exec('PRAGMA journal_size_limit = 67108864');
+        }
+    } catch (Throwable $e) {
+        error_log('[Yeniceri] SQLite journal_mode ayarlanamadi (sonraki istekte yeniden denenir): ' . $e->getMessage());
+    }
+    try {
+        $db->exec('PRAGMA cache_size = -8000');
+    } catch (Throwable $e) {}
+}
+
+/**
+ * OTURUM KİLİDİ: PHP dosya oturumu, oturum açık kaldığı sürece aynı tarayıcının diğer isteklerini bekletir.
+ * Yönetim/satıcı paneli GET isteklerinde sayfa düzeninin ihtiyaç duyduğu her şey okunduktan sonra oturum kapatılır
+ * (session_release_for_read). Kapatıldıktan sonra $_SESSION'a yapılan değişiklikler (ör. GET'te set_flash, belirteç üretimi)
+ * kaybolmasın diye istek sonunda oturum kısa süreliğine yeniden açılıp YALNIZCA değişen anahtarlar yazılır
+ * (aradaki başka sekmelerin yazdıkları ezilmez).
+ */
+function session_release_for_read() {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return false;
+    }
+    $GLOBALS['nk_session_snapshot'] = $_SESSION;
+    session_write_close();
+    register_shutdown_function('session_flush_late_writes');
+    return true;
+}
+
+/**
+ * Saf fonksiyon (birim testli: tests/perf_session_test.php): oturum kapatıldıktan sonra üst düzey anahtarlarda ne değişti?
+ * Dönüş: ['set' => [anahtar => yeni değer], 'unset' => [silinen anahtarlar]]
+ */
+function session_late_changes(array $before, array $after) {
+    $set = [];
+    foreach ($after as $k => $v) {
+        if (!array_key_exists($k, $before) || $before[$k] !== $v) {
+            $set[$k] = $v;
+        }
+    }
+    $unset = [];
+    foreach ($before as $k => $v) {
+        if (!array_key_exists($k, $after)) {
+            $unset[] = $k;
+        }
+    }
+    return ['set' => $set, 'unset' => $unset];
+}
+
+/** İstek sonunda: oturum kapandıktan sonra yapılan değişiklikleri kalıcı oturuma uygular (değişiklik yoksa hiçbir şey yapmaz). */
+function session_flush_late_writes() {
+    if (!isset($GLOBALS['nk_session_snapshot']) || !is_array($GLOBALS['nk_session_snapshot'])) {
+        return;
+    }
+    $snapshot = $GLOBALS['nk_session_snapshot'];
+    unset($GLOBALS['nk_session_snapshot']);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return; // bir modül oturumu kendisi yeniden açtı; PHP istek sonunda zaten yazar
+    }
+    $diff = session_late_changes($snapshot, is_array($_SESSION ?? null) ? $_SESSION : []);
+    if (!$diff['set'] && !$diff['unset']) {
+        return;
+    }
+    if (headers_sent()) {
+        error_log('[Yeniceri] Oturum kapatildiktan sonraki degisiklik yazilamadi (basliklar gonderilmis): ' . implode(',', array_merge(array_keys($diff['set']), $diff['unset'])));
+        return;
+    }
+    if (!@session_start()) {
+        error_log('[Yeniceri] Oturum yeniden acilamadi; gec yazma kayboldu.');
+        return;
+    }
+    // Anahtar kapanıştan önce de vardıysa yalnızca başka bir istek onu bu arada değiştirmediyse yazılır/silinir
+    // (ör. GET'in geç unset'i, araya giren bir POST'un yeni yazdığı değeri silmesin; en yeni yazan kazanır).
+    $untouched = function ($k) use ($snapshot) {
+        return !array_key_exists($k, $snapshot)
+            || (array_key_exists($k, $_SESSION) && $_SESSION[$k] === $snapshot[$k]);
+    };
+    foreach ($diff['set'] as $k => $v) {
+        if ($untouched($k)) $_SESSION[$k] = $v;
+    }
+    foreach ($diff['unset'] as $k) {
+        if (array_key_exists($k, $_SESSION) && $_SESSION[$k] === $snapshot[$k]) unset($_SESSION[$k]);
+    }
+    session_write_close();
 }
 
 /**

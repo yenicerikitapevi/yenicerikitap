@@ -63,6 +63,20 @@ if ($scope_store > 0) {
     $sale_where .= " AND b.store_id IS NULL";
 }
 
+$page_labels = ['home' => 'Ana Sayfa', 'category' => 'Kategori / Arama', 'detail' => 'Kitap Detay', 'store' => 'Alt Dükkan Vitrini', 'checkout' => 'Sepet / Ödeme', 'blog' => 'Blog', 'contact' => 'İletişim', 'legal' => 'Yasal Sayfalar', 'author' => 'Yazar Sayfası'];
+
+// --- Önbellek: aşağıdaki ağır hesaplar (analytics_events üzerinde ~9 tarama) aynı filtreler için 10 dakika saklanır ---
+// Anahtar: görünüm (yönetici/satıcı) + dükkân kapsamı + UTC tarih aralığı + saatlik/günlük. "Yenile" (yenile=1) yeniden hesaplar.
+$rc_vars = ['summary', 'sales', 'daily', 'entries', 'exits', 'books_report', 'book_info', 'page_report', 'store_page', 'referrers', 'entry_src', 'entry_total', 'stores_report'];
+$rc_key = reports_cache_key(['seller' => $is_seller ? 1 : 0, 'store' => $scope_store, 'from' => $from_utc, 'to' => $to_utc, 'single' => $single_day ? 1 : 0]);
+$rc_entry = !empty($_GET['yenile']) ? null : reports_cache_get($rc_key);
+if ($rc_entry !== null && !array_diff($rc_vars, array_keys($rc_entry['data']))) {
+    extract(array_intersect_key($rc_entry['data'], array_flip($rc_vars)));
+    $rc_at = (int)$rc_entry['at'];
+} else {
+    $rc_at = 0;
+// (önbellek yoksa: hesaplama bloğu başlangıcı — girinti değiştirilmedi)
+
 // --- Özet kartları ---
 $summary = db_fetch("SELECT
         SUM(CASE WHEN e.event_type = 'view' THEN 1 ELSE 0 END) as views,
@@ -158,7 +172,6 @@ if ($books_report) {
 }
 
 // --- Sayfa türleri (yalnızca yönetici, dükkân seçili değilken) ---
-$page_labels = ['home' => 'Ana Sayfa', 'category' => 'Kategori / Arama', 'detail' => 'Kitap Detay', 'store' => 'Alt Dükkan Vitrini', 'checkout' => 'Sepet / Ödeme', 'blog' => 'Blog', 'contact' => 'İletişim', 'legal' => 'Yasal Sayfalar', 'author' => 'Yazar Sayfası'];
 $page_report = [];
 if (!$is_seller && $scope_store === 0) {
     foreach (db_fetch_all("SELECT e.page_type, COUNT(*) as views, COUNT(DISTINCT e.visitor_hash) as visitors, AVG(CASE WHEN e.duration_sec > 0 THEN e.duration_sec END) as avg_sec
@@ -247,6 +260,11 @@ if (!$is_seller && $scope_store === 0) {
     }
 }
 
+// (hesaplama bloğu sonu)
+    $rc_at = time();
+    reports_cache_put($rc_key, compact($rc_vars));
+}
+
 $stores_all_r = $is_seller ? [] : db_fetch_all("SELECT id, name FROM stores ORDER BY name ASC");
 
 $fmt_sec = function ($s) {
@@ -302,6 +320,9 @@ $period_labels = ['1' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', '
         </form>
         <div class="text-muted fs-8 mt-2">
             <?= $from_d->format('d.m.Y') ?> – <?= $to_d->format('d.m.Y') ?> (Türkiye saati). Yönetici/satıcı oturumları ve arama motoru botları sayılmaz.
+            <?php $rc_refresh = $report_base . http_build_query(['period' => $period, 'from' => $from_d->format('Y-m-d'), 'to' => $to_d->format('Y-m-d')] + (!$is_seller && $scope_store ? ['store_id' => $scope_store] : []) + (in_array($_GET['detail'] ?? '', ['views', 'sessions', 'cart', 'orders'], true) ? ['detail' => $_GET['detail']] : []) + ['yenile' => 1]); ?>
+            <span class="ms-1">Hesaplanma: <?= e($tr_time(gmdate('Y-m-d H:i:s', $rc_at ?: time()), 'H:i')) ?> (10 dakikada bir güncellenir)</span>
+            <a href="<?= e($rc_refresh) ?>" class="ms-1 fw-semibold"><i class="bi bi-arrow-clockwise"></i> Yenile</a>
         </div>
     </div>
 </div>

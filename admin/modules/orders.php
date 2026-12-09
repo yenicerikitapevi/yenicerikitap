@@ -78,7 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
         }
         set_flash(($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '' && empty($sent)) || (isset($resent) && !$resent) || $pts_warn !== '' ? 'warning' : 'success', $msg);
     }
-    redirect('index.php?p=Orders');
+    // Form gönderildiği listeye (sekme + sayfa) geri dön; düzenlenen sipariş görünür kalsın
+    $back = ['p' => 'Orders'];
+    if (is_string($_GET['status'] ?? null) && $_GET['status'] !== '') $back['status'] = $_GET['status'];
+    if ((int)($_GET['page'] ?? 0) > 1) $back['page'] = (int)$_GET['page'];
+    redirect('index.php?' . http_build_query($back));
 }
 
 paytr_expire_pending_orders();
@@ -95,14 +99,20 @@ if (!empty($status_filter)) {
 }
 $status_counts = array_column(db_fetch_all("SELECT status, COUNT(*) as cnt FROM orders GROUP BY status"), 'cnt', 'status');
 
+require_once __DIR__ . '/_pager.php';
+
+// Sayfa başına 50 sipariş (en yeni önce); filtre LIMIT'ten önce uygulanır
+$pg = admin_pager_state(db_fetch("SELECT COUNT(*) as cnt FROM orders o WHERE {$where}", $params)['cnt'] ?? 0, 50);
 $orders = db_fetch_all("SELECT o.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone 
                         FROM orders o 
                         LEFT JOIN users u ON o.user_id = u.id 
                         WHERE {$where} 
-                        ORDER BY o.created_at DESC", $params);
+                        ORDER BY o.created_at DESC, o.id DESC
+                        LIMIT {$pg['per_page']} OFFSET {$pg['offset']}", $params);
 
 // Siparişlerin kitapları (tek sorgu): ad, ISBN, raf kodu, satıcı (Kitapların Efendisi / sahaf)
 $items_by_order = [];
+$shipments_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
     foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, s.name AS store_name, s.phone AS store_phone
@@ -111,6 +121,13 @@ if ($orders) {
                            LEFT JOIN stores s ON s.id = b.store_id
                            WHERE oi.order_id IN (" . implode(',', $oids) . ") ORDER BY oi.id") as $it) {
         $items_by_order[(int)$it['order_id']][] = $it;
+    }
+    // Sahaf gönderileri (tek sorgu; so_shipments() ile aynı alanlar) — sipariş başına ayrı sorgu yerine
+    foreach (db_fetch_all("SELECT sh.*, s.name AS store_name, s.phone AS store_phone
+                           FROM order_shipments sh
+                           LEFT JOIN stores s ON s.id = sh.store_id
+                           WHERE sh.order_id IN (" . implode(',', $oids) . ") ORDER BY sh.id") as $sh) {
+        $shipments_by_order[(int)$sh['order_id']][] = $sh;
     }
 }
 ?>
@@ -214,6 +231,7 @@ if ($orders) {
             </table>
         </div>
     </div>
+    <?php admin_pager_render($pg, 'sipariş'); ?>
 </div>
 
 <?php // Pencereler tablonun DIŞINDA: içlerindeki tablo, satır içinde geçersiz HTML olup düzeni bozuyordu ?>
@@ -281,7 +299,7 @@ if ($orders) {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <?php $o_ships = so_shipments($o['id']); if ($o_ships): ?>
+                                                <?php $o_ships = $shipments_by_order[(int)$o['id']] ?? []; if ($o_ships): ?>
                                                     <div class="p-3 border rounded-3 mb-3 fs-8">
                                                         <div class="fw-semibold text-dark fs-7 mb-1"><i class="bi bi-truck me-1"></i> Sahaf Gönderileri</div>
                                                         <?php foreach ($o_ships as $sh): $sh_link = order_tracking_link(['shipping_carrier' => $sh['carrier'], 'tracking_number' => $sh['tracking_number'], 'tracking_url' => $sh['tracking_url']]); ?>

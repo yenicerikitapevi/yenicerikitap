@@ -3,7 +3,9 @@ require_once __DIR__ . '/../config.php';
 
 auth_check('admin');
 
-// Modüller sayfa düzeni basıldıktan sonra redirect() çağırıyor; çıktıyı tamponla ki yönlendirme başlığı gönderilebilsin
+// Modüller sayfa düzeni basıldıktan sonra redirect() çağırıyor; çıktıyı tamponla ki yönlendirme başlığı gönderilebilsin.
+// (Bu yüzden tampon kaldırılamaz: tarayıcı vazgeçse de PHP bunu fark etmez; oturum kilidi aşağıda erken bırakıldığı için
+// yarım kalan yavaş bir sayfa artık sonraki tıklamaları bekletmez.)
 ob_start();
 
 $allowed_pages = [
@@ -47,6 +49,21 @@ if (array_key_exists($requested_p, $allowed_pages)) {
 $admin_name = $_SESSION['admin_user']['name'] ?? 'Yönetici';
 $unread_messages = db_fetch("SELECT COUNT(*) as cnt FROM contact_messages WHERE is_read = 0")['cnt'] ?? 0;
 $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_status = 'pending'")['cnt'] ?? 0;
+$flash_html = get_flash();
+
+// Oturum kilidini erken bırak (yalnızca GET/HEAD): PHP oturum dosyası açık kaldıkça aynı tarayıcıdaki diğer tıklamalar
+// bu sayfa bitene kadar bekler. Düzenin ve modüllerin GET'te okuduğu her şey yukarıda okundu; modüllerin GET'te kendileri
+// ürettiği form belirteçleri burada önceden üretilir (aynı anda açılan iki sekme farklı belirteç yazıp birbirini bozmasın).
+// Kapatıldıktan sonra yapılan oturum değişiklikleri (ör. GET'te set_flash + redirect) istek sonunda yazılır
+// (config.php: session_release_for_read / session_flush_late_writes). POST istekleri eskisi gibi oturumu açık tutar.
+if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+    foreach (['bulk_images_token', 'bulk_import_token', 'payout_token', 'showcase_token'] as $tok_key) {
+        if (empty($_SESSION[$tok_key])) $_SESSION[$tok_key] = bin2hex(random_bytes(16));
+    }
+    if (empty($_SESSION['watermark_csrf'])) $_SESSION['watermark_csrf'] = bin2hex(random_bytes(32));
+    if (function_exists('blog_csrf_token')) blog_csrf_token();
+    session_release_for_read();
+}
 ?>
 <!DOCTYPE html>
 <html lang="tr">
@@ -226,7 +243,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
                 </div>
             </header>
 
-            <?= get_flash() ?>
+            <?= $flash_html ?>
 
             <?php
             if (file_exists($module_file)) {
