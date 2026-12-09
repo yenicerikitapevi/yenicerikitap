@@ -100,7 +100,7 @@ $pubDate = $post['published_at'] ?: $post['created_at'];
         'robots'      => $preview ? 'noindex,nofollow' : null,
         'jsonld'      => [$posting, jsonld_breadcrumb($crumbs)],
     ]) ?>
-    <link rel="alternate" type="application/rss+xml" title="Yeniçeri Kitabevi Blog" href="/blog/rss">
+    <link rel="alternate" type="application/rss+xml" title="Kitapların Efendisi Blog" href="/blog/rss">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">

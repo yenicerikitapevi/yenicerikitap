@@ -42,7 +42,7 @@ if ($tagSlug !== '') {
     if ($tagName === '') $tagName = str_replace('-', ' ', $tagSlug);
 }
 
-$tagline = 'Okuma rehberleri, kitap listeleri ve sahaf köşesi: Yeniçeri Kitabevi blogu.';
+$tagline = 'Okuma rehberleri, kitap listeleri ve sahaf köşesi: Kitapların Efendisi blogu.';
 if ($cat) {
     $h1 = $cat['name'];
     $lead = $cat['description'] ?: $tagline;
@@ -86,7 +86,7 @@ track_view('blog');
         'next'        => $page < $pages_n ? $base . '?sayfa=' . ($page + 1) : null,
         'jsonld'      => [jsonld_breadcrumb($crumbs)],
     ]) ?>
-    <link rel="alternate" type="application/rss+xml" title="Yeniçeri Kitabevi Blog" href="/blog/rss">
+    <link rel="alternate" type="application/rss+xml" title="Kitapların Efendisi Blog" href="/blog/rss">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">

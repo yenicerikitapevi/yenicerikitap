@@ -1,5 +1,5 @@
 /*
- * Yeniçeri Kitabevi — NadirKitap yer imi aktarımı (nk/aktar.js)
+ * Kitapların Efendisi — NadirKitap yer imi aktarımı (nk/aktar.js)
  *
  * Yer imi bu betiği NadirKitap sayfasına (www.nadirkitap.com) yükler: window.__YNC = {t: anahtar, b: site adresi}.
  * Betik sağ üstte bir panel açar; sahafın kendi NadirKitap oturumuyla NadirKitap sayfalarını YALNIZCA GET ile okur
@@ -24,7 +24,7 @@
     return;
   }
   if (!cfg || !cfg.t || !cfg.b) {
-    alert('Aktarım düğmesi eksik ya da bozuk. Yeniçeri Satıcı Paneli > Yer imi sayfasından düğmeyi yeniden oluşturun.');
+    alert('Aktarım düğmesi eksik ya da bozuk. Kitapların Efendisi Satıcı Paneli > Yer imi sayfasından düğmeyi yeniden oluşturun.');
     return;
   }
 
@@ -109,12 +109,12 @@
 
   var box = el('div', FONT + 'box-sizing:border-box;width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:#fff;color:#1d2433;border:2px solid #e8590c;border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:left;');
   var head = el('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px;');
-  head.appendChild(el('div', FONT + 'font-weight:700;font-size:15px;color:#1f2a44;', 'kitapaktar · Yeniçeri Kitabevi'));
+  head.appendChild(el('div', FONT + 'font-weight:700;font-size:15px;color:#1f2a44;', 'kitapaktar · Kitapların Efendisi'));
   var xBtn = el('button', FONT + 'border:0;background:transparent;color:#5a6270;font-size:20px;line-height:1;cursor:pointer;padding:0 2px;', '×');
   xBtn.type = 'button'; xBtn.title = 'Kapat';
   head.appendChild(xBtn);
   box.appendChild(head);
-  var storeLine = el('div', FONT + 'font-size:13px;color:#5a6270;margin:0 0 10px;', 'Yeniçeri\'ye bağlanılıyor…');
+  var storeLine = el('div', FONT + 'font-size:13px;color:#5a6270;margin:0 0 10px;', 'Kitapların Efendisi\'ne bağlanılıyor…');
   box.appendChild(storeLine);
 
   function mkBtn(label, hint) {
@@ -214,7 +214,7 @@
   bClose.addEventListener('click', hide);
   xBtn.addEventListener('click', hide);
 
-  /* ---------- Yeniçeri sunucusu ---------- */
+  /* ---------- Kitapların Efendisi sunucusu ---------- */
   async function api(body) {
     var busy = 0, net = 0;
     for (;;) {
@@ -235,7 +235,7 @@
         dropAbort(opts);
         if (stopFlag) throw new StopSignal();
         if (net++ < 2) { log('Siteye bağlanılamadı, yeniden deneniyor…'); await sleep(3000); continue; }
-        throw new Fail('Yeniçeri sitesine ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.');
+        throw new Fail('Kitapların Efendisi sitesine ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.');
       }
       dropAbort(opts);
       if (r.status === 409 || (j && j.code === 'BUSY')) {
@@ -876,7 +876,7 @@
 
   async function hello() {
     setBusy(false);
-    storeLine.textContent = 'Yeniçeri\'ye bağlanılıyor…';
+    storeLine.textContent = 'Kitapların Efendisi\'ne bağlanılıyor…';
     stopFlag = false;
     try {
       var j = await api({ op: 'hello' });
@@ -889,7 +889,7 @@
     } catch (e) {
       store = null;
       storeLine.textContent = 'Bağlantı kurulamadı.';
-      say(e && e.message ? e.message : 'Yeniçeri sitesine bağlanılamadı.', 'error');
+      say(e && e.message ? e.message : 'Kitapların Efendisi sitesine bağlanılamadı.', 'error');
     }
     setBusy(false);
     refreshResume();

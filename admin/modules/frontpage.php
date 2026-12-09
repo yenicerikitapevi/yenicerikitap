@@ -10,7 +10,7 @@ $total_orders = db_fetch("SELECT COUNT(*) as cnt FROM orders")['cnt'] ?? 0;
 // Ciroya yalnızca ödemesi alınmış siparişler girer (ödeme bekleyen ve iptal edilenler hariç)
 $total_revenue = db_fetch("SELECT SUM(total_amount) as total FROM orders WHERE status NOT IN ('İptal', 'Ödeme Bekliyor')")['total'] ?? 0;
 
-// Kritik stok yalnızca Yeniçeri'nin kendi satıştaki kitapları (sahaf kitapları genelde tek nüsha; hepsi listelenince
+// Kritik stok yalnızca Kitapların Efendisi'nin kendi satıştaki kitapları (sahaf kitapları genelde tek nüsha; hepsi listelenince
 // sayfa onlarca MB olup paneli kilitliyordu). En fazla 30 satır gösterilir, toplam sayı ayrıca verilir.
 $critical_where = "b.store_id IS NULL AND b.is_active = 1 AND b.stock < 10";
 $critical_total = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b WHERE {$critical_where}")['cnt'] ?? 0);
@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
         <div class="card border-0 shadow-sm rounded-4 h-100">
             <div class="card-header bg-white border-0 pt-4 px-4 d-flex align-items-center justify-content-between">
                 <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-exclamation-triangle-fill text-danger"></i> Kritik Stoktaki Kitaplar (Yeniçeri, stok &lt; 10)
+                    <i class="bi bi-exclamation-triangle-fill text-danger"></i> Kritik Stoktaki Kitaplar (Kitapların Efendisi, stok &lt; 10)
                 </h5>
                 <span class="badge bg-danger text-white rounded-pill px-3 py-2"><?= $critical_total ?> Kitap</span>
             </div>

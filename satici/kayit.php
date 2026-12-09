@@ -169,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
-    <title>Sahaf Üyelik Başvurusu | Yeniçeri Kitabevi</title>
+    <title>Sahaf Üyelik Başvurusu | Kitapların Efendisi</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/style.css">
@@ -183,9 +183,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
     <div class="apply-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 44px; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 44px; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1">Sahaf Üyelik Başvurusu</h5>
-            <p class="text-muted fs-7 mb-0">Kitaplarınızı Yeniçeri Kitabevi'nde kendi dükkânınızla satın</p>
+            <p class="text-muted fs-7 mb-0">Kitaplarınızı Kitapların Efendisi'nde kendi dükkânınızla satın</p>
         </div>
 
         <?php if ($done): ?>

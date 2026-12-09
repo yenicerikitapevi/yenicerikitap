@@ -22,7 +22,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>Fatura #<?= e($order['order_number']) ?> | Yeniçeri Kitabevi</title>
+    <title>Fatura #<?= e($order['order_number']) ?> | Kitapların Efendisi</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { background: #fff; color: #000; font-size: 14px; }
@@ -42,7 +42,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
         <div class="invoice-box">
             <div class="row align-items-center mb-4">
                 <div class="col-6">
-                    <img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 48px; object-fit: contain;" class="mb-2">
+                    <img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 48px; object-fit: contain;" class="mb-2">
                     <p class="text-muted mb-0"><?= e(setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara')) ?><br>Tel: <?= e(setting('site_phone', '0312 245 00 00')) ?></p>
                 </div>
                 <div class="col-6 text-end">
@@ -96,7 +96,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
 
             <div class="row">
                 <div class="col-6">
-                    <p class="text-muted fs-7">Yeniçeri Kitabevi'ni tercih ettiğiniz için teşekkür ederiz.<br>Ankara / Etimesgut şubemizden sevgilerle.</p>
+                    <p class="text-muted fs-7">Kitapların Efendisi'ni tercih ettiğiniz için teşekkür ederiz.<br>Ankara / Etimesgut şubemizden sevgilerle.</p>
                 </div>
                 <div class="col-6 text-end">
                     <table class="table table-sm table-borderless">

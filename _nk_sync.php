@@ -5,7 +5,7 @@
  * Bu motor:
  * 1. Sahafın NadirKitap mağazasındaki aktif kitapları tarar.
  * 2. NadirKitap'ta artık bulunmayan (satılmış veya silinmiş) kitapları otomatik olarak
- *    Yeniçeri Kitabevi'ndeki sahaf sayfasından düşürür (stok = 0, is_active = 0 yapar ve vitrinden kaldırır).
+ *    Kitapların Efendisi'ndeki sahaf sayfasından düşürür (stok = 0, is_active = 0 yapar ve vitrinden kaldırır).
  * 3. NadirKitap'a yeni eklenen kitapları sahafın dükkânına kaydeder.
  * 4. Fiyatı değişen mevcut kitapları güncel tutar.
  */

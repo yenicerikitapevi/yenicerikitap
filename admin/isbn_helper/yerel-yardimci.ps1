@@ -1,4 +1,4 @@
-# Yeniçeri Kitabevi – ISBN yerel yardımcı
+# Kitapların Efendisi – ISBN yerel yardımcı
 # D&R ve Kitapyurdu bulut sunucusundan gelen istekleri engelliyor. Bu yardımcı yöneticinin bilgisayarında çalışır;
 # panel (ISBN ile otomatik doldur) bu iki sitenin sayfalarını bilgisayarın kendi internetinden indirtir, ayrıştırma sunucuda yapılır.
 #  - Yalnızca 127.0.0.1 üzerinden, yalnızca sitenin kendi adresinden gelen isteklere cevap verir
@@ -83,7 +83,7 @@ try {
 }
 
 Write-Host ''
-Write-Host '  Yeniçeri Kitabevi – ISBN yerel yardımcı çalışıyor.' -ForegroundColor Green
+Write-Host '  Kitapların Efendisi – ISBN yerel yardımcı çalışıyor.' -ForegroundColor Green
 Write-Host '  Panelde "ISBN ile otomatik doldur" D&R ve Kitapyurdu fiyatlarını bu bilgisayar üzerinden alacak.'
 Write-Host '  Kitap eklerken bu pencere açık kalsın; işiniz bitince kapatabilirsiniz.'
 Write-Host ''

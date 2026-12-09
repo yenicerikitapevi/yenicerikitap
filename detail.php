@@ -196,7 +196,7 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                                 <a href="magaza.php?s=<?= urlencode($book['store_slug'] ?? '') ?>" class="btn btn-sm btn-outline-dark rounded-pill">Mağazaya Git</a>
                             </div>
                         <?php else: ?>
-                            <div class="fw-bold"><i class="bi bi-patch-check-fill text-danger me-1"></i>Yeniçeri Kitabevi</div>
+                            <div class="fw-bold"><i class="bi bi-patch-check-fill text-danger me-1"></i>Kitapların Efendisi</div>
                             <div class="fs-8 text-muted">Etimesgut / Ankara • Kitap kendi stoğumuzdan gönderilir</div>
                         <?php endif; ?>
                         <button type="button" class="btn btn-sm btn-outline-danger w-100 mt-2 rounded-pill" data-bs-toggle="modal" data-bs-target="#soruModal"><i class="bi bi-chat-dots me-1"></i>Satıcıya soru sor</button>

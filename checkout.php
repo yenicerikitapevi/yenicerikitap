@@ -237,7 +237,7 @@ track_view('checkout');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?= seo_head(['title' => seo_title('Sipariş ve Ödeme'), 'description' => seo_description('Yeniçeri Kitabevi güvenli ödeme sayfası.'), 'canonical' => 'checkout.php', 'robots' => 'noindex,nofollow']) ?>
+    <?= seo_head(['title' => seo_title('Sipariş ve Ödeme'), 'description' => seo_description('Kitapların Efendisi güvenli ödeme sayfası.'), 'canonical' => 'checkout.php', 'robots' => 'noindex,nofollow']) ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="<?= asset_v('assets/css/style.css') ?>">
@@ -246,7 +246,7 @@ track_view('checkout');
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
             </a>
             <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 rounded-pill font-bold"><i class="bi bi-shield-lock-fill me-1"></i> 256-Bit SSL Güvenli Ödeme</span>
         </div>

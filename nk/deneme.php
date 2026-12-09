@@ -21,7 +21,7 @@ $bookmarklet = 'javascript:' . rawurlencode($src);
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Aktarım Denemesi · Yeniçeri Kitabevi</title>
+<title>Aktarım Denemesi · Kitapların Efendisi</title>
 <style>
   :root{--bg:#f5f6f8;--card:#fff;--ink:#1d2433;--muted:#5a6270;--line:#e3e6eb;--red:#c8102e;--navy:#1f2a44}
   *{box-sizing:border-box}

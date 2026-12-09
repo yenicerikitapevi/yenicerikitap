@@ -40,7 +40,7 @@ $bimg_runs = db_fetch_all("SELECT run_id, COUNT(*) AS books, MIN(created_at) AS 
             <div class="col-lg-3">
                 <label class="form-label fw-semibold fs-7" for="bimgScope">Hangi kitaplar</label>
                 <select id="bimgScope" class="form-select">
-                    <option value="yeniceri">Yeniçeri Kitabevi kitapları</option>
+                    <option value="yeniceri">Kitapların Efendisi kitapları</option>
                     <?php foreach ($bimg_stores as $s): ?><option value="store:<?= (int)$s['id'] ?>"><?= e($s['name']) ?> (sahaf)</option><?php endforeach; ?>
                     <option value="all">Tüm kitaplar</option>
                 </select>

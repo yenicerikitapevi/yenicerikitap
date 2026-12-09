@@ -1,6 +1,6 @@
 <?php
 /**
- * SİTE İÇİ MESAJLAŞMA: müşteri ürün sayfasından satıcıya (sahaf ya da Yeniçeri Kitabevi) soru sorar.
+ * SİTE İÇİ MESAJLAŞMA: müşteri ürün sayfasından satıcıya (sahaf ya da Kitapların Efendisi) soru sorar.
  *  - Sahaf sorusu Satıcı Paneli → Mesajlar'da, Yeniçeri sorusu Yönetim → Mesajlar'da görünür ve oradan yanıtlanır.
  *  - Yanıt müşteriye e-postayla gider; üye müşteri Hesabım → Sorularım'da da görür.
  *  - Müşterinin e-posta adresi satıcıya gösterilmez (yanıt site üzerinden gider).
@@ -57,7 +57,7 @@ function bq_read_badge($read_at, $who) {
     return '<span class="text-muted fs-8" title="Henüz okunmadı"><i class="bi bi-check2"></i> Gönderildi, ' . e(mb_strtolower($who, 'UTF-8')) . ' henüz okumadı</span>';
 }
 
-/** Okunmamış soru sayısı: $store_id null → Yeniçeri Kitabevi'ne gelenler */
+/** Okunmamış soru sayısı: $store_id null → Kitapların Efendisi'ne gelenler */
 function bq_unread_count($store_id) {
     $row = $store_id === null
         ? db_fetch("SELECT COUNT(*) AS c FROM book_questions WHERE store_id IS NULL AND reply IS NULL")

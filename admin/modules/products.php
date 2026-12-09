@@ -459,7 +459,7 @@ if (($action === 'add' || $action === 'edit') && $edit_id > 0) {
                     <div class="col-md-4">
                         <label class="form-label fw-semibold fs-7">Alt Dükkan (Satıcı)</label>
                         <select name="store_id" class="form-select">
-                            <option value="">-- Ana Mağaza (Yeniçeri Kitabevi) --</option>
+                            <option value="">-- Ana Mağaza (Kitapların Efendisi) --</option>
                             <?php foreach ($stores_all as $st): ?>
                                 <option value="<?= $st['id'] ?>" <?= ($book_data['store_id'] ?? $form_defaults['store_id'] ?? 0) == $st['id'] ? 'selected' : '' ?>>
                                     <?= e($st['name']) ?>
@@ -566,7 +566,7 @@ if (($action === 'add' || $action === 'edit') && $edit_id > 0) {
         $where[] = "b.store_id = ?";
         $params[] = $store_filter;
     } elseif ($store_filter === -1) {
-        $where[] = "b.store_id IS NULL"; // yalnızca Yeniçeri Kitabevi'nin kendi kitapları
+        $where[] = "b.store_id IS NULL"; // yalnızca Kitapların Efendisi'nin kendi kitapları
     }
 
     $where_sql = implode(' AND ', $where);
@@ -606,7 +606,7 @@ if (($action === 'add' || $action === 'edit') && $edit_id > 0) {
                 <div class="col-md-3">
                     <select name="store_id" class="form-select bg-light">
                         <option value="0">Tüm Dükkanlar</option>
-                        <option value="-1" <?= $store_filter === -1 ? 'selected' : '' ?>>Yeniçeri Kitabevi (kendi kitaplarımız)</option>
+                        <option value="-1" <?= $store_filter === -1 ? 'selected' : '' ?>>Kitapların Efendisi (kendi kitaplarımız)</option>
                         <?php foreach ($stores_all as $st): ?>
                             <option value="<?= $st['id'] ?>" <?= $store_filter == $st['id'] ? 'selected' : '' ?>>Alt Dükkan: <?= e($st['name']) ?></option>
                         <?php endforeach; ?>

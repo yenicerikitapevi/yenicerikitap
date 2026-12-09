@@ -101,7 +101,7 @@ $orders = db_fetch_all("SELECT o.*, u.name as customer_name, u.email as customer
                         WHERE {$where} 
                         ORDER BY o.created_at DESC", $params);
 
-// Siparişlerin kitapları (tek sorgu): ad, ISBN, raf kodu, satıcı (Yeniçeri / sahaf)
+// Siparişlerin kitapları (tek sorgu): ad, ISBN, raf kodu, satıcı (Kitapların Efendisi / sahaf)
 $items_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
@@ -202,7 +202,7 @@ if ($orders) {
                                     <a href="fatura.php?id=<?= $o['id'] ?>" target="_blank" class="btn btn-sm btn-outline-dark">
                                         <i class="bi bi-printer-fill me-1"></i> Fatura
                                     </a>
-                                    <a href="etiket.php?id=<?= $o['id'] ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Kargo adres etiketi (Yeniçeri'nin kitapları)">
+                                    <a href="etiket.php?id=<?= $o['id'] ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Kargo adres etiketi (Kitapların Efendisi'nin kitapları)">
                                         <i class="bi bi-tag-fill me-1"></i> Etiket
                                     </a>
                                 </td>
@@ -245,7 +245,7 @@ if ($orders) {
                                                                     <?php if (!empty($it['store_name'])): ?>
                                                                         <span class="badge bg-warning text-dark"><?= e($it['store_name']) ?></span><?= !empty($it['store_phone']) ? '<div class="text-muted">' . e($it['store_phone']) . '</div>' : '' ?>
                                                                     <?php else: ?>
-                                                                        <span class="badge bg-dark">Yeniçeri</span>
+                                                                        <span class="badge bg-dark">Kitapların Efendisi</span>
                                                                     <?php endif; ?>
                                                                     <?php if (!empty($it['shelf_code'])): ?><div class="mt-1"><span class="badge bg-light text-dark border"><i class="bi bi-archive me-1"></i><?= e($it['shelf_code']) ?></span></div><?php endif; ?>
                                                                 </td>

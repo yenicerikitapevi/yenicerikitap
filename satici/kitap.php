@@ -139,7 +139,7 @@ if (!$book && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     <nav class="bg-dark text-white py-2 mb-4 shadow">
         <div class="container-xl d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 30px;"></span>
+                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 30px;"></span>
                 <div class="fw-bold"><i class="bi bi-shop text-danger me-1"></i><?= e($store['name']) ?></div>
             </div>
             <a href="index.php" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Kitaplarım</a>

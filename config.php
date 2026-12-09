@@ -1,21 +1,13 @@
 <?php
 /**
- * YENİÇERİ KİTABEVİ - ÇEKİRDEK KONFİGÜRASYON VE GÜVENLİK KÜTÜPHANESİ
+ * KİTAPLARIN EFENDİSİ - ÇEKİRDEK KONFİGÜRASYON VE GÜVENLİK KÜTÜPHANESİ
  * Platform: Native PHP (OOP / Modular PDO Connection)
  */
 
 $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
 
-// NK_NO_SESSION: çerez/oturum kullanmayan uç noktalar (ör. nk/api.php) bu sabiti tanımlayıp oturum açtırmaz
-if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
-    // Oturum çerezi JavaScript'ten okunamaz ve başka sitelerden gelen POST isteklerinde gönderilmez (CSRF koruması)
-    session_set_cookie_params([
-        'httponly' => true,
-        'secure'   => $is_https,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+// Oturum (session_start) veritabanı açıldıktan ve eski alan adı yönlendirmesi denetlendikten SONRA başlatılır (aşağıda,
+// "ESKİ ALAN ADI YÖNLENDİRMESİ" bölümünün hemen ardından): yönlendirilen ziyaretçi için boş oturum açılmaz.
 
 // 1. VERİTABANI AYARLARI (MySQL & Fallback SQLite)
 // Değerler ortam değişkenlerinden okunur (Render panelinden ayarlanır), yoksa yerel varsayılanlar kullanılır.
@@ -33,7 +25,7 @@ define('UPLOAD_DIR', getenv('UPLOAD_DIR') ?: (getenv('SQLITE_PATH') ? dirname(ge
 $protocol = $is_https ? 'https://' : 'http://';
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8000';
 define('SITE_URL', $protocol . $host);
-define('APP_NAME', 'Yeniçeri Kitabevi');
+define('APP_NAME', 'Kitapların Efendisi');
 
 global $pdo;
 
@@ -214,11 +206,11 @@ function nk_client_log_dir() {
 }
 
 /**
- * Site ayarlarını (settings tablosu) bir kez okuyup döndürür
+ * Site ayarlarını (settings tablosu) bir kez okuyup döndürür ($refresh = true: önbellek veritabanından yeniden okunur)
  */
-function get_settings() {
+function get_settings($refresh = false) {
     static $settings = null;
-    if ($settings === null) {
+    if ($settings === null || $refresh) {
         $settings = [];
         foreach (db_fetch_all("SELECT setting_key, setting_value FROM settings") as $row) {
             $settings[$row['setting_key']] = $row['setting_value'];
@@ -659,12 +651,12 @@ function init_sqlite_db($db) {
         (2, 2, 'EFT / Havale', 165.00, 'Bekliyor', 'Ziraat Bankası Havale Bekleniyor');");
 
     $db->exec("INSERT INTO action_logs (id, user_id, action, target_module, target_id, ip_address, details) VALUES
-        (1, 1, 'Sistem Başlatıldı', 'System', 1, '127.0.0.1', 'Yeniçeri Kitabevi veritabanı başarıyla başlatıldı ve örneklendi.');");
+        (1, 1, 'Sistem Başlatıldı', 'System', 1, '127.0.0.1', 'Kitapların Efendisi veritabanı başarıyla başlatıldı ve örneklendi.');");
 
     $db->exec("INSERT INTO settings (setting_key, setting_value) VALUES
-        ('site_title', 'Yeniçeri Kitabevi | Kitabın Güvenli ve Hızlı Adresi'),
-        ('site_description', 'Binlerce roman, tarih, klasikler ve çocuk kitapları avantajlı fiyatlarla Yeniçeri Kitabevi Etimesgut Ankara şubesinde.'),
-        ('site_email', 'iletisim@yenicerikitabevi.com'),
+        ('site_title', 'Kitapların Efendisi | Kitabın Güvenli ve Hızlı Adresi'),
+        ('site_description', 'Binlerce roman, tarih, klasikler ve çocuk kitapları avantajlı fiyatlarla Kitapların Efendisi Etimesgut Ankara şubesinde.'),
+        ('site_email', 'iletisim@kitaplarinefendisi.com'),
         ('site_phone', '0312 245 00 00'),
         ('site_whatsapp', '0555 000 00 00'),
         ('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara'),
@@ -673,7 +665,9 @@ function init_sqlite_db($db) {
         ('payment_merchant_id', ''),
         ('payment_api_key', ''),
         ('payment_merchant_salt', ''),
-        ('paytr_test_mode', '1');");
+        ('paytr_test_mode', '1'),
+        ('domain_redirect', '0'),
+        ('brand_migrated_v1', '1');");
 }
 
 // Tek seferlik göç: stores.plain_hint içindeki açık şifreler temizlenir (sütun silinmez).
@@ -716,6 +710,138 @@ try {
         }
     }
 } catch (Throwable $ignore_ph) {}
+
+// ---------------------------------------------------------------------------
+// MARKA DEĞİŞİKLİĞİ (Yeniçeri Kitabevi → Kitapların Efendisi, yenicerikitabevi.com → kitaplarinefendisi.com)
+// ---------------------------------------------------------------------------
+const BRAND_OLD_HOSTS = ['yenicerikitabevi.com', 'www.yenicerikitabevi.com'];
+const BRAND_NEW_ORIGIN = 'https://kitaplarinefendisi.com';
+
+/**
+ * Bir ayar değerindeki eski marka adını yenisiyle değiştirir; değişiklik yoksa ya da anahtar
+ * dokunulmaması gereken bir anahtarsa (SMTP, parola, gizli anahtar, PayTR mağaza bilgileri, gönderen adresi) null döner.
+ * $domains true ise eski alan adındaki adresler de (http(s):// ile ya da düz "yenicerikitabevi.com/...") yeni alan adına çevrilir;
+ * bu yalnızca "eski adresi yönlendir" açıldığında yapılır (yeni alan adı siteyi açmadan bağlantılar kırılmasın).
+ * E-posta adresleri (site_email, order_notify_email, siparis@... vb.) hiçbir zaman değiştirilmez: yeni alan adında posta kutusu
+ * kurulmadan değişirse sipariş bildirimleri ve müşteri yanıtları kaybolur; yönetici Site Ayarları'ndan kendisi değiştirir.
+ */
+function brand_migrate_value($key, $value, $domains = false) {
+    $key = (string)$key;
+    $value = (string)$value;
+    if ($value === '' || preg_match('/^smtp_|^mail_from_email$|email|pass|secret|merchant|api_?key|key$|salt|token|^sec_/i', $key)) {
+        return null;
+    }
+    $new = strtr($value, [
+        'Yeniçeri Kitabevi' => 'Kitapların Efendisi',
+        'YENİÇERİ KİTABEVİ' => 'KİTAPLARIN EFENDİSİ',
+    ]);
+    if ($domains) {
+        // Adreslerde alan adı; "@" ile başlayan e-posta alan adları değişmez
+        $new = preg_replace('#(https?://)(?:www\.)?yenicerikitabevi\.com\b#i', '$1kitaplarinefendisi.com', $new);
+        $new = preg_replace('#(?<![@\w.\-/])(?:www\.)?yenicerikitabevi\.com\b#i', 'kitaplarinefendisi.com', $new);
+    }
+    return $new === $value ? null : $new;
+}
+
+/** Ayar bayrağını '1' yapar (satır yoksa ekler). */
+function brand_set_flag($flag) {
+    if (db_fetch("SELECT id FROM settings WHERE setting_key = ?", [$flag])) {
+        db_query("UPDATE settings SET setting_value = '1' WHERE setting_key = ?", [$flag]);
+    } else {
+        db_query("INSERT INTO settings (setting_key, setting_value) VALUES (?, '1')", [$flag]);
+    }
+}
+
+/** Ayarlar tablosunu brand_migrate_value ile bir kez günceller. Değişen anahtar sayısını döndürür. */
+function brand_migrate_rows($flag, $domains) {
+    $changed = 0;
+    foreach (db_fetch_all("SELECT setting_key, setting_value FROM settings") as $row) {
+        $new = brand_migrate_value($row['setting_key'], $row['setting_value'], $domains);
+        if ($new !== null) {
+            db_query("UPDATE settings SET setting_value = ? WHERE setting_key = ?", [$new, $row['setting_key']]);
+            $changed++;
+        }
+    }
+    brand_set_flag($flag);
+    get_settings(true); // bu istekte de yeni değerler okunsun
+    return $changed;
+}
+
+/**
+ * Ayarlar tablosundaki eski marka adını bir kez günceller (bayrak: brand_migrated_v1); kayıtlı yapay zekâ blog yazılarının
+ * yazar adı da güncellenir. Alan adları ve e-posta adresleri bu adımda değişmez. Değişen ayar sayısını döndürür.
+ */
+function brand_migrate_settings() {
+    if (setting('brand_migrated_v1', '') === '1') {
+        return 0;
+    }
+    try {
+        db_query("UPDATE blog_posts SET author_name = REPLACE(author_name, 'Yeniçeri Kitabevi', 'Kitapların Efendisi') WHERE author_name LIKE '%Yeniçeri Kitabevi%'");
+    } catch (Throwable $ignore_blog) {} // blog tablosu henüz yoksa güncellenecek yazı da yoktur
+    return brand_migrate_rows('brand_migrated_v1', false);
+}
+
+/**
+ * "Eski adresi yönlendir" (domain_redirect) açıkken ayarlardaki eski alan adı adreslerini bir kez yeni alan adına çevirir
+ * (bayrak: brand_migrated_domain_v1). Yönlendirme kapalıyken hiçbir şey yapmaz. Değişen ayar sayısını döndürür.
+ */
+function brand_migrate_domains() {
+    if (setting('domain_redirect', '0') !== '1' || setting('brand_migrated_domain_v1', '') === '1') {
+        return 0;
+    }
+    return brand_migrate_rows('brand_migrated_domain_v1', true);
+}
+
+try {
+    brand_migrate_settings();
+    brand_migrate_domains();
+} catch (Throwable $ignore_brand) {} // settings tablosu yoksa ya da yazılamıyorsa site yine açılır, bir sonraki istekte yeniden denenir
+
+/**
+ * ESKİ ALAN ADI YÖNLENDİRMESİ — saf karar fonksiyonu (birim testli: tests/domain_move_test.php).
+ * Ayar açıksa ($enabled), istek eski alan adına (www'lu ya da www'suz) GET/HEAD ile geliyorsa ve makine uç noktalarından
+ * biri değilse (aktarım uygulaması /api/, yer imi /nk/, PayTR bildirimi /paytr_callback.php) 301 hedefini, değilse null döndürür.
+ */
+function domain_redirect_target($enabled, $host, $method, $uri) {
+    if (!$enabled) return null;
+    $host = strtolower(trim((string)$host));
+    $host = preg_replace('/:\d+$/', '', $host);
+    $host = rtrim($host, '.');
+    if (!in_array($host, BRAND_OLD_HOSTS, true)) return null;
+    if (!in_array(strtoupper((string)$method), ['GET', 'HEAD'], true)) return null;
+    $uri = (string)$uri;
+    if ($uri === '' || $uri[0] !== '/' || preg_match('/[\r\n]/', $uri)) $uri = '/'; // ör. mutlak biçimli istek satırı: yalnızca köke gider
+    $path = rawurldecode((string)strtok($uri, '?'));
+    $path = preg_replace('#/+#', '/', $path);
+    foreach (['/api/', '/nk/'] as $prefix) {
+        if (strncmp($path . '/', $prefix, strlen($prefix)) === 0) return null; // /api ve /api/... (aynısı /nk)
+    }
+    if (strncmp($path, '/paytr_callback.php', 19) === 0) return null;
+    return BRAND_NEW_ORIGIN . $uri;
+}
+
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    $dr_target = null;
+    try {
+        $dr_target = domain_redirect_target(setting('domain_redirect', '0') === '1', $_SERVER['HTTP_HOST'] ?? '', $_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
+    } catch (Throwable $ignore_dr) {}
+    if ($dr_target !== null) {
+        header('Location: ' . $dr_target, true, 301);
+        header('Cache-Control: public, max-age=3600');
+        exit;
+    }
+}
+
+// Oturum: NK_NO_SESSION tanımlayan uç noktalar (ör. nk/api.php) oturum açtırmaz
+if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
+    // Oturum çerezi JavaScript'ten okunamaz ve başka sitelerden gelen POST isteklerinde gönderilmez (CSRF koruması)
+    session_set_cookie_params([
+        'httponly' => true,
+        'secure'   => $is_https,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
 
 require_once __DIR__ . '/_paytr.php';
 

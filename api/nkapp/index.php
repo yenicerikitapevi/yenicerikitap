@@ -1,6 +1,6 @@
 <?php
 /**
- * YENİÇERİ KİTABEVİ - Alt Dükkan & NadirKitap Aktarım API Uç Noktası
+ * KİTAPLARIN EFENDİSİ - Alt Dükkan & NadirKitap Aktarım API Uç Noktası
  * Desteklenen rotalar:
  *   POST /api/nkapp/conn
  *   GET  /api/nkapp/store-info

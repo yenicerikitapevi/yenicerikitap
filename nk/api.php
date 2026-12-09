@@ -129,7 +129,7 @@ try {
 
 $store = $token !== '' ? nk_token_verify($token) : null;
 if (!$store) {
-    nkb_fail(401, 'TOKEN', 'Yer imi anahtarı geçersiz, süresi dolmuş ya da iptal edilmiş. Yeniçeri Kitabevi Satıcı Paneli > "Yer İmi Düğmesi" sayfasından yeni düğme oluşturup eskisinin yerine ekleyin.');
+    nkb_fail(401, 'TOKEN', 'Yer imi anahtarı geçersiz, süresi dolmuş ya da iptal edilmiş. Kitapların Efendisi Satıcı Paneli > "Yer İmi Düğmesi" sayfasından yeni düğme oluşturup eskisinin yerine ekleyin.');
 }
 $store_id = (int)$store['id'];
 $store_name = (string)$store['name'];

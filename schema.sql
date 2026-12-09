@@ -1,5 +1,5 @@
 -- ============================================================
--- YENİÇERİ KİTABEVİ - UÇTAN UCA KİTAP E-TİCARET PLATFORMU SCHEMAS
+-- KİTAPLARIN EFENDİSİ - UÇTAN UCA KİTAP E-TİCARET PLATFORMU SCHEMAS
 -- Database Engine: MySQL / MariaDB (InnoDB)
 -- ============================================================
 
@@ -273,12 +273,12 @@ INSERT INTO transactions (id, order_id, transaction_type, amount, status, gatewa
 (2, 2, 'EFT / Havale', 165.00, 'Bekliyor', 'Ziraat Bankası Havale Bildirimi Bekleniyor');
 
 INSERT INTO action_logs (id, user_id, action, target_module, target_id, ip_address, details) VALUES
-(1, 1, 'Sistem Başlatıldı', 'System', 1, '127.0.0.1', 'Yeniçeri Kitabevi veritabanı başarıyla başlatıldı.');
+(1, 1, 'Sistem Başlatıldı', 'System', 1, '127.0.0.1', 'Kitapların Efendisi veritabanı başarıyla başlatıldı.');
 
 INSERT INTO settings (setting_key, setting_value) VALUES
-('site_title', 'Yeniçeri Kitabevi | Kitabın Güvenli ve Hızlı Adresi'),
-('site_description', 'Binlerce roman, tarih, klasikler ve çocuk kitapları avantajlı fiyatlarla Yeniçeri Kitabevi Etimesgut Ankara şubesinde.'),
-('site_email', 'iletisim@yenicerikitabevi.com'),
+('site_title', 'Kitapların Efendisi | Kitabın Güvenli ve Hızlı Adresi'),
+('site_description', 'Binlerce roman, tarih, klasikler ve çocuk kitapları avantajlı fiyatlarla Kitapların Efendisi Etimesgut Ankara şubesinde.'),
+('site_email', 'iletisim@kitaplarinefendisi.com'),
 ('site_phone', '0312 245 00 00'),
 ('site_whatsapp', '0555 000 00 00'),
 ('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara'),

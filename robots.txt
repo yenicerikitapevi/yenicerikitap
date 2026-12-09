@@ -1,4 +1,4 @@
-# Yeniçeri Kitabevi
+# Kitapların Efendisi
 User-agent: *
 Allow: /
 # Sepet, ödeme, hesap ve yönetim

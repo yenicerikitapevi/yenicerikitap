@@ -90,11 +90,11 @@ track_view('store', null, $store['id'] ?? null);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php
     if ($store) {
-        $m_head = ['title' => seo_title($store['name'] . ' - Sahaf'), 'description' => seo_description(trim(($store['description'] ?: $store['name'] . ' sahaf kitapları') . ($store['city'] ? ', ' . $store['city'] : '') . '. İkinci el ve nadir kitaplar Yeniçeri Kitabevi\'nde.')), 'canonical' => 'magaza.php?s=' . rawurlencode($store['slug']) . ((int)($_GET['page'] ?? 1) > 1 ? '&page=' . (int)$_GET['page'] : '')];
+        $m_head = ['title' => seo_title($store['name'] . ' - Sahaf'), 'description' => seo_description(trim(($store['description'] ?: $store['name'] . ' sahaf kitapları') . ($store['city'] ? ', ' . $store['city'] : '') . '. İkinci el ve nadir kitaplar Kitapların Efendisi\'nde.')), 'canonical' => 'magaza.php?s=' . rawurlencode($store['slug']) . ((int)($_GET['page'] ?? 1) > 1 ? '&page=' . (int)$_GET['page'] : '')];
         if (($_GET['q'] ?? '') !== '' || !empty($_GET['cat']) || !empty($_GET['sort'])) $m_head['robots'] = 'noindex,follow';
         $m_head['jsonld'] = [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', 'magaza.php'], [$store['name'], null]])];
     } else {
-        $m_head = ['title' => seo_title('Alt Dükkanlar & Sahaflar'), 'description' => seo_description('Yeniçeri Kitabevi\'ndeki sahaflar: ikinci el, nadir ve eski basım kitaplar tek adreste. Sahaf vitrinlerini keşfedin.'), 'canonical' => 'magaza.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', null]])]];
+        $m_head = ['title' => seo_title('Alt Dükkanlar & Sahaflar'), 'description' => seo_description('Kitapların Efendisi\'ndeki sahaflar: ikinci el, nadir ve eski basım kitaplar tek adreste. Sahaf vitrinlerini keşfedin.'), 'canonical' => 'magaza.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', null]])]];
     }
     echo seo_head($m_head);
     ?>
@@ -108,7 +108,7 @@ track_view('store', null, $store['id'] ?? null);
 <body class="store">
     <div class="top-bar py-2 border-bottom border-dark">
         <div class="container d-flex align-items-center justify-content-between">
-            <div><i class="bi bi-shop text-danger me-1"></i> Yeniçeri Kitabevi — Sahaf & Alt Dükkan Platformu</div>
+            <div><i class="bi bi-shop text-danger me-1"></i> Kitapların Efendisi — Sahaf & Alt Dükkan Platformu</div>
             <div class="d-flex gap-3">
                 <a href="magaza.php" class="text-white text-decoration-none"><i class="bi bi-grid me-1"></i> Tüm Alt Dükkanlar</a>
                 <a href="index.php" class="text-white text-decoration-none"><i class="bi bi-house-door me-1"></i> Anasayfa</a>
@@ -125,7 +125,7 @@ track_view('store', null, $store['id'] ?? null);
     <header class="bg-white py-3 border-bottom shadow-sm sticky-top">
         <div class="container d-flex align-items-center justify-content-between gap-3">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
             </a>
             <?php if ($store): ?>
                 <form action="magaza.php" method="GET" class="flex-grow-1 d-none d-md-block" style="max-width: 520px;">
@@ -326,7 +326,7 @@ track_view('store', null, $store['id'] ?? null);
             <div class="text-center max-w-xl mx-auto mb-5">
                 <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-2 font-bold mb-2"><i class="bi bi-shop me-1"></i> Sahaf & Satıcı Mağazaları</span>
                 <h1 class="fw-extrabold text-dark">Alt Dükkanlar & Sahaflar</h1>
-                <p class="text-muted">Yeniçeri Kitabevi bünyesinde satış yapan anlaşmalı sahaflar ve özel koleksiyon dükkanları.</p>
+                <p class="text-muted">Kitapların Efendisi bünyesinde satış yapan anlaşmalı sahaflar ve özel koleksiyon dükkanları.</p>
             </div>
 
             <div class="row g-4">

@@ -4,12 +4,21 @@
  * - Okunabilir adresler: /kitap/{slug}, /kategori/{slug}, /yazar/{slug} (Türkçe karakterler dönüştürülür)
  * - Slug değişince eski slug saklanır (slug_redirects) ve eski adres 301 ile yeni adrese gider
  * - Sayfa başlığı (≤60), açıklama (140–160), canonical, Open Graph / Twitter Card, favicon ve JSON-LD üretimi
- * Kanonik alan adı CANONICAL_URL ortam değişkeninden okunur (varsayılan https://yenicerikitabevi.com).
+ * Kanonik alan adı CANONICAL_URL ortam değişkeninden okunur. Tanımlı değilse Site Ayarları'ndaki "eski adresi yeni adrese
+ * yönlendir" (domain_redirect) ayarına göre seçilir: açıksa https://kitaplarinefendisi.com, kapalıysa https://yenicerikitabevi.com
+ * (yeni alan adı siteyi açmadan Google'a yeni adres bildirilmesin diye).
  */
 if (!defined('SITE_URL')) exit;
 
-define('CANONICAL_URL', rtrim(getenv('CANONICAL_URL') ?: 'https://yenicerikitabevi.com', '/'));
-define('SEO_BRAND', 'Yeniçeri Kitabevi');
+function seo_default_canonical($env, $redirect_on) {
+    $env = trim((string)$env);
+    if ($env !== '') return rtrim($env, '/');
+    return $redirect_on ? 'https://kitaplarinefendisi.com' : 'https://yenicerikitabevi.com';
+}
+define('CANONICAL_URL', seo_default_canonical(getenv('CANONICAL_URL'), (function () {
+    try { return setting('domain_redirect', '0') === '1'; } catch (Throwable $e) { return false; }
+})()));
+define('SEO_BRAND', 'Kitapların Efendisi');
 
 // --- Şema: slug ve SEO alanları (mevcut veritabanlarına eklenir) ---
 (function () {
@@ -167,7 +176,7 @@ function seo_description($text, $filler = '') {
     if ($t !== '' && !preg_match('/[.!?…]$/u', $t)) {
         $t .= '.';
     }
-    $extras = array_filter([$filler, 'Yeniçeri Kitabevi\'nde uygun fiyat, hızlı kargo ve güvenli ödeme.', 'Ankara Etimesgut şubemiz ve online mağazamızda.', 'Binlerce kitap sizi bekliyor.', 'Hızlı kargo.']);
+    $extras = array_filter([$filler, 'Kitapların Efendisi\'nde uygun fiyat, hızlı kargo ve güvenli ödeme.', 'Ankara Etimesgut şubemiz ve online mağazamızda.', 'Binlerce kitap sizi bekliyor.', 'Hızlı kargo.']);
     foreach (array_unique($extras) as $x) {
         if ($len($t) >= 140) break;
         if ($len(trim($t . ' ' . $x)) <= 160) $t = trim($t . ' ' . $x);
@@ -186,7 +195,7 @@ function book_meta_description($b) {
     if ($summary !== '') {
         $parts .= '. ' . $summary;
     }
-    return seo_description($parts, (!empty($b['condition_text']) ? 'Kondisyon: ' . $b['condition_text'] . '. ' : '') . 'Yeniçeri Kitabevi\'nde hızlı kargo ve güvenli ödemeyle.');
+    return seo_description($parts, (!empty($b['condition_text']) ? 'Kondisyon: ' . $b['condition_text'] . '. ' : '') . 'Kitapların Efendisi\'nde hızlı kargo ve güvenli ödemeyle.');
 }
 
 // --- <head> çıktısı ---

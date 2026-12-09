@@ -1,6 +1,6 @@
 <?php
 /**
- * YENİÇERİ KİTABEVİ - MÜŞTERİ VİTRİNI (STOREFRONT) HOMEPAGE
+ * KİTAPLARIN EFENDİSİ - MÜŞTERİ VİTRİNI (STOREFRONT) HOMEPAGE
  */
 require_once __DIR__ . '/config.php';
 
@@ -11,7 +11,7 @@ foreach ($settings_rows as $row) {
 }
 
 
-// Ana sayfa yalnızca Yeniçeri Kitabevi'nin kendi kitaplarını gösterir; sahaf kitapları kendi vitrin sayfalarında
+// Ana sayfa yalnızca Kitapların Efendisi'nin kendi kitaplarını gösterir; sahaf kitapları kendi vitrin sayfalarında
 // (Site Ayarları → "Ana sayfada sahaf kitaplarını da göster" ile değiştirilebilir)
 $home_scope = setting('home_show_store_books', '0') === '1' ? '' : ' AND b.store_id IS NULL';
 // Bölümler sıra numarasına göre; her biri elle eklenenler + kurala göre otomatik kitaplarla dolar (boş bölüm gösterilmez)
@@ -65,7 +65,7 @@ track_view('home');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?= seo_head([
         'title'       => mb_strlen($site['site_title'] ?? '', 'UTF-8') > 0 && mb_strlen($site['site_title'], 'UTF-8') <= 60 ? $site['site_title'] : seo_title('Kitabın Güvenli ve Hızlı Adresi'),
-        'description' => seo_description($site['site_description'] ?? 'Roman, tarih, dünya klasikleri, felsefe ve çocuk kitapları uygun fiyatlarla Yeniçeri Kitabevi\'nde.'),
+        'description' => seo_description($site['site_description'] ?? 'Roman, tarih, dünya klasikleri, felsefe ve çocuk kitapları uygun fiyatlarla Kitapların Efendisi\'nde.'),
         'canonical'   => '',
         'jsonld'      => [jsonld_home()],
     ]) ?>
@@ -108,7 +108,7 @@ track_view('home');
             <div class="row align-items-center g-3">
                 <div class="col-6 col-lg-3">
                     <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 52px; max-width: 220px; object-fit: contain;">
+                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 52px; max-width: 220px; object-fit: contain;">
                     </a>
                 </div>
 
@@ -315,9 +315,9 @@ track_view('home');
             <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
                 <div class="col-lg-4">
                     <div class="bg-white d-inline-block px-3 py-2 rounded-3 mb-3 shadow-sm">
-                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 40px; object-fit: contain;">
+                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 40px; object-fit: contain;">
                     </div>
-                    <p class="fs-7 opacity-75 mb-3">Yeniçeri Kitabevi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
+                    <p class="fs-7 opacity-75 mb-3">Kitapların Efendisi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
                     <div class="d-flex gap-2">
                         <a href="<?= e(whatsapp_link($site['site_whatsapp'] ?? '05550000000')) ?>" target="_blank" rel="noopener" class="btn btn-danger btn-sm rounded-pill font-bold px-3">
                             <i class="bi bi-whatsapp me-1"></i> WhatsApp Sipariş
@@ -351,13 +351,13 @@ track_view('home');
                     <div class="fs-7 opacity-75">
                         <p class="mb-2"><i class="bi bi-geo-alt-fill text-danger me-1"></i> <?= e($site['site_address'] ?? 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara') ?></p>
                         <p class="mb-2"><i class="bi bi-telephone-fill text-danger me-1"></i> <?= e($site['site_phone'] ?? '0312 245 00 00') ?></p>
-                        <p class="mb-0"><i class="bi bi-envelope-fill text-danger me-1"></i> <?= e($site['site_email'] ?? 'iletisim@yenicerikitabevi.com') ?></p>
+                        <p class="mb-0"><i class="bi bi-envelope-fill text-danger me-1"></i> <?= e($site['site_email'] ?? 'iletisim@kitaplarinefendisi.com') ?></p>
                     </div>
                 </div>
             </div>
 
             <div class="pt-4 text-center fs-7 opacity-50">
-                &copy; <?= date('Y') ?> Yeniçeri Kitabevi. Tüm hakları saklıdır. Uçtan uca saf PHP e-ticaret platformu.
+                &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır. Uçtan uca saf PHP e-ticaret platformu.
             </div>
         </div>
     </footer>

@@ -42,7 +42,7 @@ db_query("INSERT INTO book_questions (store_id, book_id, customer_id, name, emai
     [$book['store_id'] ?: null, (int)$book['id'], $customer['id'] ?? null, $name, $email, $message, $ip, date('Y-m-d H:i:s', $now)]);
 $_SESSION['bq_times'][] = $now;
 
-// Yeniçeri Kitabevi'ne gelen soru yöneticiye e-postayla bildirilir (sahaf soruları Satıcı Paneli'nde görünür)
+// Kitapların Efendisi'ne gelen soru yöneticiye e-postayla bildirilir (sahaf soruları Satıcı Paneli'nde görünür)
 if (empty($book['store_id']) && function_exists('send_mail')) {
     $to = setting('order_notify_email', '') ?: setting('site_email', '');
     if (filter_var($to, FILTER_VALIDATE_EMAIL)) {

@@ -256,9 +256,17 @@ grep -iE 'webkit|media|gstreamer|glib|fxplugins' <<<"$JFX" >/dev/null && hata "r
 CFG="app/$AD.cfg"
 CFG_TXT=$(tr -d '\r' < "$CFG")
 grep -x "app.mainclass=com.netarti.nkapp.AppLauncher" <<<"$CFG_TXT" >/dev/null || hata "cfg'de ana sınıf yok"
-for o in "-Dapp.name=$AD" "-Dapp.version=$SURUM" "-Djpackage.app-version=$SURUM" "-Dbase.url=https://yenicerikitabevi.com/api/nkapp"; do
+for o in "-Dapp.name=$AD" "-Dapp.version=$SURUM" "-Djpackage.app-version=$SURUM"; do
   grep -x -- "java-options=$o" <<<"$CFG_TXT" >/dev/null || hata "cfg'de java-options=$o yok"
 done
+# Sunucu adresi: yeni alan adı (kitaplarinefendisi.com). Bu adresle üretilmemiş eski güncelleme zip'leri eski alan adını
+# taşır; eski adreste /api/ hiç yönlendirilmediği için o paketler de çalışır (yalnızca uyarı verilir, paket yine üretilir).
+BASE_YENI="-Dbase.url=https://kitaplarinefendisi.com/api/nkapp"
+BASE_ESKI="-Dbase.url=https://yenicerikitabevi.com/api/nkapp"
+if ! grep -x -- "java-options=$BASE_YENI" <<<"$CFG_TXT" >/dev/null; then
+  grep -x -- "java-options=$BASE_ESKI" <<<"$CFG_TXT" >/dev/null || hata "cfg'de java-options=$BASE_YENI yok"
+  echo "UYARI: güncelleme zip'indeki cfg eski sunucu adresini kullanıyor ($BASE_ESKI); yeni adres için zip'i guncelleme-uret.sh ile yeniden üretin" >&2
+fi
 CP=$(sed -n 's#^app\.classpath=\$APPDIR\\##p' <<<"$CFG_TXT" | tr '\\' '/' | sort)
 [ -n "$CP" ] || hata "cfg'de classpath yok"
 grep '^app\.classpath=' <<<"$CFG_TXT" | grep -v '^app\.classpath=\$APPDIR\\' >/dev/null && hata "cfg'de \$APPDIR dışında classpath girdisi var"

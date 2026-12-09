@@ -7,7 +7,7 @@ if (!defined('SITE_URL')) exit;
 
 $is_seller   = isset($report_store_id);
 $report_base = $report_base ?? 'index.php?p=Reports&';
-// store_id: 0 = tüm site, -1 = yalnızca Yeniçeri'nin kendi kitapları (sahafı olmayan), >0 = o alt dükkân
+// store_id: 0 = tüm site, -1 = yalnızca Kitapların Efendisi'nin kendi kitapları (sahafı olmayan), >0 = o alt dükkân
 $scope_store = $is_seller ? (int)$report_store_id : (isset($_GET['store_id']) ? max(-1, (int)$_GET['store_id']) : 0);
 
 // Tarih aralığı Türkiye saatiyle seçilir; veritabanı UTC tutar (Türkiye sabit UTC+3)
@@ -222,7 +222,7 @@ try {
 // --- Alt dükkân karşılaştırması (yalnızca yönetici) ---
 $stores_report = [];
 if (!$is_seller && $scope_store === 0) {
-    $stores_report[0] = ['name' => 'Yeniçeri (Ana Mağaza)', 'views' => 0, 'visitors' => 0, 'cart' => 0, 'qty' => 0, 'revenue' => 0, 'commission' => 0, 'books' => 0];
+    $stores_report[0] = ['name' => 'Kitapların Efendisi (Ana Mağaza)', 'views' => 0, 'visitors' => 0, 'cart' => 0, 'qty' => 0, 'revenue' => 0, 'commission' => 0, 'books' => 0];
     foreach (db_fetch_all("SELECT id, name, (SELECT COUNT(*) FROM books WHERE store_id = stores.id AND is_active = 1) as books FROM stores ORDER BY name") as $s) {
         $stores_report[$s['id']] = ['name' => $s['name'], 'views' => 0, 'visitors' => 0, 'cart' => 0, 'qty' => 0, 'revenue' => 0, 'commission' => 0, 'books' => (int)$s['books']];
     }
@@ -289,7 +289,7 @@ $period_labels = ['1' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', '
                     <label class="form-label fs-7 fw-semibold mb-1">Dükkân</label>
                     <select name="store_id" class="form-select">
                         <option value="0">Tüm Site</option>
-                        <option value="-1" <?= $scope_store === -1 ? 'selected' : '' ?>>Yeniçeri (Ana Mağaza) — sahaflar hariç</option>
+                        <option value="-1" <?= $scope_store === -1 ? 'selected' : '' ?>>Kitapların Efendisi (Ana Mağaza) — sahaflar hariç</option>
                         <?php foreach ($stores_all_r as $st): ?>
                             <option value="<?= $st['id'] ?>" <?= $scope_store === (int)$st['id'] ? 'selected' : '' ?>>Alt Dükkan: <?= e($st['name']) ?></option>
                         <?php endforeach; ?>

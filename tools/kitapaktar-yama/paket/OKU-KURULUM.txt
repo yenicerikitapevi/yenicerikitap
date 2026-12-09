@@ -1,4 +1,4 @@
-KITAPAKTAR 1.5.0 (Yeniceri Kitabevi - kitap aktarim uygulamasi)
+KITAPAKTAR 1.5.0 (Kitaplarin Efendisi - kitap aktarim uygulamasi)
 
 Uygulamanin yeni adi kitapaktar (eski adi kitapekapp). Paket kuculdu
 (indirme yaklasik 100 MB, eskiden 370 MB); ozellikler ayni.

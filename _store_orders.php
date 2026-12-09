@@ -124,7 +124,7 @@ function so_ship($order_id, $store_id, $carrier, $tracking_number) {
 
     $msg = "Sipariş {$o['order_number']} için kargo bilgisi kaydedildi.";
     if ($mail_ok === true) $msg .= ' Müşteriye kargo e-postası gönderildi.';
-    elseif ($mail_ok === false) $msg .= ' Müşteriye e-posta gönderilemedi; Yeniçeri Kitabevi bilgilendirildi.';
+    elseif ($mail_ok === false) $msg .= ' Müşteriye e-posta gönderilemedi; Kitapların Efendisi bilgilendirildi.';
     return [true, $msg];
 }
 

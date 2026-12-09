@@ -39,7 +39,7 @@ if (strpos($isbn, '978') === 0) {
 $ph = implode(',', array_fill(0, count($cands), '?'));
 $ex = db_fetch("SELECT id, title FROM books WHERE REPLACE(REPLACE(UPPER(isbn), '-', ''), ' ', '') IN ($ph) LIMIT 1", $cands);
 if ($ex && !empty($_POST['add_stock'])) {
-    // Kayıtlıysa Excel'deki adet stoğa EKLENİR (yalnızca Yeniçeri'nin kendi kitabı; sahaf kitabına dokunulmaz)
+    // Kayıtlıysa Excel'deki adet stoğa EKLENİR (yalnızca Kitapların Efendisi'nin kendi kitabı; sahaf kitabına dokunulmaz)
     $cur = db_fetch("SELECT id, title, stock, price, is_active, store_id FROM books WHERE id = ?", [(int)$ex['id']]);
     $add = max(0, (int)($_POST['stock'] ?? 0));
     if ($cur && !empty($cur['store_id'])) {
