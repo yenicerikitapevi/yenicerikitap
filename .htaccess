@@ -9,6 +9,18 @@ ErrorDocument 404 /404.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # 00) İstenmeyen tarayıcı botları → 403 (PHP hiç çalışmaz, en ucuz yanıt). Bu botlar sitede saniyede bir istekle
+    #     dolaşıp işlemciyi dolduruyordu (Bytespider robots.txt'ye uymaz). Liste yalnızca botların ÖZEL adlarını içerir;
+    #     "bot", "spider", "crawler" gibi genel kelimeler BİLEREK yok: Googlebot, Bingbot, YandexBot, DuckDuckBot,
+    #     Applebot, facebookexternalhit (bağlantı önizlemesi), Twitterbot, WhatsApp, TelegramBot, Slackbot, LinkedInBot,
+    #     Pinterest ve gerçek tarayıcılar etkilenmez. Testi: tests/bot_block_test.php (desen bu satırdan okunur).
+    #     Muaf yollar: robots.txt/robots.php (uyumlu botlar Disallow kurallarını okuyabilsin; iç yönlendirmeden sonra
+    #     istek robots.php olarak yeniden değerlendirilir), aktarım uygulaması /api/, yer imi /nk/, PayTR bildirimi.
+    #     Geri almak için bu üç satırı silmeniz yeterli.
+    RewriteCond %{REQUEST_URI} !^/(?:robots\.(?:txt|php)$|api/|nk/|paytr_callback\.php)
+    RewriteCond %{HTTP_USER_AGENT} (?:Bytespider|PetalBot|AspiegelBot|GeedoShopProductFinder|GeedoBot|meta-webindexer|meta-externalagent|AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|DataForSeoBot|serpstatbot|Barkrowler|Amazonbot|CCBot|GPTBot|ClaudeBot|anthropic-ai|PerplexityBot|Diffbot|ImagesiftBot|omgili|Timpibot|YisouSpider|Sogou.{0,12}spider|Baiduspider) [NC]
+    RewriteRule ^ - [F,L]
+
     # 0) Composer paketleri (vendor) web'den açılamaz
     RewriteRule ^vendor(/|$) - [F,L]
 
@@ -74,6 +86,11 @@ ErrorDocument 404 /404.php
     ExpiresByType image/webp "access plus 30 days"
     ExpiresByType image/svg+xml "access plus 30 days"
     ExpiresByType image/x-icon "access plus 30 days"
+    # PHP'nin sunduğu görseller kendi önbellek başlığını yazar (1 yıl, immutable, ETag/304: _img_serve.php). mod_expires
+    # burada image/jpeg türüne bakıp Cache-Control'a ikinci bir "max-age=2592000" ekliyordu; çelişen başlık olmasın.
+    <FilesMatch "^(cover|blog_img)\.php$">
+        ExpiresActive Off
+    </FilesMatch>
 </IfModule>
 <IfModule mod_headers.c>
     <FilesMatch "\.(css|js)$">

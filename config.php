@@ -19,7 +19,8 @@ define('DB_USER', getenv('DB_USER') ?: 'root');
 define('DB_PASS', getenv('DB_PASS') ?: '');
 define('SQLITE_PATH', getenv('SQLITE_PATH') ?: __DIR__ . '/yeniceri.db'); // Render'da kalıcı disk: /var/data/yeniceri.db
 // Yüklenen kapak resimleri: Render'da veritabanının yanındaki kalıcı diskte (/var/data/uploads) tutulur, deploy'da silinmez
-define('UPLOAD_DIR', getenv('UPLOAD_DIR') ?: (getenv('SQLITE_PATH') ? dirname(getenv('SQLITE_PATH')) . '/uploads' : __DIR__ . '/uploads'));
+require_once __DIR__ . '/_img_serve.php'; // nk_upload_dir(): cover.php ile aynı klasör (tek kaynak)
+if (!defined('UPLOAD_DIR')) define('UPLOAD_DIR', nk_upload_dir());
 
 // Site Temel Sabitleri - Dinamik Domain Tespiti (Render, Vercel ve Localhost Uyumlu)
 $protocol = $is_https ? 'https://' : 'http://';
@@ -832,7 +833,24 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
     }
 }
 
-// Oturum: NK_NO_SESSION tanımlayan uç noktalar (ör. nk/api.php) oturum açtırmaz
+// Oturum: NK_NO_SESSION tanımlayan uç noktalar (ör. nk/api.php) oturum açtırmaz.
+// Bilinen botlar (Googlebot, Bingbot, önizleme botları...) vitrin sayfalarında oturum açtırmaz: her bot isteği için
+// yeni session dosyası ve Set-Cookie üretilmez. Yalnızca GET/HEAD, oturum çerezi olmayan istek ve kökteki herkese açık
+// sayfalar için geçerlidir (koşullar: _bot.php → nk_skip_session_for_bot). $_SESSION boş dizi olur, sayfa aynen çalışır.
+require_once __DIR__ . '/_bot.php';
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')
+    && nk_skip_session_for_bot($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['SCRIPT_NAME'] ?? '', $_COOKIE, session_name(), $_SERVER['HTTP_USER_AGENT'] ?? '')) {
+    define('NK_NO_SESSION', true);
+    define('NK_BOT_REQUEST', true); // analytics_should_track() bunu görür
+    $_SESSION = [];
+    // session_start() çağrılmadığı için PHP'nin "nocache" başlıkları gitmez; önceki gibi paylaşılan önbelleklerde
+    // (Cloudflare) saklanmasın: oturumsuz sayfa giriş yapmış kullanıcılara sunulmamalı
+    if (!headers_sent()) {
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        header('Pragma: no-cache');
+        header('Expires: Thu, 19 Nov 1981 08:52:00 GMT');
+    }
+}
 if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
     // Oturum çerezi JavaScript'ten okunamaz ve başka sitelerden gelen POST isteklerinde gönderilmez (CSRF koruması)
     session_set_cookie_params([
