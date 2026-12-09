@@ -15,12 +15,18 @@ if (!defined('SITE_URL')) exit;
  * - Dakikada site genelinde ANALYTICS_MAX_PER_MINUTE'den fazla görüntüleme varsa (bot/saldırı) kayıt durur.
  * - Aynı oturum dakikada ANALYTICS_MAX_PER_SESSION_MINUTE'den fazla kayıt yazamaz.
  * - Tablo ANALYTICS_MAX_ROWS satırı aşarsa en eski kayıtlar silinir; disk dolmaz.
+ * - ANALYTICS_RETENTION_DAYS günden (varsayılan 400; raporlardaki 'Son 1 yıl' için) eski kayıtlar silinir. Temizlik saatte en fazla bir kez, istek bittikten
+ *   sonra ve küçük parçalar hâlinde (her parça ayrı kısa işlem, toplam ~0,5 sn) çalışır; hiçbir isteği uzun süre kilitlemez.
  * - Tablo/indeks oluşturma artık her istekte değil, yalnızca tablo yokken çalışır (SQLite yazma kilidi).
  */
 define('ANALYTICS_ENABLED', getenv('ANALYTICS_ENABLED') === false ? true : (getenv('ANALYTICS_ENABLED') !== '0'));
 define('ANALYTICS_MAX_PER_MINUTE', max(50, (int)(getenv('ANALYTICS_MAX_PER_MINUTE') ?: 600)));
 define('ANALYTICS_MAX_PER_SESSION_MINUTE', max(5, (int)(getenv('ANALYTICS_MAX_PER_SESSION_MINUTE') ?: 40)));
 define('ANALYTICS_MAX_ROWS', max(10000, (int)(getenv('ANALYTICS_MAX_ROWS') ?: 1000000)));
+define('ANALYTICS_RETENTION_DAYS', max(7, (int)(getenv('ANALYTICS_RETENTION_DAYS') ?: 400)));
+define('ANALYTICS_PRUNE_INTERVAL', 3600);   // temizlik en fazla saatte bir
+define('ANALYTICS_PRUNE_RETRY', 120);       // iş bitmediyse 2 dk sonra devam
+define('ANALYTICS_PRUNE_BATCH', 2000);      // tek DELETE'te en fazla satır
 
 function analytics_ensure_schema() {
     global $pdo;
@@ -56,6 +62,30 @@ if (ANALYTICS_ENABLED) {
             db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('ae_cover_idx', '1')");
         }
     } catch (Throwable $e) { /* indeks kurulamazsa raporlar yine çalışır */ }
+    // idx_ae_created (created_at) gereksiz: idx_ae_cover aynı sütunla başlıyor, created_at aralığı/sıralaması kullanan her sorgu
+    // onu kullanabilir. Yalnızca kapsayan indeksin var olduğu doğrulanınca ve bir kez silinir (her ziyarette yazma maliyeti, ~30 MB).
+    try {
+        if (setting('ae_cover_idx', '') === '1' && setting('ae_created_idx_dropped', '') !== '1') {
+            global $pdo;
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                if ($pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_ae_cover'")->fetchColumn()) {
+                    $pdo->exec("DROP INDEX IF EXISTS idx_ae_created");
+                    analytics_set_setting('ae_created_idx_dropped', '1');
+                }
+            } elseif ($pdo->query("SHOW INDEX FROM analytics_events WHERE Key_name = 'idx_ae_cover'")->fetch()) {
+                if ($pdo->query("SHOW INDEX FROM analytics_events WHERE Key_name = 'idx_ae_created'")->fetch()) {
+                    $pdo->exec("DROP INDEX idx_ae_created ON analytics_events");
+                }
+                analytics_set_setting('ae_created_idx_dropped', '1');
+            }
+        }
+    } catch (Throwable $e) { /* silinemezse yalnızca biraz yer kaplar */ }
+}
+
+/** Ayar satırını yazar (var olan kalıp: sil + ekle). */
+function analytics_set_setting($key, $value) {
+    db_query("DELETE FROM settings WHERE setting_key = ?", [$key]);
+    db_query("INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)", [$key, (string)$value]);
 }
 
 /**
@@ -85,22 +115,147 @@ function analytics_write_allowed($session_hash = null) {
 }
 
 /**
- * Tablo tavanı: satır sayısı sınırı aşarsa en eskileri siler (nadiren çağrılır).
+ * Saf fonksiyon (birim testli): sayı tavanı aşıldıysa silinecek en eski satır sayısı (%10 pay: her seferinde silmesin).
  */
-function analytics_prune() {
+function analytics_prune_excess($count, $max_rows) {
+    $count = (int)$count;
+    $max_rows = (int)$max_rows;
+    if ($count <= $max_rows) return 0;
+    return $count - $max_rows + (int)($max_rows * 0.1);
+}
+
+/**
+ * Saf fonksiyon (birim testli): temizlik zamanı geldi mi? $next_at: ayarda saklanan "en erken sonraki çalışma" (unix zamanı, boş olabilir).
+ */
+function analytics_prune_due($next_at, $now) {
+    $next_at = (string)$next_at;
+    if ($next_at === '' || !ctype_digit($next_at)) return true;
+    return (int)$now >= (int)$next_at;
+}
+
+/**
+ * Tek parça silme: koşula uyan en eski en fazla $batch satır ($order: indeksli sütun, sıralama indeksten okunur).
+ * SQLite'ta DELETE ... LIMIT olmadığı için rowid alt sorgusu; MySQL alt sorguda LIMIT desteklemediği için DELETE ... LIMIT.
+ */
+function analytics_delete_batch($where, array $params, $order, $batch) {
+    global $pdo;
+    $batch = max(1, (int)$batch);
+    $order = $order === 'created_at' ? 'created_at' : 'id';
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        return db_query("DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE {$where} ORDER BY {$order} LIMIT {$batch})", $params)->rowCount();
+    }
+    return db_query("DELETE FROM analytics_events WHERE {$where} ORDER BY {$order} LIMIT {$batch}", $params)->rowCount();
+}
+
+/**
+ * Eski kayıtları siler: önce ANALYTICS_RETENTION_DAYS günden eskiler, sonra satır tavanını aşan en eskiler.
+ * Küçük parçalar hâlinde; $max_seconds dolunca durur. Dönüş: iş bitmediyse true (kısa süre sonra devam edilir).
+ */
+function analytics_prune($max_seconds = 0.5, $batch = ANALYTICS_PRUNE_BATCH) {
+    $t0 = microtime(true);
     try {
-        db_query("DELETE FROM analytics_events WHERE created_at < ?", [gmdate('Y-m-d H:i:s', strtotime('-400 days'))]);
-        $row = db_fetch("SELECT COUNT(*) AS c FROM analytics_events");
-        $excess = (int)($row['c'] ?? 0) - ANALYTICS_MAX_ROWS;
-        if ($excess > 0) {
-            $excess += (int)(ANALYTICS_MAX_ROWS * 0.1); // %10 pay bırak, her seferinde silmesin
-            $edge = db_fetch("SELECT id FROM analytics_events ORDER BY id ASC LIMIT 1 OFFSET " . (int)$excess);
-            if ($edge && isset($edge['id'])) {
-                db_query("DELETE FROM analytics_events WHERE id < ?", [(int)$edge['id']]);
-            }
+        $cutoff = gmdate('Y-m-d H:i:s', time() - ANALYTICS_RETENTION_DAYS * 86400);
+        while (analytics_delete_batch("created_at < ?", [$cutoff], 'created_at', $batch) >= $batch) {
+            if (microtime(true) - $t0 > $max_seconds) return true;
+        }
+        // Sayı tavanı: kimlikler artan olduğundan MAX-MIN+1 satır sayısının üst sınırıdır; altındaysa pahalı COUNT(*) gerekmez
+        $b = db_fetch("SELECT MIN(id) AS mn, MAX(id) AS mx FROM analytics_events");
+        if (!$b || $b['mx'] === null || (int)$b['mx'] - (int)$b['mn'] + 1 <= ANALYTICS_MAX_ROWS) {
+            return false;
+        }
+        $excess = analytics_prune_excess((int)(db_fetch("SELECT COUNT(*) AS c FROM analytics_events")['c'] ?? 0), ANALYTICS_MAX_ROWS);
+        if ($excess <= 0) return false;
+        $edge = db_fetch("SELECT id FROM analytics_events ORDER BY id ASC LIMIT 1 OFFSET " . (int)$excess);
+        if (!$edge || !isset($edge['id'])) return false;
+        while (analytics_delete_batch("id < ?", [(int)$edge['id']], 'id', $batch) >= $batch) {
+            if (microtime(true) - $t0 > $max_seconds) return true;
         }
     } catch (Throwable $e) {
     }
+    return false;
+}
+
+/**
+ * Temizliği gerekiyorsa istek bittikten sonra çalıştırmak üzere sıraya koyar. Karar önbellekteki ayardan okunur (ek sorgu yok);
+ * zamanı gelince önce bir sonraki zaman yazılır (aynı anda gelen istekler tekrar başlatmasın).
+ */
+function analytics_maybe_schedule_prune() {
+    static $scheduled = false;
+    if ($scheduled || !analytics_prune_due(setting('ae_prune_next', ''), time())) {
+        return;
+    }
+    $scheduled = true;
+    try {
+        analytics_set_setting('ae_prune_next', (string)(time() + ANALYTICS_PRUNE_INTERVAL));
+    } catch (Throwable $e) {
+        return;
+    }
+    register_shutdown_function(function () {
+        $more = analytics_prune();
+        if ($more) {
+            try { analytics_set_setting('ae_prune_next', (string)(time() + ANALYTICS_PRUNE_RETRY)); } catch (Throwable $e) {}
+        }
+    });
+}
+
+/*
+ * RAPOR ÖNBELLEĞİ: Raporlar sayfasının hesapladığı sonuçlar (dönem + dükkân + görünüm) 10 dakika dosyada saklanır.
+ * Klasör: veritabanının yanındaki kalıcı disk (/var/data/cache/reports), site kökünün dışında. Veritabanı site kökündeyse
+ * (yerel kurulum) sistemin geçici klasörü kullanılır. "Yenile" bağlantısı (yenile=1) önbelleği atlayıp yeniden hesaplar.
+ */
+define('REPORTS_CACHE_TTL', 600);
+
+/** Saf fonksiyon (birim testli): rapor önbellek anahtarı; aynı filtreler her zaman aynı anahtarı, farklı filtreler farklı anahtarı verir. */
+function reports_cache_key(array $parts) {
+    ksort($parts);
+    return 'r1_' . sha1(json_encode($parts));
+}
+
+function reports_cache_dir() {
+    $data = dirname(SQLITE_PATH);
+    $root = realpath(__DIR__);
+    $data_real = realpath($data) ?: $data;
+    if ($root !== false && strpos(rtrim($data_real, '/') . '/', rtrim($root, '/') . '/') === 0) {
+        return rtrim(sys_get_temp_dir(), '/') . '/nk_reports_cache';
+    }
+    return $data . '/cache/reports';
+}
+
+/** Saf fonksiyon (birim testli): önbellek kaydı hâlâ geçerli mi? */
+function reports_cache_fresh($saved_at, $now, $ttl = REPORTS_CACHE_TTL) {
+    return is_int($saved_at) && $saved_at <= $now && ($now - $saved_at) < $ttl;
+}
+
+/** Geçerli önbellek kaydını döndürür: ['at' => unix zamanı, 'data' => dizi] ya da null */
+function reports_cache_get($key, $ttl = REPORTS_CACHE_TTL) {
+    $file = reports_cache_dir() . '/' . preg_replace('/[^a-z0-9_]/', '', $key) . '.cache';
+    $raw = @file_get_contents($file);
+    if ($raw === false || $raw === '') return null;
+    $entry = @unserialize($raw, ['allowed_classes' => false]);
+    if (!is_array($entry) || !isset($entry['at'], $entry['data']) || !is_array($entry['data'])) return null;
+    return reports_cache_fresh($entry['at'], time(), $ttl) ? $entry : null;
+}
+
+/** Sonucu atomik olarak yazar (önce geçici dosya, sonra rename); arada bir 1 günden eski önbellek dosyalarını siler. */
+function reports_cache_put($key, array $data) {
+    $dir = reports_cache_dir();
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) return false;
+    $file = $dir . '/' . preg_replace('/[^a-z0-9_]/', '', $key) . '.cache';
+    $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, serialize(['at' => time(), 'data' => $data]), LOCK_EX) === false) {
+        @unlink($tmp);
+        return false;
+    }
+    if (!@rename($tmp, $file)) {
+        @unlink($tmp);
+        return false;
+    }
+    if (mt_rand(1, 20) === 1) {
+        foreach (glob($dir . '/*') ?: [] as $f) {
+            if (is_file($f) && @filemtime($f) < time() - 86400) @unlink($f);
+        }
+    }
+    return true;
 }
 
 /**
@@ -203,10 +358,8 @@ function track_view($page_type, $book_id = null, $store_id = null) {
             [$page_type, $book_id ?: null, $store_id ?: null, $ids['visitor'], $ids['session'], $ref !== '' ? substr(strtolower($ref), 0, 120) : null, gmdate('Y-m-d H:i:s')]
         );
         $GLOBALS['yk_track_id'] = (int)db_last_id();
-        // Ara sıra eski kayıtları ve tablo tavanını aşan satırları temizle
-        if (mt_rand(1, 500) === 1) {
-            analytics_prune();
-        }
+        // Eski kayıtları ve tablo tavanını aşan satırları saatte en fazla bir kez, istek bittikten sonra temizle
+        analytics_maybe_schedule_prune();
     } catch (Throwable $e) {
         // Raporlama hatası sayfayı asla bozmamalı
     }

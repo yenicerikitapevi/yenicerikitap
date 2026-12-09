@@ -13,7 +13,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_status'], $_PO
         log_action('Müşteri Durum Değişikliği', 'Members', $user_id, "{$u['name']} isimli müşterinin durumu {$new_status} yapıldı.");
         set_flash('success', "Müşteri durumu '{$new_status}' olarak güncellendi.");
     }
-    redirect('index.php?p=Members');
+    // Form gönderildiği listeye (arama + sayfa) geri dön; değiştirilen müşteri görünür kalsın
+    $back = ['p' => 'Members'];
+    if (is_string($_GET['q'] ?? null) && trim($_GET['q']) !== '') $back['q'] = $_GET['q'];
+    if ((int)($_GET['page'] ?? 0) > 1) $back['page'] = (int)$_GET['page'];
+    redirect('index.php?' . http_build_query($back));
 }
 
 $search = sanitize($_GET['q'] ?? '');
@@ -27,7 +31,24 @@ if (!empty($search)) {
     $params[] = "%$search%";
 }
 
-$customers = db_fetch_all("SELECT u.*, (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) as order_count, (SELECT SUM(total_amount) FROM orders o WHERE o.user_id = u.id AND o.status NOT IN ('İptal', 'Ödeme Bekliyor')) as total_spent FROM users u WHERE {$where} ORDER BY u.id DESC", $params);
+require_once __DIR__ . '/_pager.php';
+
+// Sayfa başına 50 müşteri; sipariş sayısı ve harcama yalnızca görünen müşteriler için tek sorguda hesaplanır
+$pg = admin_pager_state(db_fetch("SELECT COUNT(*) as cnt FROM users u WHERE {$where}", $params)['cnt'] ?? 0, 50);
+$customers = db_fetch_all("SELECT u.* FROM users u WHERE {$where} ORDER BY u.id DESC LIMIT {$pg['per_page']} OFFSET {$pg['offset']}", $params);
+if ($customers) {
+    $uids = array_map('intval', array_column($customers, 'id'));
+    $order_stats = [];
+    foreach (db_fetch_all("SELECT user_id, COUNT(*) as order_count, SUM(CASE WHEN status NOT IN ('İptal', 'Ödeme Bekliyor') THEN total_amount END) as total_spent
+                           FROM orders WHERE user_id IN (" . implode(',', $uids) . ") GROUP BY user_id") as $row) {
+        $order_stats[(int)$row['user_id']] = $row;
+    }
+    foreach ($customers as &$c) {
+        $c['order_count'] = (int)($order_stats[(int)$c['id']]['order_count'] ?? 0);
+        $c['total_spent'] = $order_stats[(int)$c['id']]['total_spent'] ?? null;
+    }
+    unset($c);
+}
 ?>
 
 <div class="d-flex align-items-center justify-content-between mb-4">
@@ -105,7 +126,7 @@ $customers = db_fetch_all("SELECT u.*, (SELECT COUNT(*) FROM orders o WHERE o.us
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <form method="POST" action="index.php?p=Members" class="d-inline" onsubmit="return confirm('Müşteri durumunu değiştirmek istediğinize emin misiniz?');">
+                                    <form method="POST" action="<?= e(admin_pager_url($pg['page'])) ?>" class="d-inline" onsubmit="return confirm('Müşteri durumunu değiştirmek istediğinize emin misiniz?');">
                                         <input type="hidden" name="toggle_status" value="1">
                                         <input type="hidden" name="id" value="<?= $c['id'] ?>">
                                         <button type="submit" class="btn btn-sm <?= $c['status'] === 'active' ? 'btn-outline-warning' : 'btn-outline-success' ?>">
@@ -120,4 +141,5 @@ $customers = db_fetch_all("SELECT u.*, (SELECT COUNT(*) FROM orders o WHERE o.us
             </table>
         </div>
     </div>
+    <?php admin_pager_render($pg, 'müşteri'); ?>
 </div>

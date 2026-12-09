@@ -26,6 +26,24 @@ $type = $catalog_types[$tab];
 $column = $type['column'];
 $base_url = 'index.php?p=Catalog&tab=' . $tab;
 
+// Liste araması ve sayfası; işlemlerden sonra kullanıcı aynı listeye döner
+$search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$list_page = max(1, (int)($_GET['page'] ?? 1));
+$list_url = $base_url . ($search !== '' ? '&q=' . urlencode($search) : '') . ($list_page > 1 ? '&page=' . $list_page : '');
+
+// Birleştirme hedefi araması (Birleştir kutusundaki öneri listesi için JSON; tüm kayıtları sayfaya basmamak için)
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['merge_lookup'])) {
+    $term = trim((string)$_GET['merge_lookup']);
+    $rows = $term === '' ? [] : db_fetch_all("SELECT id, name FROM {$tab} WHERE name LIKE ? ORDER BY name ASC LIMIT 20", ['%' . $term . '%']);
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name']], $rows), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $book_count = function ($id) use ($column) {
     return (int)(db_fetch("SELECT COUNT(*) as cnt FROM books WHERE {$column} = ?", [(int)$id])['cnt'] ?? 0);
 };
@@ -40,10 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($name === '') {
             set_flash('danger', $type['single'] . ' adı boş bırakılamaz.');
-            redirect($base_url . ($id > 0 ? '&edit=' . $id : ''));
+            redirect($list_url . ($id > 0 ? '&edit=' . $id : ''));
         } elseif ($dup) {
             set_flash('danger', '"' . $dup['name'] . '" adıyla zaten bir kayıt var. Aynı kayıtları tek kayıtta toplamak için listeden "Birleştir"i kullanın.');
-            redirect($base_url . ($id > 0 ? '&edit=' . $id : ''));
+            redirect($list_url . ($id > 0 ? '&edit=' . $id : ''));
         }
 
         $fields = ['name' => $name, 'slug' => unique_slug($tab, $name, $id)];
@@ -79,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_action('Yeni ' . $type['single'] . ' Eklendi', 'Catalog', db_last_id(), $name);
             set_flash('success', '"' . $name . '" eklendi.');
         }
-        redirect($base_url);
+        redirect($list_url);
     }
 
     if (isset($_POST['delete_item']) && $item) {
@@ -95,15 +113,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_action($type['single'] . ' Silindi', 'Catalog', $id, $item['name']);
             set_flash('success', '"' . $item['name'] . '" silindi.');
         }
-        redirect($base_url);
+        redirect($list_url);
     }
 
     if (isset($_POST['merge_item']) && $item) {
         $target_id = (int)($_POST['target_id'] ?? 0);
+        $target_ref = trim(preg_replace('/\s+/u', ' ', (string)($_POST['target_ref'] ?? '')));
+        if ($target_id <= 0 && $target_ref !== '') {
+            // Öneri listesinden seçilen değer "Ad (#12)" biçimindedir; elle yazılan tam ad da kabul edilir
+            if (preg_match('/\(#(\d+)\)$/', $target_ref, $m)) {
+                $target_id = (int)$m[1];
+            } elseif ($by_name = find_by_name($tab, $target_ref, $id)) {
+                $target_id = (int)$by_name['id'];
+            }
+        }
         $target = ($target_id > 0 && $target_id !== $id) ? db_fetch("SELECT * FROM {$tab} WHERE id = ?", [$target_id]) : null;
         if (!$target) {
             set_flash('danger', 'Birleştirmek için listeden başka bir kayıt seçin.');
-            redirect($base_url);
+            redirect($list_url);
         }
 
         global $pdo;
@@ -129,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         log_action($type['single'] . ' Birleştirildi', 'Catalog', $target_id, "{$item['name']} → {$target['name']} ({$moved} kitap taşındı)");
         set_flash('success', '"' . $item['name'] . '" kaydı "' . $target['name'] . '" ile birleştirildi; ' . $moved . ' kitap taşındı.');
-        redirect($base_url);
+        redirect($list_url);
     }
 
     redirect($base_url);
@@ -138,11 +165,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $extra_select = $tab === 'categories'
     ? ", (SELECT COUNT(*) FROM categories ch WHERE ch.parent_id = t.id) AS child_count, (SELECT pc.name FROM categories pc WHERE pc.id = t.parent_id) AS parent_name"
     : '';
-$items = db_fetch_all("SELECT t.*, (SELECT COUNT(*) FROM books b WHERE b.{$column} = t.id) AS book_count {$extra_select} FROM {$tab} t ORDER BY t.name ASC");
-
 $tab_counts = [];
 foreach (array_keys($catalog_types) as $tname) {
     $tab_counts[$tname] = (int)(db_fetch("SELECT COUNT(*) as cnt FROM {$tname}")['cnt'] ?? 0);
+}
+
+// Liste sayfalı (100 kayıt) ve ada göre aranabilir; kitap sayıları yalnızca görünen kayıtlar için tek GROUP BY sorgusuyla bulunur
+require_once __DIR__ . '/_pager.php';
+$list_where = '1=1';
+$list_params = [];
+if ($search !== '') {
+    $list_where = 't.name LIKE ?';
+    $list_params[] = '%' . $search . '%';
+}
+$pg = $search === ''
+    ? admin_pager_state($tab_counts[$tab], 100)
+    : admin_pager_state(db_fetch("SELECT COUNT(*) as cnt FROM {$tab} t WHERE {$list_where}", $list_params)['cnt'] ?? 0, 100);
+$items = db_fetch_all("SELECT t.* {$extra_select} FROM {$tab} t WHERE {$list_where} ORDER BY t.name ASC, t.id ASC LIMIT {$pg['per_page']} OFFSET {$pg['offset']}", $list_params);
+if ($items) {
+    $ids = array_map('intval', array_column($items, 'id'));
+    $counts = array_column(db_fetch_all("SELECT {$column} AS ref_id, COUNT(*) AS cnt FROM books WHERE {$column} IN (" . implode(',', $ids) . ") GROUP BY {$column}"), 'cnt', 'ref_id');
+    foreach ($items as &$it) {
+        $it['book_count'] = (int)($counts[$it['id']] ?? 0);
+    }
+    unset($it);
 }
 
 $edit_id = (int)($_GET['edit'] ?? 0);
@@ -193,7 +239,7 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
                 </h6>
             </div>
             <div class="card-body p-4">
-                <form method="POST" action="<?= e($base_url) ?>">
+                <form method="POST" action="<?= e($list_url) ?>">
                     <input type="hidden" name="save_item" value="1">
                     <input type="hidden" name="id" value="<?= (int)($edit['id'] ?? 0) ?>">
 
@@ -246,7 +292,7 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
                             <i class="bi bi-check-circle me-1"></i> <?= $edit ? 'Kaydet' : 'Ekle' ?>
                         </button>
                         <?php if ($edit): ?>
-                            <a href="<?= e($base_url) ?>" class="btn btn-light border">Vazgeç</a>
+                            <a href="<?= e($list_url) ?>" class="btn btn-light border">Vazgeç</a>
                         <?php endif; ?>
                     </div>
                 </form>
@@ -256,6 +302,26 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
 
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white border-0 p-3">
+                <form method="GET" action="" class="row g-2">
+                    <input type="hidden" name="p" value="Catalog">
+                    <input type="hidden" name="tab" value="<?= e($tab) ?>">
+                    <div class="col">
+                        <div class="input-group">
+                            <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
+                            <input type="text" name="q" class="form-control bg-light border-start-0" placeholder="<?= e($type['single']) ?> adında ara..." value="<?= e($search) ?>">
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-dark fw-semibold">Ara</button>
+                    </div>
+                    <?php if ($search !== ''): ?>
+                        <div class="col-auto">
+                            <a href="<?= e($base_url) ?>" class="btn btn-outline-secondary" title="Aramayı temizle"><i class="bi bi-x-lg"></i></a>
+                        </div>
+                    <?php endif; ?>
+                </form>
+            </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -268,7 +334,7 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
                         </thead>
                         <tbody>
                             <?php if (empty($items)): ?>
-                                <tr><td colspan="3" class="text-center py-5 text-muted">Henüz kayıt yok.</td></tr>
+                                <tr><td colspan="3" class="text-center py-5 text-muted"><?= $search !== '' ? 'Aramaya uyan kayıt bulunamadı.' : 'Henüz kayıt yok.' ?></td></tr>
                             <?php endif; ?>
                             <?php foreach ($items as $it): ?>
                                 <?php
@@ -298,29 +364,25 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
                                     </td>
                                     <td class="pe-4 text-end">
                                         <div class="d-inline-flex gap-1 align-items-center">
-                                            <a href="<?= e($base_url . '&edit=' . $it['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Düzenle"><i class="bi bi-pencil"></i></a>
+                                            <a href="<?= e($list_url . '&edit=' . $it['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Düzenle"><i class="bi bi-pencil"></i></a>
 
-                                            <?php if (count($items) > 1): ?>
+                                            <?php if ($tab_counts[$tab] > 1): ?>
                                                 <details class="position-relative d-inline-block">
                                                     <summary class="btn btn-sm btn-outline-primary" style="list-style: none;" title="Başka bir kayıtla birleştir"><i class="bi bi-intersect"></i></summary>
-                                                    <form method="POST" action="<?= e($base_url) ?>" class="position-absolute end-0 mt-1 p-3 bg-white border rounded-3 shadow text-start" style="z-index: 10; width: 280px;"
+                                                    <form method="POST" action="<?= e($list_url) ?>" class="position-absolute end-0 mt-1 p-3 bg-white border rounded-3 shadow text-start" style="z-index: 10; width: 280px;"
                                                           onsubmit="return confirm('&quot;<?= e(addslashes($it['name'])) ?>&quot; kaydının kitapları seçtiğiniz kayda taşınacak ve bu kayıt silinecek. Emin misiniz?');">
                                                         <input type="hidden" name="merge_item" value="1">
                                                         <input type="hidden" name="id" value="<?= $it['id'] ?>">
                                                         <label class="form-label fs-8 fw-semibold mb-1">"<?= e($it['name']) ?>" şununla birleştirilsin:</label>
-                                                        <select name="target_id" class="form-select form-select-sm mb-2" required>
-                                                            <option value="">Seçiniz…</option>
-                                                            <?php foreach ($items as $other): if ((int)$other['id'] === (int)$it['id']) continue; ?>
-                                                                <option value="<?= $other['id'] ?>"><?= e($other['name']) ?></option>
-                                                            <?php endforeach; ?>
-                                                        </select>
+                                                        <input type="text" name="target_ref" class="form-control form-control-sm mb-1 js-merge-target" list="catalogMergeTargets" data-self="<?= (int)$it['id'] ?>" placeholder="Hedef kaydın adını yazın…" autocomplete="off" required>
+                                                        <div class="form-text fs-8 mt-0 mb-2">Yazdıkça öneriler çıkar; listeden seçin ya da tam adı yazın.</div>
                                                         <button type="submit" class="btn btn-sm btn-primary w-100">Birleştir</button>
                                                     </form>
                                                 </details>
                                             <?php endif; ?>
 
                                             <?php if ($can_delete): ?>
-                                                <form method="POST" action="<?= e($base_url) ?>" class="d-inline-block" onsubmit="return confirm('&quot;<?= e(addslashes($it['name'])) ?>&quot; silinsin mi?');">
+                                                <form method="POST" action="<?= e($list_url) ?>" class="d-inline-block" onsubmit="return confirm('&quot;<?= e(addslashes($it['name'])) ?>&quot; silinsin mi?');">
                                                     <input type="hidden" name="delete_item" value="1">
                                                     <input type="hidden" name="id" value="<?= $it['id'] ?>">
                                                     <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil"><i class="bi bi-trash"></i></button>
@@ -336,9 +398,62 @@ $edit_has_children = $edit && $tab === 'categories' && db_fetch("SELECT id FROM 
                     </table>
                 </div>
             </div>
+            <?php admin_pager_render($pg, 'kayıt'); ?>
         </div>
     </div>
 </div>
+
+<?php // Birleştir kutularının ortak öneri listesi: başlangıçta bu sayfadaki kayıtlar, yazdıkça sunucudan aranır ?>
+<datalist id="catalogMergeTargets">
+    <?php foreach ($items as $other): ?>
+        <option value="<?= e($other['name'] . ' (#' . (int)$other['id'] . ')') ?>"></option>
+    <?php endforeach; ?>
+</datalist>
+<script>
+(function () {
+    var list = document.getElementById('catalogMergeTargets');
+    if (!list) return;
+    var lookupUrl = <?= json_encode($base_url . '&merge_lookup=', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    // Tek ortak liste: son öneriler saklanır, hangi kutu odaktaysa o kaydın kendisi çıkarılarak yeniden basılır
+    var timer = null, seq = 0, rows = [];
+    Array.prototype.forEach.call(list.options, function (o) {
+        var m = /^(.*) \(#(\d+)\)$/.exec(o.value);
+        if (m) rows.push({ id: +m[2], name: m[1] });
+    });
+    function render(self) {
+        list.innerHTML = '';
+        rows.forEach(function (row) {
+            if (String(row.id) === self) return;
+            var opt = document.createElement('option');
+            opt.value = row.name + ' (#' + row.id + ')';
+            list.appendChild(opt);
+        });
+    }
+    document.querySelectorAll('.js-merge-target').forEach(function (input) {
+        input.addEventListener('focus', function () {
+            input.dataset.lastTerm = '';   // başka kutuda aranan sonuçlar bu kutu için yeniden aranır
+            render(input.dataset.self);
+        });
+        input.addEventListener('input', function () {
+            var term = input.value.trim();
+            if (term.length < 2 || /\(#\d+\)$/.test(term) || term === input.dataset.lastTerm) return;
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                input.dataset.lastTerm = term;
+                var my = ++seq;
+                fetch(lookupUrl + encodeURIComponent(term), { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : []; })
+                    .then(function (data) {
+                        if (my !== seq) return;   // geç gelen eski yanıt yeni önerileri ezmesin
+                        rows = Array.isArray(data) ? data : [];
+                        render(input.dataset.self);
+                    })
+                    .catch(function () {});
+            }, 250);
+        });
+    });
+})();
+</script>
 
 <?php if ($tab === 'categories'): ?>
 <script>
