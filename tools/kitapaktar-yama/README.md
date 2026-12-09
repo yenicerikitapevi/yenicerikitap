@@ -1,6 +1,6 @@
 # kitapaktar yaması (1.5.0)
 
-Sahafların NadirKitap → yenicerikitabevi.com aktarımında kullandığı Windows uygulaması (Java 17 + JavaFX, jpackage). Kaynak kodu yok;
+Sahafların NadirKitap → kitaplarinefendisi.com (eski adı Yeniçeri Kitabevi, yenicerikitabevi.com) aktarımında kullandığı Windows uygulaması (Java 17 + JavaFX, jpackage). Kaynak kodu yok;
 1.4.2 dağıtımındaki jar'ın derlenmiş sınıflarına ASM yamaları uygulanır. Uygulamanın eski adı **kitapekapp** (1.4.13'e kadar).
 
 - **1.5.0:** Uygulamanın adı **kitapaktar** oldu ve indirme paketi küçüldü (370 MB → yaklaşık 100 MB; aşağıda "Paket düzeni").
@@ -53,6 +53,12 @@ Yama, 1.4.2 dağıtımındaki `app/kit-app-1.4.2-small.jar` dosyasının derlenm
 - `UploadHelper` (sunucu `success=false` yanıtında ham hata kodu yerine sunucu mesajı: `LimitText.apiError`, 1.5.0)
 
 Eklenen sınıflar: `LimitText`, `SoldCheck` (ve iç sınıfları), `SidePanels` (ve `SidePanels$FlexRow`), `WmAlign`, `WmLogo`, `WmTile`.
+
+## Sunucu adresi (alan adı değişikliği)
+
+Site adı **Kitapların Efendisi**, alan adı **kitaplarinefendisi.com** oldu. `paket/kitapaktar.cfg` artık `-Dbase.url=https://kitaplarinefendisi.com/api/nkapp` içerir; bu yalnızca güncelleme zip'i `guncelleme-uret.sh` ile **yeniden üretildiğinde** (ve ardından Docker yapısı tam paketi bu zip'ten kurduğunda) etkili olur. `downloads/` içindeki mevcut 1.5.0 güncelleme zip'i hâlâ eski adresi (`https://yenicerikitabevi.com/api/nkapp`) taşır; `paketle.sh` iki adresi de kabul eder, eskisinde yalnızca uyarı yazar. Zip'i yeniden üretmeden önce kitaplarinefendisi.com'un bu siteyi açtığından emin olun.
+
+Eski uygulamalar (kurulu olanlar ve eski zip'ler) çalışmaya devam eder: eski alan adında `/api/`, `/nk/` ve `/paytr_callback.php` hiçbir zaman yeni adrese yönlendirilmez (Site Ayarları'ndaki "Eski adresi yeni adrese yönlendir" açık olsa bile; bkz. `config.php` → `domain_redirect_target`).
 
 ## Yeniden üretme
 

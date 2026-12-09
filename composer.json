@@ -1,6 +1,6 @@
 {
     "name": "yenicerikitabevi/site",
-    "description": "Yeniçeri Kitabevi – yalnızca ISBN yardımcısının fotoğraftan kitap tanıma özelliği için gereken paketler",
+    "description": "Kitapların Efendisi – yalnızca ISBN yardımcısının fotoğraftan kitap tanıma özelliği için gereken paketler",
     "type": "project",
     "require": {
         "php": ">=8.1",

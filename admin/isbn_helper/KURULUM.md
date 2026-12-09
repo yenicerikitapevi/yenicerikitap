@@ -75,7 +75,7 @@ Barkodu okunan fotoğraflar ve ISBN aramaları Claude'a gitmez, ücretsizdir.
 * Nadir Kitap / Kitantik arama adresleri `config.php` → `listing_sites` içindedir. Siteler adres ya da sayfa
   yapısını değiştirirse "Kaynak durumu"nda ❌ görünür, diğer kaynaklar çalışmaya devam eder; yalnızca bu
   satırı güncellemek yeterlidir. Bot koruması sunucuyu engellerse "site sunucuyu engelledi" yazar.
-* Deneme: panele giriş yapıp `https://yenicerikitabevi.com/admin/isbn_lookup.php?isbn=9789750719387` açın.
+* Deneme: panele giriş yapıp `https://kitaplarinefendisi.com/admin/isbn_lookup.php?isbn=9789750719387` açın.
 
 ## Geri alma
 

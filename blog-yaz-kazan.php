@@ -7,7 +7,7 @@ require_once __DIR__ . '/config.php';
 blog_ensure_schema();
 
 $bp_title = 'Yaz Kazan: Blog Yazısı Gönder, Puan Kazan';
-$bp_desc = 'Kitaplar ve okuma üzerine yazınızı gönderin, yayınlanınca puan kazanın; puanlarınızla Yeniçeri Kitabevi\'nden alışveriş yapın.';
+$bp_desc = 'Kitaplar ve okuma üzerine yazınızı gönderin, yayınlanınca puan kazanın; puanlarınızla Kitapların Efendisi\'nden alışveriş yapın.';
 $bp_canonical = '/blog/yaz-kazan';
 $bp_robots = '';
 
@@ -43,7 +43,7 @@ require __DIR__ . '/_bp_head.php';
 <?php else: ?>
         <div class="card border-0 rounded-4 text-white p-4 p-md-5 my-4" style="background:#13233d">
             <h2 class="h3 fw-extrabold mb-2">Okuduğunu anlat<?= $pts ? ', kitap al' : '' ?></h2>
-            <p class="mb-3 opacity-75">Kitaplar, yazarlar ve sahaflık üzerine yazdığınız yazılar editörümüz tarafından incelenir ve Yeniçeri Kitabevi blogunda yayınlanır.</p>
+            <p class="mb-3 opacity-75">Kitaplar, yazarlar ve sahaflık üzerine yazdığınız yazılar editörümüz tarafından incelenir ve Kitapların Efendisi blogunda yayınlanır.</p>
             <?php if ($pts): ?><p class="mb-3"><span class="fs-3 fw-bold text-warning"><?= $per ?> puan</span> <span class="opacity-75">her <?= $unit ?> kelime için &middot; <?= bp_fmt($ptl) ?> puan = 1 TL</span></p><?php endif; ?>
             <div>
                 <?php if ($sub): ?><a href="/blog/yazi-gonder" class="btn btn-warning fw-bold rounded-pill px-4">Yazını gönder</a><?php endif; ?>
@@ -92,7 +92,7 @@ require __DIR__ . '/_bp_head.php';
                     <li>Puan, yazınız yayınlandığında tanımlanır; yazı yayından kaldırılırsa geri alınır.</li>
                     <?php if ($hold > 0): ?><li>Kazanılan puan <?= $hold ?> gün sonra harcanabilir.</li><?php endif; ?>
                     <?php if ($needPaid): ?><li>Puan kazanabilmek için ödemesi alınmış en az bir siparişiniz olmalıdır.</li><?php endif; ?>
-                    <li>Puanlar nakde çevrilemez, devredilemez; yalnızca Yeniçeri Kitabevi alışverişinde kullanılır.</li>
+                    <li>Puanlar nakde çevrilemez, devredilemez; yalnızca Kitapların Efendisi alışverişinde kullanılır.</li>
                     <?php if ($pay): ?><li>Ödemede en az <?= bp_fmt($minS) ?> puan, sipariş ara toplamının (kampanya/kupon sonrası, kargo hariç) en fazla %<?= $pct ?>'i kadar kullanılabilir.</li><?php endif; ?>
                 </ul>
                 <div class="fs-8 mt-2"><a href="legal.php?p=puan-programi" class="text-danger">Puan Programı Koşulları'nın tamamı</a></div>

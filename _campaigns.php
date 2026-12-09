@@ -57,7 +57,7 @@ function campaign_types() {
 }
 
 function campaign_scope_types() {
-    return ['all' => 'Tüm kitaplar', 'store' => 'Seçili alt dükkanlar (sahaflar)', 'main_store' => 'Yalnızca Yeniçeri (ana mağaza) kitapları', 'category' => 'Seçili kategoriler', 'publisher' => 'Seçili yayınevleri', 'author' => 'Seçili yazarlar', 'books' => 'Seçili kitaplar'];
+    return ['all' => 'Tüm kitaplar', 'store' => 'Seçili alt dükkanlar (sahaflar)', 'main_store' => 'Yalnızca Kitapların Efendisi (ana mağaza) kitapları', 'category' => 'Seçili kategoriler', 'publisher' => 'Seçili yayınevleri', 'author' => 'Seçili yazarlar', 'books' => 'Seçili kitaplar'];
 }
 
 /** Türkiye saatiyle şu an (kampanya başlangıç/bitiş karşılaştırması için) */

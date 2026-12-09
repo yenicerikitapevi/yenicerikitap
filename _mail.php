@@ -92,7 +92,7 @@ function order_carrier_name($o) {
 }
 
 function mail_from_email() {
-    return setting('mail_from_email', setting('smtp_user', setting('site_email', 'iletisim@yenicerikitabevi.com')));
+    return setting('mail_from_email', setting('smtp_user', setting('site_email', 'iletisim@kitaplarinefendisi.com')));
 }
 
 function mail_log_write($to, $subject, $kind, $order_id, $status, $error = '') {
@@ -110,7 +110,7 @@ function mail_encode_header($s) {
 /** RFC 5322 ileti (HTML + düz metin) */
 function mail_build_message($to, $subject, $html, $text, $from, $from_name, $reply_to = '') {
     $boundary = 'b' . bin2hex(random_bytes(12));
-    $domain = substr(strrchr($from, '@'), 1) ?: 'yenicerikitabevi.com';
+    $domain = substr(strrchr($from, '@'), 1) ?: 'kitaplarinefendisi.com';
     $h = [
         'Date: ' . date('r'),
         'From: ' . mail_encode_header($from_name) . ' <' . $from . '>',

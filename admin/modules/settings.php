@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'company_legal_name', 'company_tax_office', 'company_tax_number', 'company_mersis',
         'payment_merchant_id', 'payment_api_key', 'payment_merchant_salt', 'paytr_test_mode',
         'nk_store_code', 'nk_api_key', 'nk_app_download_url', 'nk_hourly_limit', 'nk_request_interval_ms', 'store_import_hourly_limit',
-        'home_show_store_books', 'isbn_autosave', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email'
+        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email'
     ];
     // Gizli anahtarlar sayfada gösterilmez; alan boş bırakılırsa kayıtlı değer korunur
     $secret_keys = ['payment_api_key', 'payment_merchant_salt', 'smtp_pass'];
@@ -35,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
             }
             if ($key === 'paytr_test_mode') {
                 $val = ($val === '0') ? '0' : '1';
+            }
+            if ($key === 'domain_redirect') {
+                $val = ($val === '1') ? '1' : '0';
             }
             if (in_array($key, ['nk_hourly_limit', 'nk_request_interval_ms', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'store_import_hourly_limit'], true) && trim((string)$val) === '') {
                 continue; // boş bırakılırsa kayıtlı değer (ya da varsayılan) kalır
@@ -222,7 +225,7 @@ foreach ($setting_rows as $row) {
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" name="home_show_store_books" value="1" id="homeStore" <?= ($s['home_show_store_books'] ?? '0') === '1' ? 'checked' : '' ?>>
                                 <label class="form-check-label fw-semibold fs-7" for="homeStore">Ana sayfa vitrinlerinde sahaf kitaplarını da göster</label>
-                                <div class="text-muted fs-8">Kapalıyken ana sayfada yalnızca Yeniçeri Kitabevi'nin kendi kitapları görünür; sahaf kitapları "Sahaflarımız" bölümünden ve her sahafın kendi sayfasından açılır. Arama ve kategorilerde tüm kitaplar listelenir.</div>
+                                <div class="text-muted fs-8">Kapalıyken ana sayfada yalnızca Kitapların Efendisi'nin kendi kitapları görünür; sahaf kitapları "Sahaflarımız" bölümünden ve her sahafın kendi sayfasından açılır. Arama ve kategorilerde tüm kitaplar listelenir.</div>
                             </div>
                         </div>
                         <div class="col-12">
@@ -231,6 +234,14 @@ foreach ($setting_rows as $row) {
                                 <input class="form-check-input" type="checkbox" name="isbn_autosave" value="1" id="isbnAutosave" <?= ($s['isbn_autosave'] ?? '0') === '1' ? 'checked' : '' ?>>
                                 <label class="form-check-label fw-semibold fs-7" for="isbnAutosave">ISBN yardımcısı: fotoğraftan sonra otomatik kaydet</label>
                                 <div class="text-muted fs-8">Kapalıyken (önerilen) yardımcı yalnızca formu doldurur, Kaydet'e siz basarsınız. Açıkken fotoğrafla eklenen kitapta ad, yazar, yayınevi, fiyat ve kategori (formda zorunlu) bulunduysa 3 sn sonra kaydedilir (iptal edilebilir). Aynı ISBN zaten kayıtlıysa kaydedilmez.</div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <input type="hidden" name="domain_redirect" value="0">
+                            <div class="form-check form-switch border border-warning rounded-3 bg-warning bg-opacity-10 p-3 ps-5">
+                                <input class="form-check-input" type="checkbox" name="domain_redirect" value="1" id="domainRedirect" <?= ($s['domain_redirect'] ?? '0') === '1' ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold fs-7" for="domainRedirect">Eski adresi (yenicerikitabevi.com) yeni adrese (kitaplarinefendisi.com) yönlendir</label>
+                                <div class="text-muted fs-8">Yalnızca kitaplarinefendisi.com adresi bu siteyi açtıktan sonra açın (tarayıcıda https://kitaplarinefendisi.com yazıp sitenin geldiğini görün). Açıkken eski adrese gelen ziyaretçiler ve arama motorları kalıcı olarak (301) yeni adrese gönderilir; site içindeki kanonik adresler, site haritası ve robots.txt de yeni adresi gösterir. Makine uç noktaları eski adreste de yönlendirilmeden çalışmaya devam eder: aktarım uygulaması (uygulama, /api/), yer imi (/nk/) ve PayTR ödeme bildirimi (/paytr_callback.php); formlardan gönderilen (POST) istekler de yönlendirilmez. Kapatınca yönlendirme hemen durur (tarayıcılar 301'i bir süre hatırlayabilir). İlk açılışta ayarlardaki eski adresli bağlantılar (ör. uygulama indirme adresi) bir kez yeni adrese çevrilir; e-posta adresleri değişmez: yeni adreste posta kutusunu kurduktan sonra Site E-postası ve sipariş bildirim adresini yukarıdan kendiniz değiştirin. Dikkat: sepetler ve oturumlar tarayıcıda adrese bağlı tutulur; eski adreste sepetinde ürün olan ziyaretçilerin sepeti yeni adreste boş görünür ve herkes yeniden giriş yapar. ISBN yerel yardımcısını (D&amp;R/Kitapyurdu) kullanan bilgisayarlarda yardımcı açıldıktan sonra yeniden indirilip kurulmalıdır; eski kopya yalnızca eski adresten gelen istekleri kabul eder.</div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -388,7 +399,7 @@ foreach ($setting_rows as $row) {
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">SMTP Kullanıcı Adı</label>
-                            <input type="text" name="smtp_user" class="form-control" value="<?= e($s['smtp_user'] ?? '') ?>" autocomplete="off" placeholder="siparis@yenicerikitabevi.com">
+                            <input type="text" name="smtp_user" class="form-control" value="<?= e($s['smtp_user'] ?? '') ?>" autocomplete="off" placeholder="siparis@kitaplarinefendisi.com">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">SMTP Şifresi</label>
@@ -400,7 +411,7 @@ foreach ($setting_rows as $row) {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold fs-7">Gönderen Adı</label>
-                            <input type="text" name="mail_from_name" class="form-control" value="<?= e($s['mail_from_name'] ?? 'Yeniçeri Kitabevi') ?>">
+                            <input type="text" name="mail_from_name" class="form-control" value="<?= e($s['mail_from_name'] ?? 'Kitapların Efendisi') ?>">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold fs-7">Yeni Sipariş Bildirimi (size)</label>

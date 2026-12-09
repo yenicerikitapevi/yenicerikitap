@@ -55,7 +55,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
     <nav class="bg-dark text-white py-2 mb-4 shadow">
         <div class="container-xl d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 30px;"></span>
+                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 30px;"></span>
                 <div class="fw-bold"><i class="bi bi-shop text-danger me-1"></i><?= e($store['name']) ?></div>
             </div>
             <a href="index.php" class="btn btn-outline-light btn-sm"><i class="bi bi-arrow-left me-1"></i>Kitaplarım</a>
@@ -84,7 +84,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
                 <li><b>Zorunlu:</b> kitap adı ve fiyat. ISBN eski/ikinci el kitaplarda boş olabilir. Yazar, yayınevi ve diğer sütunlar isteğe bağlıdır.</li>
                 <li><b>Kategori</b> sütununda sitedeki kategori adı yazılıysa o kategoriye eklenir; yazılmamış ya da bulunamazsa seçtiğiniz varsayılan kategori kullanılır.</li>
                 <li><b>Durum</b> sütunu kondisyondur: <?= e(implode(', ', $conditions)) ?>.</li>
-                <li>Aynı ISBN başka bir sahafta ya da Yeniçeri Kitabevi'nde varsa kitap yine eklenir, ISBN açıklamaya yazılır. Aynı dükkânda aynı ISBN (ISBN yoksa aynı ad + yazar) varsa seçeneğinize göre atlanır ya da stoğu artırılır.</li>
+                <li>Aynı ISBN başka bir sahafta ya da Kitapların Efendisi'nde varsa kitap yine eklenir, ISBN açıklamaya yazılır. Aynı dükkânda aynı ISBN (ISBN yoksa aynı ad + yazar) varsa seçeneğinize göre atlanır ya da stoğu artırılır.</li>
                 <li><b>Görsel 1/2/3</b> (NadirKitap'ta <b>Resim-1/2/3</b>) sütunu: Görsel 1'deki adres (http/https) kapak olarak indirilir (en çok 5 MB, yalnızca genel internet adresleri). Sütunda adres değil <b>görsel dosya adı</b> varsa (ör. Kitap_2026….jpg) ad kitaba kaydedilir. <b><?= e(IMG_HINT) ?></b> <a href="index.php?tab=gorsel">Toplu Görsel sekmesi</a>. "CİHAZDAKİ RESİM ADI" sütunları kullanılmaz.</li>
                 <li><b>NadirKitap listesi:</b> Çevirmen/Hazırlayan, Yayın Yeri, Ebat, Dil, Cilt, Özellik ve Açıklama 1-4 sütunları da aktarılır. Yayın yılı 0 ve sayfa 0/1 boş sayılır.</li>
                 <li>Aynı dosyayı ikinci kez yüklerseniz kitaplar tekrar eklenmez; "stoğu artır" seçiliyse stoklar bir kez daha artar, dikkat.</li>

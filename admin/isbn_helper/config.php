@@ -4,7 +4,7 @@
  */
 return [
     // Sitenizin adresi (sonunda / olmadan). Giriş kontrolü bu adrese yapılır. Alan adınız farklıysa değiştirin.
-    'base_url'   => 'https://yenicerikitabevi.com',
+    'base_url'   => 'https://kitaplarinefendisi.com',
     // Yönetim paneli klasörü (siteadı.com/admin ise '/admin')
     'admin_path' => '/admin',
 

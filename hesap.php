@@ -36,10 +36,10 @@ function customer_send_reset($u) {
     $raw = bin2hex(random_bytes(24));
     db_query("UPDATE users SET reset_token_hash = ?, reset_expires = ? WHERE id = ?", [hash('sha256', $raw), date('Y-m-d H:i:s', time() + 3600), (int)$u['id']]);
     $url = abs_url('hesap.php?a=yeni-sifre&t=' . $raw);
-    $html = mail_layout('Şifre belirleme', '<p>Merhaba ' . e($u['name']) . ',</p><p>Yeniçeri Kitabevi hesabınız için şifre belirlemek üzere aşağıdaki düğmeye tıklayın. Bağlantı 1 saat geçerlidir.</p>'
+    $html = mail_layout('Şifre belirleme', '<p>Merhaba ' . e($u['name']) . ',</p><p>Kitapların Efendisi hesabınız için şifre belirlemek üzere aşağıdaki düğmeye tıklayın. Bağlantı 1 saat geçerlidir.</p>'
         . mail_button($url, 'Şifremi Belirle') . '<p style="color:#888;font-size:13px">Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.</p>');
     $text = "Merhaba {$u['name']},\n\nŞifrenizi belirlemek için (1 saat geçerli): {$url}\n\nBu isteği siz yapmadıysanız dikkate almayın.";
-    return send_mail($u['email'], 'Yeniçeri Kitabevi - Şifre belirleme', $html, $text, 'hesap');
+    return send_mail($u['email'], 'Kitapların Efendisi - Şifre belirleme', $html, $text, 'hesap');
 }
 
 if ($a === 'cikis') {
@@ -179,7 +179,7 @@ $header_active = '';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?= seo_head(['title' => seo_title($page_title), 'description' => seo_description('Yeniçeri Kitabevi müşteri hesabı: üye olun, giriş yapın, siparişlerinizi görüntüleyin.'), 'canonical' => 'hesap.php', 'robots' => 'noindex,follow']) ?>
+    <?= seo_head(['title' => seo_title($page_title), 'description' => seo_description('Kitapların Efendisi müşteri hesabı: üye olun, giriş yapın, siparişlerinizi görüntüleyin.'), 'canonical' => 'hesap.php', 'robots' => 'noindex,follow']) ?>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">

@@ -1,4 +1,4 @@
-# Yeniçeri Kitabevi — Apache yönlendirme ve önbellek ayarları
+# Kitapların Efendisi — Apache yönlendirme ve önbellek ayarları
 # Geri almak için: bu dosyayı silmeniz yeterli (site eski ?id= adresleriyle çalışmaya devam eder).
 
 Options -Indexes -MultiViews
@@ -12,20 +12,25 @@ ErrorDocument 404 /404.php
     # 0) Composer paketleri (vendor) web'den açılamaz
     RewriteRule ^vendor(/|$) - [F,L]
 
-    # 1) Tek adres: https://yenicerikitabevi.com (www ve http istekleri 301)
+    # 1) https ve www'suz adres (301). Alan adı DEĞİŞMEZ: yenicerikitabevi.com ve kitaplarinefendisi.com ikisi de kendi
+    #    adında kalır. Eski adresin yeni adrese yönlendirilmesi Site Ayarları'ndaki anahtarla PHP'de yapılır (config.php →
+    #    domain_redirect_target; makine uç noktaları /api/, /nk/, /paytr_callback.php ve POST istekleri hiç yönlendirilmez).
     #    Cloudflare ziyaretçinin protokolünü CF-Visitor başlığında gönderir; yoksa X-Forwarded-Proto kullanılır.
-    #    Yalnızca kendi alan adımızda çalışır (localhost / onrender.com etkilenmez).
-    RewriteCond %{HTTP_HOST} ^www\.yenicerikitabevi\.com$ [NC]
-    RewriteRule ^ https://yenicerikitabevi.com%{REQUEST_URI} [R=301,L,NE]
+    #    Yalnızca kendi alan adlarımızda çalışır (localhost / onrender.com etkilenmez).
+    RewriteCond %{HTTP_HOST} ^www\.((?:yenicerikitabevi|kitaplarinefendisi)\.com)\.?(?::\d+)?$ [NC]
+    RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]
 
-    RewriteCond %{HTTP_HOST} ^yenicerikitabevi\.com$ [NC]
+    RewriteCond %{HTTP_HOST} ^((?:yenicerikitabevi|kitaplarinefendisi)\.com)\.?(?::\d+)?$ [NC]
     RewriteCond %{HTTP:CF-Visitor} http.\}$
-    RewriteRule ^ https://yenicerikitabevi.com%{REQUEST_URI} [R=301,L,NE]
+    RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]
 
-    RewriteCond %{HTTP_HOST} ^yenicerikitabevi\.com$ [NC]
+    RewriteCond %{HTTP_HOST} ^((?:yenicerikitabevi|kitaplarinefendisi)\.com)\.?(?::\d+)?$ [NC]
     RewriteCond %{HTTP:CF-Visitor} ^$
     RewriteCond %{HTTP:X-Forwarded-Proto} ^http$ [NC]
-    RewriteRule ^ https://yenicerikitabevi.com%{REQUEST_URI} [R=301,L,NE]
+    RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]
+
+    # robots.txt: Sitemap satırı geçerli kanonik adresle (robots.php, robots.txt dosyasını okuyup yalnızca o satırı yazar)
+    RewriteRule ^robots\.txt$ robots.php [L]
 
     # 2) Site haritası
     RewriteRule ^sitemap\.xml$ sitemap.php [L,QSA]

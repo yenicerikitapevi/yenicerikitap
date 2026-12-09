@@ -10,9 +10,9 @@ if (!defined('SITE_URL')) exit;
             <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
                 <div class="col-lg-4">
                     <div class="bg-white d-inline-block px-3 py-2 rounded-3 mb-3 shadow-sm">
-                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 40px; object-fit: contain;">
+                        <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 40px; object-fit: contain;">
                     </div>
-                    <p class="fs-7 opacity-75 mb-3">Yeniçeri Kitabevi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
+                    <p class="fs-7 opacity-75 mb-3">Kitapların Efendisi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
                     <div class="d-flex gap-2">
                         <a href="<?= e(whatsapp_link(setting('site_whatsapp', '05550000000'))) ?>" target="_blank" rel="noopener" class="btn btn-danger btn-sm rounded-pill font-bold px-3">
                             <i class="bi bi-whatsapp me-1"></i> WhatsApp Sipariş
@@ -46,13 +46,13 @@ if (!defined('SITE_URL')) exit;
                     <div class="fs-7 opacity-75">
                         <p class="mb-2"><i class="bi bi-geo-alt-fill text-danger me-1"></i> <?= e(setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara')) ?></p>
                         <p class="mb-2"><i class="bi bi-telephone-fill text-danger me-1"></i> <?= e(setting('site_phone', '0312 245 00 00')) ?></p>
-                        <p class="mb-0"><i class="bi bi-envelope-fill text-danger me-1"></i> <?= e(setting('site_email', 'iletisim@yenicerikitabevi.com')) ?></p>
+                        <p class="mb-0"><i class="bi bi-envelope-fill text-danger me-1"></i> <?= e(setting('site_email', 'iletisim@kitaplarinefendisi.com')) ?></p>
                     </div>
                 </div>
             </div>
 
             <div class="pt-4 text-center fs-7 opacity-50">
-                &copy; <?= date('Y') ?> Yeniçeri Kitabevi. Tüm hakları saklıdır.
+                &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır.
             </div>
         </div>
     </footer>

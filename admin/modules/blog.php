@@ -248,7 +248,7 @@ if ($is_form):
         <div class="col-lg-8">
             <div class="card border-0 shadow-sm rounded-4 p-4">
                 <input type="text" class="form-control ed-title" name="title" id="blTitle" value="<?= e($post['title']) ?>" placeholder="Yazının başlığı" required maxlength="200">
-                <div class="ed-slug">yenicerikitabevi.com/blog/<input type="text" name="slug" id="blSlug" value="<?= e($post['slug']) ?>" placeholder="otomatik-olusur" maxlength="200"></div>
+                <div class="ed-slug">kitaplarinefendisi.com/blog/<input type="text" name="slug" id="blSlug" value="<?= e($post['slug']) ?>" placeholder="otomatik-olusur" maxlength="200"></div>
 
                 <label class="form-label fs-7 fw-semibold" for="blExcerpt">Kısa özet <span class="text-muted fw-normal">(başlığın altında ve kartlarda görünür)</span> <span class="bl-cnt" data-for="blExcerpt" data-max="300"></span></label>
                 <textarea name="excerpt" id="blExcerpt" class="form-control mb-3" rows="2" maxlength="400"><?= e($post['excerpt']) ?></textarea>
@@ -342,7 +342,7 @@ if ($is_form):
                 </select>
                 <label class="form-label fs-7 fw-semibold" for="blTags">Etiketler <span class="text-muted fw-normal">(virgülle)</span></label>
                 <input type="text" name="tags" id="blTags" class="form-control form-control-sm mb-3" value="<?= e($post['tags']) ?>" maxlength="255" placeholder="Nihal Atsız, Tarihi Roman">
-                <label class="form-label fs-7 fw-semibold" for="blAuthor">Yazar adı <span class="text-muted fw-normal">(boşsa "Yeniçeri Kitabevi")</span></label>
+                <label class="form-label fs-7 fw-semibold" for="blAuthor">Yazar adı <span class="text-muted fw-normal">(boşsa "Kitapların Efendisi")</span></label>
                 <input type="text" name="author_name" id="blAuthor" class="form-control form-control-sm" value="<?= e($post['author_name']) ?>" maxlength="120">
             </div>
 
@@ -352,7 +352,7 @@ if ($is_form):
                 <input type="text" name="seo_title" id="blSeoT" class="form-control form-control-sm mb-3" value="<?= e($post['seo_title']) ?>" maxlength="70" placeholder="Boşsa yazı başlığı kullanılır">
                 <label class="form-label fs-7 fw-semibold" for="blSeoD">Açıklama <span class="bl-cnt" data-for="blSeoD" data-max="160"></span></label>
                 <textarea name="seo_description" id="blSeoD" class="form-control form-control-sm mb-3" rows="3" maxlength="170" placeholder="Boşsa kısa özet kullanılır"><?= e($post['seo_description']) ?></textarea>
-                <div class="bl-gprev"><div class="u">yenicerikitabevi.com › blog › <span id="gU"></span></div><div class="t" id="gT"></div><div class="d" id="gD"></div></div>
+                <div class="bl-gprev"><div class="u">kitaplarinefendisi.com › blog › <span id="gU"></span></div><div class="t" id="gT"></div><div class="d" id="gD"></div></div>
             </div>
         </div>
     </div>
@@ -476,7 +476,7 @@ if ($is_form):
     function preview() {
         var st = document.getElementById('blSeoT').value || title.value || 'Yazı başlığı';
         var sd = document.getElementById('blSeoD').value || document.getElementById('blExcerpt').value || 'Yazının kısa özeti burada görünür.';
-        document.getElementById('gT').textContent = (st + ' | Yeniçeri Kitabevi').slice(0, 70);
+        document.getElementById('gT').textContent = (st + ' | Kitapların Efendisi').slice(0, 70);
         document.getElementById('gD').textContent = sd.slice(0, 160);
         document.getElementById('gU').textContent = slug.value || 'yazi-adresi';
         document.querySelectorAll('.bl-cnt').forEach(function (c) {

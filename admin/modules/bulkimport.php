@@ -45,7 +45,7 @@ $stores_all = db_fetch_all("SELECT id, name FROM stores WHERE approval_status = 
         <div class="col-lg-4">
             <label class="form-label fw-semibold fs-7" for="biStore">Satıcı</label>
             <select id="biStore" class="form-select">
-                <option value="0">-- Ana Mağaza (Yeniçeri Kitabevi) --</option>
+                <option value="0">-- Ana Mağaza (Kitapların Efendisi) --</option>
                 <?php foreach ($stores_all as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['name']) ?></option><?php endforeach; ?>
             </select>
         </div>

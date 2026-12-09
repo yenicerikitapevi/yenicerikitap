@@ -112,7 +112,7 @@ $num = function ($k, $label, $unit = '') use ($cfg) {
         <?= $num('blogp_ip_hour', 'IP başına saatlik gönderim', 'yazı') ?>
     </div>
     <?= $chk('blogp_need_paid_order', 'Puan kazanmak için ödenmiş sipariş şartı', 'Üyenin en az bir ödemesi alınmış (İptal / Ödeme Bekliyor olmayan) siparişi olmalı.') ?>
-    <div class="fs-8 text-muted mb-3">Ara toplam = kampanya/kupon sonrası tutar, kargo hariç. Sahaf kitaplarında puan indirimi Yeniçeri tarafından karşılanır, sahaf hakedişi değişmez.</div>
+    <div class="fs-8 text-muted mb-3">Ara toplam = kampanya/kupon sonrası tutar, kargo hariç. Sahaf kitaplarında puan indirimi Kitapların Efendisi tarafından karşılanır, sahaf hakedişi değişmez.</div>
     <div><button class="btn btn-danger rounded-pill px-4">Kaydet</button></div>
 </form>
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * KARGO ADRES ETİKETİ: yazdırılabilir gönderici/alıcı etiketi (10x15 cm termal ya da A4).
- *  - Yönetim: admin/etiket.php (gönderici Yeniçeri Kitabevi; ?store=ID ile sahaf adına)
+ *  - Yönetim: admin/etiket.php (gönderici Kitapların Efendisi; ?store=ID ile sahaf adına)
  *  - Sahaf:   satici/etiket.php (gönderici sahafın dükkânı, yalnızca kendi kitapları)
  * Kargo firmasıyla bağlantı yoktur: etiket pakete yapıştırılır, takip barkodunu kargo şubesi basar.
  */
@@ -54,7 +54,7 @@ function label_barcode_svg($text, $height = 60) {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $width . ' ' . (int)$height . '" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="' . e($text) . '"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">' . $rects . '</g></svg>';
 }
 
-/** Gönderici: null → Yeniçeri Kitabevi, aksi halde sahaf dükkânı */
+/** Gönderici: null → Kitapların Efendisi, aksi halde sahaf dükkânı */
 function label_sender($store_id = null) {
     if ($store_id) {
         $s = db_fetch("SELECT * FROM stores WHERE id = ?", [(int)$store_id]);

@@ -28,7 +28,7 @@ $step_keys = array_keys($steps);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?= seo_head(['title' => seo_title('Sipariş Takip'), 'description' => seo_description('Sipariş numaranız ve e-posta adresinizle Yeniçeri Kitabevi siparişinizin durumunu ve kargo takip bilgisini görüntüleyin.'), 'canonical' => 'siparis-takip.php', 'robots' => 'noindex,follow']) ?>
+    <?= seo_head(['title' => seo_title('Sipariş Takip'), 'description' => seo_description('Sipariş numaranız ve e-posta adresinizle Kitapların Efendisi siparişinizin durumunu ve kargo takip bilgisini görüntüleyin.'), 'canonical' => 'siparis-takip.php', 'robots' => 'noindex,follow']) ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="<?= asset_v('assets/css/style.css') ?>">
@@ -36,7 +36,7 @@ $step_keys = array_keys($steps);
 <body class="store bg-light">
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
-            <a href="/" class="navbar-brand"><img src="/assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" width="164" height="48" style="height: 48px; width: auto;"></a>
+            <a href="/" class="navbar-brand"><img src="/assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" width="164" height="48" style="height: 48px; width: auto;"></a>
             <a href="/" class="btn btn-outline-dark rounded-pill px-3 fw-bold"><i class="bi bi-house-door me-1"></i> Ana Sayfa</a>
         </div>
     </header>

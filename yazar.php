@@ -34,7 +34,7 @@ $books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_na
 
 $bio = trim((string)$author['bio']);
 $desc = trim((string)$author['meta_description']) !== '' ? $author['meta_description']
-    : ($bio !== '' ? $author['name'] . ': ' . $bio : $author['name'] . ' kitapları Yeniçeri Kitabevi\'nde. ' . $total_books . ' eser, uygun fiyat ve hızlı kargo.');
+    : ($bio !== '' ? $author['name'] . ': ' . $bio : $author['name'] . ' kitapları Kitapların Efendisi\'nde. ' . $total_books . ' eser, uygun fiyat ve hızlı kargo.');
 $crumbs = [['Ana Sayfa', ''], ['Yazarlar', null], [$author['name'], null]];
 $person = ['@context' => 'https://schema.org', '@type' => 'Person', 'name' => $author['name'], 'url' => abs_url(author_path($author))];
 if ($bio !== '') $person['description'] = mb_substr($bio, 0, 500, 'UTF-8');
@@ -73,7 +73,7 @@ track_view('author');
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
             <a href="/" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="/assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" width="164" height="48" style="height: 48px; width: auto; max-width: 220px; object-fit: contain;">
+                <img src="/assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" width="164" height="48" style="height: 48px; width: auto; max-width: 220px; object-fit: contain;">
             </a>
             <button class="btn btn-outline-dark rounded-pill px-3 py-2 fw-bold" data-bs-toggle="offcanvas" data-bs-target="#cartDrawer">
                 <i class="bi bi-bag-handle-fill text-danger me-1"></i> Sepetim <span class="badge bg-danger rounded-pill cart-count-badge">0</span>

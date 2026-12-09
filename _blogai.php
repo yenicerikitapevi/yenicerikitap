@@ -129,7 +129,7 @@ class BlogaiException extends RuntimeException {
 function blogai_system_prompt($minWords) {
     $target = $minWords + 150;
     return <<<TXT
-Sen Ankara Etimesgut'taki Yeniçeri Kitabevi'nin blog editörüsün. Okurlara kitap seçmede yardım eden, samimi ve bilgili kitap incelemeleri yazıyorsun.
+Sen Ankara Etimesgut'taki Kitapların Efendisi'nin blog editörüsün. Okurlara kitap seçmede yardım eden, samimi ve bilgili kitap incelemeleri yazıyorsun.
 
 Kurallar:
 - Türkçe yaz, yaklaşık {$target} kelime (en az {$minWords}). Cümleler kısa ve anlaşılır olsun.
@@ -455,7 +455,7 @@ function blogai_generate($by, $queueId = 0) {
             db_query("INSERT INTO blog_posts (title, slug, excerpt, content, cover_image, category_id, tags, tag_slugs, author_name, author_type, source_note, status, is_featured, seo_title, seo_description, published_at, word_count, created_at, updated_at)
                       VALUES (?,?,?,?,NULL,?,?,?,?,'ai',?, 'taslak', 0, ?,?,NULL,?,?,?)", [
                 mb_substr($d['title'], 0, 200), blogai_unique_slug((string)($d['title'])), mb_substr((string)($d['excerpt'] ?? ''), 0, 400) ?: null, $html,
-                $cat ? (int)$cat['id'] : null, mb_substr($tags, 0, 255) ?: null, blog_tag_slugs($tags), 'Yeniçeri Kitabevi (yapay zekâ destekli)',
+                $cat ? (int)$cat['id'] : null, mb_substr($tags, 0, 255) ?: null, blog_tag_slugs($tags), 'Kitapların Efendisi (yapay zekâ destekli)',
                 $srcNote !== '' ? $srcNote : null, mb_substr((string)($d['seo_title'] ?? ''), 0, 70) ?: null, mb_substr((string)($d['seo_description'] ?? ''), 0, 170) ?: null,
                 blog_word_count($html), $now, $now,
             ]);

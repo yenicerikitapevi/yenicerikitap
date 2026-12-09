@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_contact'])) {
 
 $site_phone    = setting('site_phone', '0312 245 00 00');
 $site_whatsapp = setting('site_whatsapp', '0555 000 00 00');
-$site_email    = setting('site_email', 'iletisim@yenicerikitabevi.com');
+$site_email    = setting('site_email', 'iletisim@kitaplarinefendisi.com');
 $site_address  = setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara');
 track_view('contact');
 ?>
@@ -41,7 +41,7 @@ track_view('contact');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?= seo_head(['title' => seo_title('İletişim & Şube Konumu'), 'description' => seo_description('Yeniçeri Kitabevi iletişim bilgileri ve Etimesgut / Ankara şube adresi: ' . setting('site_address', '') . ' Telefon: ' . setting('site_phone', '') . '.'), 'canonical' => 'contact.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['İletişim', null]])]]) ?>
+    <?= seo_head(['title' => seo_title('İletişim & Şube Konumu'), 'description' => seo_description('Kitapların Efendisi iletişim bilgileri ve Etimesgut / Ankara şube adresi: ' . setting('site_address', '') . ' Telefon: ' . setting('site_phone', '') . '.'), 'canonical' => 'contact.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['İletişim', null]])]]) ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="<?= asset_v('assets/css/style.css') ?>">
@@ -50,7 +50,7 @@ track_view('contact');
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Yeniçeri Kitabevi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
             </a>
             <a href="index.php" class="btn btn-outline-dark rounded-pill px-3 font-semibold"><i class="bi bi-arrow-left me-1"></i> Anasayfaya Dön</a>
         </div>
@@ -61,7 +61,7 @@ track_view('contact');
             <div class="col-lg-6">
                 <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-2 font-bold mb-2">Bize Ulaşın</span>
                 <h1 class="h2 fw-extrabold text-dark mb-3">İletişim & Mağaza Adresimiz</h1>
-                <p class="text-muted mb-4">Yeniçeri Kitabevi Ankara Etimesgut şubemiz ve online mağazamızla haftanın 7 günü hizmetinizdedir.</p>
+                <p class="text-muted mb-4">Kitapların Efendisi Ankara Etimesgut şubemiz ve online mağazamızla haftanın 7 günü hizmetinizdedir.</p>
 
                 <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
                     <div class="d-flex align-items-start gap-3 mb-3">

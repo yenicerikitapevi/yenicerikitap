@@ -1,5 +1,5 @@
 <?php
-/** Kargo adres etiketi (yönetim): gönderici Yeniçeri Kitabevi; ?store=ID ile o sahaf adına */
+/** Kargo adres etiketi (yönetim): gönderici Kitapların Efendisi; ?store=ID ile o sahaf adına */
 require_once __DIR__ . '/../config.php';
 auth_check('admin');
 
@@ -12,7 +12,7 @@ foreach (label_requested_ids() as $oid) {
         $labels[] = $d;
         continue;
     }
-    // Siparişte Yeniçeri'nin kitabı yoksa: her sahafın paketi için ayrı etiket (gönderen o sahaf)
+    // Siparişte Kitapların Efendisi'nin kitabı yoksa: her sahafın paketi için ayrı etiket (gönderen o sahaf)
     $added = false;
     if (!$store_id) {
         foreach (so_order_store_ids($oid) as $sid) {

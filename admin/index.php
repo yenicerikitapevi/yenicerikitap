@@ -53,7 +53,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yönetim Paneli | Yeniçeri Kitabevi</title>
+    <title>Yönetim Paneli | Kitapların Efendisi</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -67,7 +67,7 @@ $pending_sellers = db_fetch("SELECT COUNT(*) as cnt FROM stores WHERE approval_s
             <div class="p-3 border-bottom border-secondary border-opacity-25 text-center">
                 <a href="index.php?p=FrontPage" class="text-white text-decoration-none d-inline-block">
                     <div class="bg-white p-2 rounded-3 mb-1 shadow-sm d-inline-block">
-                        <img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 38px; object-fit: contain;">
+                        <img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 38px; object-fit: contain;">
                     </div>
                     <small class="fw-bold text-secondary fs-8 d-block text-uppercase tracking-wider">Admin Panel</small>
                 </a>

@@ -7,7 +7,7 @@
   var box = document.createElement('div');
   box.id = 'nkd-kutu';
   box.style.cssText = 'position:fixed;z-index:2147483647;top:16px;right:16px;width:360px;background:#fff;color:#1d2433;border:2px solid #c8102e;border-radius:10px;padding:14px 16px;font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:left';
-  var h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px'; h.textContent = 'Yeniçeri aktarım denemesi'; box.appendChild(h);
+  var h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px'; h.textContent = 'Kitapların Efendisi aktarım denemesi'; box.appendChild(h);
   var list = document.createElement('div'); box.appendChild(list);
   var sum = document.createElement('div'); sum.style.cssText = 'margin-top:8px;font-weight:700'; box.appendChild(sum);
   var note = document.createElement('div'); note.style.cssText = 'margin-top:6px;font-size:12px;color:#5a6270'; note.textContent = 'Bu ekranın görüntüsünü alıp gönderin. Hiçbir kitap bilgisi okunmadı, hiçbir şey değiştirilmedi.'; box.appendChild(note);
@@ -33,8 +33,8 @@
     }).catch(function (e) { a(false, String(e && e.message || e)); });
   } catch (e) { a(false, String(e && e.message || e)); }
 
-  /* B: Yeniçeri'ye doğrudan gönderim (CORS + CSP connect-src) */
-  var b = row('b', 'Yeniçeri\'ye doğrudan gönderim');
+  /* B: Kitapların Efendisi'ne doğrudan gönderim (CORS + CSP connect-src) */
+  var b = row('b', 'Kitapların Efendisi\'ne doğrudan gönderim');
   try {
     fetch(B + '/nk/ping.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: 'nk-deneme' }) })
       .then(function (r) { return r.json(); })
@@ -42,8 +42,8 @@
       .catch(function (e) { b(false, 'engellendi (' + String(e && e.message || e) + ')'); });
   } catch (e) { b(false, String(e && e.message || e)); }
 
-  /* C: Yeniçeri'den betik yükleme (CSP script-src) */
-  var c = row('c', 'Yeniçeri\'den betik yükleme');
+  /* C: Kitapların Efendisi'nden betik yükleme (CSP script-src) */
+  var c = row('c', 'Kitapların Efendisi\'nden betik yükleme');
   try {
     window.__nkDenemeBetik = 0;
     var cStop = timeout(8000, c);

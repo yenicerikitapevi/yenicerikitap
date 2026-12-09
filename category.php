@@ -41,7 +41,7 @@ if ($category) $category['name'] = category_display_name($category['name']);
 $where = ["b.is_active = 1"];
 $params = [];
 
-// Satıcı filtresi: yalnızca Yeniçeri Kitabevi'nin kendi kitapları ya da yalnızca sahaf (ikinci el) kitapları
+// Satıcı filtresi: yalnızca Kitapların Efendisi'nin kendi kitapları ya da yalnızca sahaf (ikinci el) kitapları
 $seller = in_array($_GET['satici'] ?? '', ['yeniceri', 'sahaf'], true) ? $_GET['satici'] : '';
 if ($seller === 'yeniceri') $where[] = "b.store_id IS NULL";
 if ($seller === 'sahaf') $where[] = "b.store_id IS NOT NULL";
@@ -94,7 +94,7 @@ $books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_na
                        WHERE {$where_sql} 
                        ORDER BY " . ($seller === '' ? "(b.store_id IS NULL) DESC, " : '') . "b.id DESC 
                        LIMIT {$per_page} OFFSET {$offset}", $params);
-// Satıcı düğmelerinde sonuç sayıları; 'Tümü'nde önce Yeniçeri Kitabevi kitapları, sonra sahaflar (ayrı başlıkla)
+// Satıcı düğmelerinde sonuç sayıları; 'Tümü'nde önce Kitapların Efendisi kitapları, sonra sahaflar (ayrı başlıkla)
 $seller_counts = ['' => $total_books];
 if ($seller === '') {
     $yc = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b LEFT JOIN authors a ON b.author_id = a.id LEFT JOIN publishers p ON b.publisher_id = p.id WHERE {$where_sql} AND b.store_id IS NULL", $params)['cnt'] ?? 0);
@@ -122,7 +122,7 @@ track_view('category');
         if (is_numeric_category_name($category['name'])) $head['robots'] = 'noindex,follow';
         $crumbs = [['Ana Sayfa', ''], [$category['name'], null]];
     } else {
-        $head = ['title' => seo_title('Tüm Kitaplar' . ($page > 1 ? ' - Sayfa ' . $page : '')), 'description' => seo_description('Yeniçeri Kitabevi kitap kataloğu: roman, tarih, felsefe, dünya klasikleri ve çocuk kitapları dahil ' . $total_books . ' eser.'), 'canonical' => 'category.php' . $page_suffix];
+        $head = ['title' => seo_title('Tüm Kitaplar' . ($page > 1 ? ' - Sayfa ' . $page : '')), 'description' => seo_description('Kitapların Efendisi kitap kataloğu: roman, tarih, felsefe, dünya klasikleri ve çocuk kitapları dahil ' . $total_books . ' eser.'), 'canonical' => 'category.php' . $page_suffix];
         $crumbs = [['Ana Sayfa', ''], ['Tüm Kitaplar', null]];
     }
     if ($category && $page > 1) $head['title'] = seo_title($category['name'] . ' Kitapları - Sayfa ' . $page);
@@ -201,7 +201,7 @@ track_view('category');
                     </div>
                 <?php endif; ?>
                 <div class="d-flex flex-wrap gap-2 mb-4 fs-7" role="group" aria-label="Satıcı">
-                    <?php foreach (['' => ['Tümü', 'bi-grid'], 'yeniceri' => ['Yeniçeri Kitabevi', 'bi-book'], 'sahaf' => ['Sahaflar (İkinci El)', 'bi-shop']] as $sv => [$sl, $si]): ?>
+                    <?php foreach (['' => ['Tümü', 'bi-grid'], 'yeniceri' => ['Kitapların Efendisi', 'bi-book'], 'sahaf' => ['Sahaflar (İkinci El)', 'bi-shop']] as $sv => [$sl, $si]): ?>
                         <a href="<?= e($seller_url($sv)) ?>" rel="nofollow" class="btn btn-sm rounded-pill px-3 <?= $seller === $sv ? 'btn-danger' : 'btn-outline-secondary' ?>"><i class="bi <?= $si ?> me-1"></i><?= $sl ?><?= isset($seller_counts[$sv]) ? ' <span class="opacity-75">(' . $seller_counts[$sv] . ')</span>' : '' ?></a>
                     <?php endforeach; ?>
                 </div>
@@ -225,7 +225,7 @@ track_view('category');
                         <?php $grp_prev = null; foreach ($books as $b): ?>
                             <?php $grp = empty($b['store_id']) ? 'y' : 's';
                             if ($seller === '' && $grp !== $grp_prev && ($grp_prev !== null || ($seller_counts['yeniceri'] ?? 0) > 0) && ($seller_counts['sahaf'] ?? 0) > 0): ?>
-                                <div class="w-100 pt-2"><div class="fw-bold fs-7 text-secondary border-bottom pb-1"><i class="bi <?= $grp === 'y' ? 'bi-book' : 'bi-shop' ?> text-danger me-1"></i><?= $grp === 'y' ? 'Yeniçeri Kitabevi' : 'Sahaflar (İkinci El)' ?></div></div>
+                                <div class="w-100 pt-2"><div class="fw-bold fs-7 text-secondary border-bottom pb-1"><i class="bi <?= $grp === 'y' ? 'bi-book' : 'bi-shop' ?> text-danger me-1"></i><?= $grp === 'y' ? 'Kitapların Efendisi' : 'Sahaflar (İkinci El)' ?></div></div>
                             <?php endif; $grp_prev = $grp; ?>
                             <div class="col">
                                 <?php include __DIR__ . '/_book_card.php'; ?>

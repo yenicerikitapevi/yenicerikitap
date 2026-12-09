@@ -187,7 +187,7 @@ if ($tab === 'dukkan') {
     <nav class="bg-dark text-white py-2 mb-4 shadow">
         <div class="container-xl d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Yeniçeri Kitabevi" style="height: 30px;"></span>
+                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 30px;"></span>
                 <div>
                     <div class="fw-bold"><i class="bi bi-shop text-danger me-1"></i><?= e($store['name']) ?></div>
                     <small class="text-secondary">Satıcı Paneli • <?= $book_count ?> aktif kitap</small>
@@ -233,7 +233,7 @@ if ($tab === 'dukkan') {
             <div class="alert alert-light border rounded-4 fs-7">
                 <i class="bi bi-info-circle me-1 text-danger"></i> Kitaplarınız satıldığında kargoyu siz gönderirsiniz. Ödemesi alınan siparişte alıcının adı, telefonu ve adresi burada görünür.
                 Paketi kargoya verince firmayı ve takip numarasını girin; müşteriye otomatik e-posta gider.
-                <?= trim((string)($store['email'] ?? '')) !== '' ? 'Yeni siparişler <b>' . e($store['email']) . '</b> adresine de bildirilir.' : '<span class="text-danger">Dükkânınızın e-posta adresi kayıtlı değil; yeni sipariş e-postası için Yeniçeri Kitabevi\'ne bildirin.</span>' ?>
+                <?= trim((string)($store['email'] ?? '')) !== '' ? 'Yeni siparişler <b>' . e($store['email']) . '</b> adresine de bildirilir.' : '<span class="text-danger">Dükkânınızın e-posta adresi kayıtlı değil; yeni sipariş e-postası için Kitapların Efendisi\'ne bildirin.</span>' ?>
             </div>
             <div class="d-flex flex-wrap gap-2 mb-3">
                 <?php foreach (['' => 'Tümü', 'gonderilecek' => 'Gönderilecek' . ($to_ship ? " ({$to_ship})" : ''), 'gonderildi' => 'Gönderildi', 'bekleyen' => 'Ödeme Bekleniyor', 'iptal' => 'İptal'] as $fk => $fl): ?>
@@ -299,7 +299,7 @@ if ($tab === 'dukkan') {
                                     <b class="text-dark"><?= $ship_amt > 0 ? format_price($ship_amt) : 'Ücretsiz kargo' ?></b>
                                 </div>
                                 <?php if ((float)($so['points_discount'] ?? 0) > 0): ?>
-                                    <div class="d-flex justify-content-between fs-8 text-muted pt-1"><span>Müşteri puan indirimi kullandı (Yeniçeri karşılar, hakedişinizi etkilemez)</span><b class="text-dark">-<?= format_price($so['points_discount']) ?></b></div>
+                                    <div class="d-flex justify-content-between fs-8 text-muted pt-1"><span>Müşteri puan indirimi kullandı (Kitapların Efendisi karşılar, hakedişinizi etkilemez)</span><b class="text-dark">-<?= format_price($so['points_discount']) ?></b></div>
                                 <?php endif; ?>
                                 <?php if ($single): ?>
                                     <div class="d-flex justify-content-between fs-8 text-muted pt-1"><span>Müşterinin ödediği toplam</span><b class="text-dark"><?= format_price($so['total_amount']) ?></b></div>
@@ -355,10 +355,10 @@ if ($tab === 'dukkan') {
             $psum = po_summary($report_store_id);
             $phist = po_history($report_store_id, 50); ?>
             <div class="alert alert-light border rounded-4 fs-7">
-                <i class="bi bi-info-circle me-1 text-danger"></i> Müşteri ödemeyi Yeniçeri Kitabevi'ne yapar; payınız <b>her <?= e(po_weekday_name()) ?></b> hesabınıza havale edilir.
+                <i class="bi bi-info-circle me-1 text-danger"></i> Müşteri ödemeyi Kitapların Efendisi'ne yapar; payınız <b>her <?= e(po_weekday_name()) ?></b> hesabınıza havale edilir.
                 Hakediş = kitap satış tutarı − komisyon + kargo payı (kargoyu siz gönderdiğiniz için müşterinin ödediği kargo ücreti size geçer; başka satıcılarla ortak siparişte paket sayısına bölünür).
                 Sipariş kargolandıktan <?= PAYOUT_HOLD_DAYS ?> gün sonra (cayma/iade süresi) ödemeye açılır.
-                <div class="mt-1">Ödeme hesabı: <?= trim((string)($store['iban'] ?? '')) !== '' ? '<b class="font-monospace">' . e(po_format_iban($store['iban'])) . '</b>' : '<span class="text-danger">IBAN kayıtlı değil — Yeniçeri Kitabevi\'ne bildirin.</span>' ?></div>
+                <div class="mt-1">Ödeme hesabı: <?= trim((string)($store['iban'] ?? '')) !== '' ? '<b class="font-monospace">' . e(po_format_iban($store['iban'])) . '</b>' : '<span class="text-danger">IBAN kayıtlı değil — Kitapların Efendisi\'ne bildirin.</span>' ?></div>
             </div>
             <div class="row g-3 mb-4">
                 <div class="col-md-4"><div class="bg-white rounded-4 shadow-sm p-3 h-100"><div class="text-muted fs-8 fw-semibold">SONRAKİ ÖDEMEDE (<?= date('d.m.Y', strtotime(po_next_payday())) ?>)</div><div class="fs-4 fw-bold text-success"><?= format_price(max(0, $psum['ready'])) ?></div><div class="fs-8 text-muted">vadesi dolmuş hakediş<?= $psum['ready'] < 0 ? ' — iade nedeniyle ' . format_price(-$psum['ready']) . ' sonraki satışlardan düşülecek' : '' ?></div></div></div>

@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Giriş | Yeniçeri Kitabevi</title>
+    <title>Admin Giriş | Kitapların Efendisi</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/style.css">
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-3">
-            <img src="../assets/images/logo_vertical.png" alt="Yeniçeri Kitabevi" style="height: 135px; object-fit: contain;" class="mb-2">
+            <img src="../assets/images/logo_vertical.png" alt="Kitapların Efendisi" style="height: 135px; object-fit: contain;" class="mb-2">
             <p class="text-muted fs-7 mb-0">Yönetim Paneli Girişi</p>
         </div>
 

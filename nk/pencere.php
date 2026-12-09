@@ -12,7 +12,7 @@ header('X-Content-Type-Options: nosniff');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Yeniçeri Kitabevi · Aktarım denemesi</title>
+<title>Kitapların Efendisi · Aktarım denemesi</title>
 <style>
   body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:24px;background:#f5f6f8;color:#1d2433}
   .k{max-width:420px;margin:0 auto;background:#fff;border-radius:10px;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
@@ -22,7 +22,7 @@ header('X-Content-Type-Options: nosniff');
 </head>
 <body>
 <div class="k">
-  <h1>Yeniçeri Kitabevi · aktarım denemesi</h1>
+  <h1>Kitapların Efendisi · aktarım denemesi</h1>
   <div id="d">NadirKitap sayfasından mesaj bekleniyor…</div>
 </div>
 <script>
