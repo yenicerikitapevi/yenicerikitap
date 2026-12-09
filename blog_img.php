@@ -3,7 +3,9 @@
  * Blog görsellerini kalıcı diskten sunar: blog_img.php?f=2026/12/<16 hex>.jpg
  * Yol katı bir kalıpla doğrulanır (üst klasöre çıkılamaz); dosya adları benzersiz olduğundan uzun süre önbelleğe alınır.
  */
+define('NK_NO_SESSION', true); // görsel için oturum açılmaz (Set-Cookie olursa Cloudflare önbelleğe almaz)
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/_img_serve.php';
 
 $f = (string)($_GET['f'] ?? '');
 if (!preg_match(BLOG_IMG_RE, $f)) {
@@ -16,10 +18,5 @@ if (!is_file($path)) {
     exit;
 }
 $types = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
-// Oturum başlığı (Set-Cookie, Pragma, Expires) görselin önbelleğe alınmasını engellemesin
-header_remove('Set-Cookie'); header_remove('Pragma'); header_remove('Expires');
-header('Content-Type: ' . $types[pathinfo($f, PATHINFO_EXTENSION)]);
-header('Content-Length: ' . filesize($path));
-header('Cache-Control: public, max-age=31536000, immutable');
-header('X-Content-Type-Options: nosniff');
-readfile($path);
+// 1 yıl + immutable, ETag/Last-Modified ve 304; Set-Cookie/Pragma/Expires silinir (_img_serve.php)
+nk_send_image($path, $types[pathinfo($f, PATHINFO_EXTENSION)]);

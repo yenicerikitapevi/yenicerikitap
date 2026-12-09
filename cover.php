@@ -2,8 +2,16 @@
 /**
  * Kalıcı diskteki yüklenmiş kapak resimlerini sunar (cover.php?f=dosya.jpg)
  * cover.php?f=dosya.jpg&fmt=webp → WebP sürümü (ilk istekte üretilip diskte saklanır; <picture> ile kullanılır)
+ *
+ * config.php BİLEREK yüklenmez: veritabanı, tablo denetimleri ve oturum (Set-Cookie) gerekmez. Bu dosya her kitap
+ * kartında ve botlarca çok sık istenir; yanıt çerezsiz ve uzun önbelleklidir (tarayıcı önbelleği + ETag/304).
+ * DİKKAT: Cloudflare .php uzantısını varsayılan olarak ÖNBELLEĞE ALMAZ (cf-cache-status: DYNAMIC). Kenar önbelleği
+ * için panelde Cache Rule gerekir: URI yolu /cover.php veya /blog_img.php → "Eligible for cache", Edge TTL "origin
+ * Cache-Control'a uy", Cache Key → Query string: yalnızca f ve fmt (önemsiz parametrelerle önbellek atlatılamasın).
+ * Doğrulama: curl -sI 'https://<alan>/cover.php?f=<dosya>.jpg' iki kez → cf-cache-status: HIT. Ayrıntı: _img_serve.php
  */
-require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/_img_serve.php';
+if (!defined('UPLOAD_DIR')) define('UPLOAD_DIR', nk_upload_dir());
 
 $name = basename($_GET['f'] ?? '');
 $path = UPLOAD_DIR . '/' . $name;
@@ -32,7 +40,12 @@ if (($_GET['fmt'] ?? '') === 'webp' && in_array($ext, ['jpg', 'jpeg', 'png'], tr
             imagepalettetotruecolor($im);
             imagealphablending($im, true);
             imagesavealpha($im, true);
-            @imagewebp($im, $webp, 80);
+            // Geçici dosyaya yazıp atomik rename: eşzamanlı istek yarım yazılmış WebP'yi (1 yıl immutable) sunmasın
+            $tmp = $webp . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (@imagewebp($im, $tmp, 80) && is_file($tmp) && filesize($tmp) > 0) {
+                @rename($tmp, $webp);
+            }
+            if (is_file($tmp)) @unlink($tmp);
             imagedestroy($im);
         }
     }
@@ -42,8 +55,5 @@ if (($_GET['fmt'] ?? '') === 'webp' && in_array($ext, ['jpg', 'jpeg', 'png'], tr
     }
 }
 
-header('Content-Type: ' . $types[$ext]);
-header('Content-Length: ' . filesize($path));
-header('Cache-Control: public, max-age=31536000, immutable'); // dosya adları benzersiz, içerik değişmez
-header('X-Content-Type-Options: nosniff');
-readfile($path);
+// Dosya adları benzersiz, içerik değişmez: 1 yıl + immutable, ETag/Last-Modified ve 304
+nk_send_image($path, $types[$ext]);

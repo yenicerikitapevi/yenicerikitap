@@ -1,4 +1,5 @@
 # Kitapların Efendisi
+# Bu dosya /robots.txt adresinde robots.php üzerinden sunulur (yalnızca Sitemap satırı kanonik adresle değişir).
 User-agent: *
 Allow: /
 # Sepet, ödeme, hesap ve yönetim
@@ -12,5 +13,42 @@ Disallow: /api/
 # Site içi arama sonuçları
 Disallow: /*?q=
 Disallow: /*&q=
+# Tarama tuzakları: aynı listenin satıcı filtresi (kategori) ve sıralama (mağaza) kopyaları. Kanonik adreste bu
+# parametreler yok (canonical / noindex ile zaten dizine girmiyorlar). ?page= sayfalaması kanonik olduğu için ENGELLENMEZ.
+Disallow: /*?satici=
+Disallow: /*&satici=
+Disallow: /*?sort=
+Disallow: /*&sort=
+
+# İstenmeyen tarayıcılar (site sunucusunda da 403 ile engellenir: .htaccess). Uyumlu olanlar bu kurala uyar.
+User-agent: Bytespider
+User-agent: PetalBot
+User-agent: AspiegelBot
+User-agent: GeedoShopProductFinder
+User-agent: GeedoBot
+User-agent: meta-webindexer
+User-agent: meta-externalagent
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: MJ12bot
+User-agent: DotBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+User-agent: serpstatbot
+User-agent: Barkrowler
+User-agent: Amazonbot
+User-agent: CCBot
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Diffbot
+User-agent: ImagesiftBot
+User-agent: omgili
+User-agent: Timpibot
+User-agent: YisouSpider
+User-agent: Sogou
+User-agent: Baiduspider
+Disallow: /
 
 Sitemap: https://yenicerikitabevi.com/sitemap.xml

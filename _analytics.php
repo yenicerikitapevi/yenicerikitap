@@ -113,7 +113,13 @@ function analytics_should_track() {
     if (isset($_SESSION['admin_user']) || isset($_SESSION['store_user'])) {
         return false;
     }
+    if (defined('NK_BOT_REQUEST')) {
+        return false; // config.php bu isteği bot olarak tanıdı (oturum da açılmadı)
+    }
     $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    if (function_exists('nk_is_crawler') && nk_is_crawler($ua)) {
+        return false; // bilinen botlar (_bot.php): ör. GeedoShopProductFinder, Bytespider, PetalBot
+    }
     if ($ua === '' || preg_match('/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|curl|wget|python|java\/|headless|lighthouse|monitor|uptime/i', $ua)) {
         return false;
     }
