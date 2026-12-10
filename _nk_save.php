@@ -5,6 +5,7 @@
  * Ayrıca yer imi aktarımı için sunucuda fotoğraf indirme (yalnızca *.nadirkitap.com) ve filigran temizleme
  * (admin/watermark_lib.php wm_clean) yardımcıları.
  */
+require_once __DIR__ . '/_nk_dedupe.php';
 
 // Yardımcı fonksiyonlar: Yazar / Yayınevi / Kategori çözümleme ve oluşturma
 function nk_resolve_entity($table, $name, &$cache) {
@@ -238,9 +239,20 @@ function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true)
                 if ($store_id && !$claim_unowned) {
                     $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND store_id = ? ORDER BY id DESC", [$nk_code, $store_id]);
                 } elseif ($store_id) {
-                    $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND (store_id = ? OR store_id IS NULL) ORDER BY store_id DESC", [$nk_code, $store_id]);
+                    $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND (store_id = ? OR store_id IS NULL) ORDER BY store_id DESC, id DESC", [$nk_code, $store_id]);
                 } else {
                     $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE nadirkitap_code = ? AND store_id IS NULL", [$nk_code]);
+                }
+            }
+
+            $adopted = 0;
+            $adopt_how = null;
+            // Kod sitede yoksa: aynı dükkânda kodsuz (ör. Excel ile eklenmiş) eşi varsa yeni kayıt açılmaz, o kayıt devralınır
+            if (!$existing_book && $store_id && $nk_code !== '') {
+                $author_name = trim(html_entity_decode((string)($meta['author'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $adopted = nk_dedupe_adopt($store_id, $nk_code, (array)$nk_image_names, (string)$raw_isbn, $title, $author_name, (string)$shelf_code, $price, $adopt_how);
+                if ($adopted) {
+                    $existing_book = db_fetch("SELECT id, cover_image, extra_images, shelf_code, isbn FROM books WHERE id = ?", [$adopted]);
                 }
             }
 
@@ -255,6 +267,11 @@ function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true)
                     && (preg_match('#^https?://#i', (string)$existing_book['cover_image'])
                         || strncmp($old_cover, 'bulk_', 5) === 0
                         || (is_file(UPLOAD_DIR . '/' . $old_cover) && @filemtime(UPLOAD_DIR . '/' . $old_cover) >= $refresh_at));
+            }
+            // Devralınan (Excel'den gelen) kaydın kapağı ISBN aramasının genel kapağı ya da başka baskının fotoğrafı olabilir:
+            // aktarımın getirdiği gerçek NadirKitap fotoğrafları yazılır (eski dosya silinmez; Depolama temizliği halleder)
+            if ($adopted && strncmp(basename((string)$existing_book['cover_image']), 'nk_', 3) !== 0) {
+                $keep_images = false;
             }
             $saved_images = [];
             if ($keep_images) {

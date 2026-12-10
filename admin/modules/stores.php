@@ -162,12 +162,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
     redirect('index.php?p=Stores');
 }
 
+// Mükerrer kitapları birleştir (Excel ile kodsuz eklenip sonra NadirKitap aktarımıyla tekrar eklenenler): önce önizleme, onayla uygulanır
+if ($action === 'dedupe' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $store = db_fetch("SELECT id, name FROM stores WHERE id = ?", [$edit_id]);
+    if ($store) {
+        @set_time_limit(300);
+        try {
+            $r = nk_dedupe_merge($edit_id);
+            $msg = "\"{$store['name']}\": {$r['deleted']} mükerrer kayıt silindi"
+                . ($r['deactivated'] ? ", {$r['deactivated']} kayıt siparişte geçtiği için pasife alındı" : '')
+                . ($r['covers'] ? ", {$r['covers']} kitaba kapak görseli aktarıldı" : '') . '.';
+            log_action('Mükerrer Kitaplar Birleştirildi', 'Stores', $edit_id, $msg);
+            set_flash('success', $msg);
+        } catch (Throwable $e) {
+            set_flash('danger', 'Birleştirme yapılamadı, hiçbir kayıt değişmedi: ' . $e->getMessage());
+        }
+    }
+    redirect('index.php?p=Stores&action=dedupe&id=' . $edit_id);
+}
+$dedupe = null;
+if ($action === 'dedupe' && $edit_id > 0) {
+    $dedupe_store = db_fetch("SELECT id, name FROM stores WHERE id = ?", [$edit_id]);
+    if (!$dedupe_store) redirect('index.php?p=Stores');
+    $dedupe = nk_dedupe_pairs($edit_id);
+    $dedupe_stats = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
+        SUM(CASE WHEN nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '' THEN 1 ELSE 0 END) AS uncoded FROM books WHERE store_id = ?", [$edit_id]);
+}
+
 $store_data = null;
 if ($action === 'edit' && $edit_id > 0) {
     $store_data = db_fetch("SELECT * FROM stores WHERE id = ?", [$edit_id]);
 }
 
-$stores_list = db_fetch_all("SELECT s.*, (SELECT COUNT(*) FROM books b WHERE b.store_id = s.id) as book_count FROM stores s ORDER BY s.id DESC");
+$stores_list = db_fetch_all("SELECT s.*, (SELECT COUNT(*) FROM books b WHERE b.store_id = s.id) as book_count, (SELECT COUNT(*) FROM books b WHERE b.store_id = s.id AND b.is_active = 1) as active_count FROM stores s ORDER BY s.id DESC");
 $pending_applications = array_values(array_filter($stores_list, fn($s) => ($s['approval_status'] ?? 'approved') === 'pending'));
 $company_type_labels = ['sahis' => 'Şahıs Şirketi', 'limited' => 'Limited Şirket', 'anonim' => 'Anonim Şirket', 'diger' => 'Diğer'];
 ?>
@@ -203,6 +230,54 @@ if ($pw_notice_stores): ?>
         Eski sürümün herkesçe bilinen ilk şifresi güvenlik için kapatıldı ve yer imi anahtarları iptal edildi.
         Aşağıdaki dükkân(lar) için Alt Dükkanlar'da yeni şifre belirleyin (masaüstü uygulaması ve Satıcı Paneli girişi yeni şifreyle çalışır):
         <?php foreach ($pw_notice_stores as $i => $pws): ?><?= $i ? ', ' : ' ' ?><a href="index.php?p=Stores&action=edit&id=<?= (int)$pws['id'] ?>" class="alert-link"><?= e($pws['name']) ?></a><?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
+<?php if ($action === 'dedupe' && $dedupe !== null): ?>
+    <?php
+    $dd_pairs = $dedupe['pairs'];
+    $dd_del = count(array_filter($dd_pairs, fn($p) => empty($p[1]['has_order'])));
+    $dd_deact = count($dd_pairs) - $dd_del;
+    ?>
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <h6 class="fw-bold mb-2"><i class="bi bi-files me-2 text-danger"></i><?= e($dedupe_store['name']) ?>: mükerrer kitaplar</h6>
+            <p class="fs-7 text-muted mb-3">Kitaplar önce Excel ile (NadirKitap kodu olmadan) eklenip sonra yer imi / aktarım uygulamasıyla aktarıldıysa aynı kitap iki kez kaydedilmiş olabilir.
+                Eşleştirme: aynı NadirKitap görsel dosyası, aynı ISBN ya da aynı ad + yazar. Birleştirmede <b>NadirKitap kodlu kayıt kalır</b> (eşitleme onu günceller); kodsuz eşi silinir,
+                eski adresi kalan kayda yönlendirilir, eksikse raf kodu ve kapak görseli kalan kayda aktarılır. Siparişte geçen kayıt silinmez, pasife alınır.
+                Bundan sonraki aktarımlar kodsuz eşi bulup yeni kayıt açmadan onu kullanır.</p>
+            <div class="d-flex flex-wrap gap-2 mb-3 fs-7">
+                <span class="badge bg-light text-dark border">Toplam kayıt: <?= (int)$dedupe_stats['total'] ?></span>
+                <span class="badge bg-light text-dark border">Satışta (aktif): <?= (int)$dedupe_stats['active'] ?></span>
+                <span class="badge bg-light text-dark border">NadirKitap kodu olmayan: <?= (int)$dedupe_stats['uncoded'] ?></span>
+                <?php foreach ($dedupe['counts'] as $how => $n): ?>
+                    <span class="badge bg-warning bg-opacity-25 text-dark border">Eşleşme (<?= e($how) ?>): <?= (int)$n ?></span>
+                <?php endforeach; ?>
+            </div>
+            <?php if (!$dd_pairs): ?>
+                <div class="alert alert-success mb-0">Mükerrer kayıt bulunmadı.</div>
+            <?php else: ?>
+                <form method="POST" action="index.php?p=Stores&action=dedupe&id=<?= (int)$edit_id ?>" onsubmit="if (!confirm(<?= e(json_encode(count($dd_pairs) . ' mükerrer kayıt birleştirilecek (' . $dd_del . ' silinecek' . ($dd_deact ? ', ' . $dd_deact . ' pasife alınacak' : '') . '). Emin misiniz?')) ?>)) return false; var b=this.querySelector('button'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Birleştiriliyor…';">
+                    <button type="submit" class="btn btn-danger rounded-3 mb-3"><i class="bi bi-intersect me-1"></i><?= count($dd_pairs) ?> mükerrer kaydı birleştir</button>
+                    <span class="fs-8 text-muted ms-2"><?= $dd_del ?> kayıt silinecek<?= $dd_deact ? ', ' . $dd_deact . ' kayıt siparişte geçtiği için pasife alınacak' : '' ?>.</span>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle fs-7 mb-0">
+                        <thead><tr><th>Kalan kayıt (NadirKitap kodlu)</th><th>Kaldırılacak eşi</th><th>Eşleşme</th></tr></thead>
+                        <tbody>
+                        <?php foreach (array_slice($dd_pairs, 0, 200) as [$k, $d, $how]): ?>
+                            <tr>
+                                <td><a href="index.php?p=Products&action=edit&id=<?= (int)$k['id'] ?>" target="_blank">#<?= (int)$k['id'] ?></a> <?= e($k['title']) ?> <span class="badge bg-dark">NK <?= e($k['nadirkitap_code']) ?></span><?= $k['is_active'] ? '' : ' <span class="badge bg-secondary">pasif</span>' ?></td>
+                                <td><a href="index.php?p=Products&action=edit&id=<?= (int)$d['id'] ?>" target="_blank">#<?= (int)$d['id'] ?></a> <?= e($d['title']) ?><?= $d['is_active'] ? '' : ' <span class="badge bg-secondary">pasif</span>' ?><?= !empty($d['has_order']) ? ' <span class="badge bg-info text-dark">siparişte</span>' : '' ?></td>
+                                <td><?= e($how) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    <?php if (count($dd_pairs) > 200): ?><div class="fs-8 text-muted mt-2">İlk 200 eşleşme gösteriliyor (toplam <?= count($dd_pairs) ?>).</div><?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
 <?php endif; ?>
 
@@ -428,8 +503,11 @@ if ($pw_notice_stores): ?>
                                     </td>
                                     <td>
                                         <a href="index.php?p=Products&store_id=<?= $s['id'] ?>" class="badge bg-primary bg-opacity-10 text-primary text-decoration-none fs-7 px-3 py-2">
-                                            <i class="bi bi-book me-1"></i> <?= (int)$s['book_count'] ?> Kitap
+                                            <i class="bi bi-book me-1"></i> <?= (int)$s['active_count'] ?> Kitap
                                         </a>
+                                        <?php if ((int)$s['book_count'] > (int)$s['active_count']): ?>
+                                            <div class="fs-8 text-muted mt-1" title="Satılan, NadirKitap'tan kaldırılan ya da pasife alınan kitaplar dahil tüm kayıtlar">toplam kayıt: <?= (int)$s['book_count'] ?></div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <?php if (($s['approval_status'] ?? 'approved') === 'pending'): ?>
@@ -451,6 +529,9 @@ if ($pw_notice_stores): ?>
                                         </a>
                                         <a href="index.php?p=Products&store_id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-secondary me-1" title="Kitapları Görüntüle / Düzenle">
                                             <i class="bi bi-book"></i>
+                                        </a>
+                                        <a href="index.php?p=Stores&action=dedupe&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-secondary me-1" title="Mükerrer kitapları bul ve birleştir">
+                                            <i class="bi bi-files"></i>
                                         </a>
                                         <a href="index.php?p=Stores&action=edit&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-primary me-1" title="Düzenle / Şifre Değiştir">
                                             <i class="bi bi-pencil-fill"></i>
