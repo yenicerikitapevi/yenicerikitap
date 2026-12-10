@@ -147,6 +147,9 @@ $book_count      = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books WHERE store
 
 if ($tab === 'dukkan') {
     $unseen = nk_unseen_candidates($report_store_id);
+    // Excel ile kodsuz eklenmiş kitap + NadirKitap kodlu kitap birlikte varsa mükerrer olabilir: kontrol bağlantısı gösterilir (ucuz sorgu)
+    $dup_hint = db_fetch("SELECT id FROM books WHERE store_id = ? AND (nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '') LIMIT 1", [$report_store_id])
+        && db_fetch("SELECT id FROM books WHERE store_id = ? AND nadirkitap_code IS NOT NULL AND TRIM(nadirkitap_code) <> '' LIMIT 1", [$report_store_id]);
     $stats = db_fetch("SELECT COUNT(*) as total, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active, SUM(CASE WHEN is_active = 1 AND stock > 0 THEN stock ELSE 0 END) as units,
                               SUM(CASE WHEN is_active = 1 AND stock > 0 THEN price * stock ELSE 0 END) as stock_value
                        FROM books WHERE store_id = ?", [$report_store_id]);
@@ -231,6 +234,7 @@ if ($tab === 'dukkan') {
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'rapor' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=rapor"><i class="bi bi-graph-up-arrow me-1"></i> Ziyaret & Satış Raporu</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'mesaj' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=mesaj"><i class="bi bi-chat-dots me-1"></i> Mesajlar<?= $bq_unread ? ' <span class="badge bg-warning text-dark">' . $bq_unread . '</span>' : '' ?></a></li>
             <li class="nav-item"><a class="nav-link fw-semibold text-secondary" href="yer-imi.php"><i class="bi bi-bookmark-star me-1"></i> Yer İmi Düğmesi</a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-secondary" href="mukerrer.php"><i class="bi bi-files me-1"></i> Mükerrer Kitaplar</a></li>
         </ul>
 
         <?php if ($tab === 'rapor'): ?>
@@ -430,6 +434,12 @@ if ($tab === 'dukkan') {
                 <?= bq_list_html($bq_rows, 'index.php?tab=mesaj', $store_token) ?>
             </div>
         <?php else: ?>
+            <?php if (!empty($dup_hint)): ?>
+                <div class="alert alert-warning rounded-4 fs-7 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div><i class="bi bi-files me-1"></i><b>Mükerrer kitap olabilir.</b> Excel ile eklediğiniz kitaplar yer imi / aktarım uygulamasıyla ikinci kez eklenmiş olabilir. Kontrol edip tek tıkla birleştirebilirsiniz.</div>
+                    <a href="mukerrer.php" class="btn btn-sm btn-dark"><i class="bi bi-intersect me-1"></i>Mükerrerleri kontrol et</a>
+                </div>
+            <?php endif; ?>
             <!-- KURULUMSUZ AKTARIM: yer imi düğmesi (önerilen); masaüstü uygulaması aşağıda kalır -->
             <div class="bg-white rounded-4 shadow-sm border border-danger-subtle p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="fs-7">
