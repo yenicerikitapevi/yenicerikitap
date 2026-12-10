@@ -334,13 +334,47 @@ function analytics_ref_label($host) {
     return $h;
 }
 
+/** Kaydedilebilecek sayfa türleri (track.php gelen değeri buna göre doğrular). */
+const ANALYTICS_PAGE_TYPES = ['home', 'category', 'detail', 'store', 'checkout', 'blog', 'contact', 'legal', 'author'];
+
 /**
- * Sayfa görüntülemesini kaydeder. HTML çıktısından ÖNCE çağrılmalı (çerez yazar).
- * $page_type: home, category, detail, store, checkout, blog, contact, legal
+ * Saf fonksiyon (birim testli): kaynak (referer) adresinden kaydedilecek alan adı. '' = doğrudan, '(site)' = site içi gezinme.
+ * $own_hosts: sitenin kendi alan adları (eski ve yeni adres; www'siz karşılaştırılır).
+ */
+function analytics_referrer_host($referrer, array $own_hosts) {
+    $ref = parse_url((string)$referrer, PHP_URL_HOST);
+    if (!is_string($ref) || $ref === '') return '';
+    $bare = preg_replace('/^www\./i', '', $ref);
+    foreach ($own_hosts as $h) {
+        if ($h !== '' && strcasecmp($bare, preg_replace('/^www\./i', '', (string)$h)) === 0) return '(site)';
+    }
+    return substr(strtolower($ref), 0, 120);
+}
+
+/**
+ * Sayfa görüntülemesini KAYDA HAZIRLAR (veritabanına yazmaz; ziyaretçi/oturum çerezlerini koyar, HTML'den ÖNCE çağrılmalı).
+ * Kayıt, sayfa tarayıcıda açılıp JavaScript çalışınca track_script()'in gönderdiği istekle (track.php, a=view) yazılır.
+ * Böylece kendini tarayıcı gibi gösteren ama JavaScript çalıştırmayan tarayıcı botları (her istekte yeni "ziyaretçi")
+ * istatistiğe girmez ve veritabanına yazmaz.
+ * $page_type: ANALYTICS_PAGE_TYPES içinden
  */
 function track_view($page_type, $book_id = null, $store_id = null) {
-    $GLOBALS['yk_track_id'] = 0;
-    if (!analytics_should_track()) {
+    $GLOBALS['yk_track_view'] = null;
+    if (!analytics_should_track() || !in_array($page_type, ANALYTICS_PAGE_TYPES, true)) {
+        return 0;
+    }
+    // Çerezler sayfayla birlikte gelsin (görüntüleme isteği yarıda kalsa da aynı ziyaretçi/oturum sayılır, sepet bildirimi kaybolmaz).
+    // JavaScript çalıştırmayan botlar çerezi alır ama a=view göndermediği için veritabanına hiçbir şey yazılmaz.
+    try { analytics_ids(); } catch (Throwable $e) {}
+    $GLOBALS['yk_track_view'] = ['p' => $page_type, 'b' => (int)$book_id, 's' => (int)$store_id];
+    return 0;
+}
+
+/**
+ * Görüntüleme kaydını yazar (track.php çağırır). Dönüş: yeni kaydın kimliği ya da 0.
+ */
+function analytics_record_view($page_type, $book_id, $store_id, $referrer) {
+    if (!analytics_should_track() || !in_array($page_type, ANALYTICS_PAGE_TYPES, true)) {
         return 0;
     }
     try {
@@ -348,43 +382,60 @@ function track_view($page_type, $book_id = null, $store_id = null) {
         if (!analytics_write_allowed($ids['session'])) {
             return 0;
         }
-        $ref = parse_url($_SERVER['HTTP_REFERER'] ?? '', PHP_URL_HOST) ?: '';
-        $own = parse_url(SITE_URL, PHP_URL_HOST);
-        if ($ref !== '' && strcasecmp(preg_replace('/^www\./i', '', $ref), preg_replace('/^www\./i', '', (string)$own)) === 0) {
-            $ref = '(site)'; // site içi gezinme: referer hiç yok (doğrudan) durumundan ayırt edilsin
+        $own = [(string)parse_url(SITE_URL, PHP_URL_HOST), (string)($_SERVER['HTTP_HOST'] ?? ''), 'yenicerikitabevi.com', 'kitaplarinefendisi.com'];
+        $ref = analytics_referrer_host($referrer, $own);
+        $book_id = (int)$book_id;
+        $store_id = (int)$store_id;
+        if ($book_id > 0) {
+            // Kitap kimliği istemciden geliyor: gerçek bir kitap mı, dükkânı ne? (sahte kimliklerle rapor şişirilmesin)
+            $b = db_fetch("SELECT id, store_id FROM books WHERE id = ?", [$book_id]);
+            if (!$b) return 0;
+            $store_id = (int)($b['store_id'] ?? 0);
+        } elseif ($store_id > 0 && !db_fetch("SELECT id FROM stores WHERE id = ?", [$store_id])) {
+            $store_id = 0;
         }
         db_query(
             "INSERT INTO analytics_events (event_type, page_type, book_id, store_id, visitor_hash, session_hash, referrer_host, created_at) VALUES ('view', ?, ?, ?, ?, ?, ?, ?)",
-            [$page_type, $book_id ?: null, $store_id ?: null, $ids['visitor'], $ids['session'], $ref !== '' ? substr(strtolower($ref), 0, 120) : null, gmdate('Y-m-d H:i:s')]
+            [$page_type, $book_id ?: null, $store_id ?: null, $ids['visitor'], $ids['session'], $ref !== '' ? $ref : null, gmdate('Y-m-d H:i:s')]
         );
-        $GLOBALS['yk_track_id'] = (int)db_last_id();
+        $id = (int)db_last_id();
         // Eski kayıtları ve tablo tavanını aşan satırları saatte en fazla bir kez, istek bittikten sonra temizle
         analytics_maybe_schedule_prune();
+        return $id;
     } catch (Throwable $e) {
-        // Raporlama hatası sayfayı asla bozmamalı
+        return 0; // Raporlama hatası hiçbir şeyi bozmamalı
     }
-    return $GLOBALS['yk_track_id'];
 }
 
 /**
- * Sayfa sonuna eklenen küçük betik: sayfada kalma süresini çıkışta gönderir, sepete eklemeleri bildirir
+ * Sayfa sonuna eklenen küçük betik: sayfa görünür olunca görüntülemeyi kaydettirir (track.php, a=view),
+ * sayfada kalma süresini düzenli ve çıkışta gönderir, sepete eklemeleri bildirir.
+ * Sepet bildirimi her vitrin sayfasında çalışsın diye betik, görüntüleme sayılmayan sayfalarda da (ör. yönetici) çıkar;
+ * track.php yönetici/satıcı/botları zaten saymaz.
  */
 function track_script() {
-    $id = (int)($GLOBALS['yk_track_id'] ?? 0);
-    if ($id <= 0) {
+    static $done = false;
+    if ($done || !analytics_should_track()) {
         return '';
     }
+    $done = true;
+    $v = $GLOBALS['yk_track_view'] ?? null;
+    $view = is_array($v) ? json_encode($v) : 'null';
     return <<<HTML
 <script>
 (function () {
-    var id = {$id}, shown = Date.now(), total = 0, sent = 0;
-    function send(data) {
+    var view = {$view}, id = 0, shown = 0, total = 0, sent = 0, asked = false, timer = 0;
+    function form(data) {
         var fd = new FormData();
         for (var k in data) fd.append(k, data[k]);
-        if (navigator.sendBeacon) navigator.sendBeacon('track.php', fd);
-        else fetch('track.php', { method: 'POST', body: fd, keepalive: true, credentials: 'same-origin' });
+        return fd;
+    }
+    function send(data) {
+        if (navigator.sendBeacon && navigator.sendBeacon('track.php', form(data))) return;
+        try { fetch('track.php', { method: 'POST', body: form(data), keepalive: true, credentials: 'same-origin' }); } catch (e) {}
     }
     function report() {
+        if (!id) return;
         var s = Math.round((total + (shown ? Date.now() - shown : 0)) / 1000);
         if (s > sent) { sent = s; send({ a: 'time', id: id, s: s }); }
     }
@@ -392,16 +443,32 @@ function track_script() {
         if (shown) { total += Date.now() - shown; shown = 0; }
         report();
     }
-    // Çıkış bildirimi bazı tarayıcılarda kaybolabilir; açık sekmede süre 15 sn'de bir de güncellenir (en fazla 30 dk)
-    var timer = setInterval(function () {
-        if (shown) report();
-        if (sent >= 1800) clearInterval(timer);
-    }, 15000);
+    function start() {
+        if (asked || !view || document.visibilityState !== 'visible' || !window.fetch) return;
+        asked = true;
+        shown = Date.now();
+        fetch('track.php', { method: 'POST', credentials: 'same-origin', keepalive: true,
+            body: form({ a: 'view', p: view.p, b: view.b, s: view.s, r: document.referrer || '' }) })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                id = j && j.id ? (j.id | 0) : 0;
+                if (!id) return;
+                // Çıkış bildirimi bazı tarayıcılarda kaybolabilir; açık sekmede süre 15 sn'de bir de güncellenir (en fazla 30 dk)
+                timer = setInterval(function () {
+                    if (shown) report();
+                    if (sent >= 1800) clearInterval(timer);
+                }, 15000);
+            })
+            .catch(function () {});
+    }
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') flush(); else shown = Date.now();
+        if (document.visibilityState === 'hidden') flush();
+        else if (!asked) start();
+        else if (!shown) shown = Date.now();
     });
     window.addEventListener('pagehide', flush);
     window.ykTrackCart = function (bookId) { send({ a: 'cart', book: bookId }); };
+    start();
 })();
 </script>
 HTML;
