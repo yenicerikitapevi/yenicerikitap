@@ -1,13 +1,43 @@
 <?php
 /**
  * Ziyaret kaydı uç noktası (navigator.sendBeacon ile çağrılır)
+ *  a=view&p=..&b=..&s=..&r=.. → sayfa görüntülemesini kaydeder (sayfa tarayıcıda açılınca JavaScript gönderir);
+ *                               yanıt: {"id": kayıt kimliği} — süre güncellemeleri bu kimlikle gelir
  *  a=time&id=..&s=..  → sayfada kalma süresini günceller (yalnızca aynı ziyaretçinin kaydı)
  *  a=cart&book=..     → sepete ekleme olayı
  */
 require_once __DIR__ . '/config.php';
 
 http_response_code(204);
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !analytics_should_track() || empty($_COOKIE['yk_vid'])) {
+header('Cache-Control: no-store');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !analytics_should_track()) {
+    exit;
+}
+
+if (($_POST['a'] ?? '') === 'view') {
+    // Yalnızca sitenin kendi sayfalarından gelen istek (tarayıcı Origin başlığını gönderir; başka sitelerden sayım şişirilmesin)
+    // Origin yoksa ya da 'null' ise (korumalı iframe, başka sitedeki form) Referer'a bakılır; ikisi de yoksa sayılmaz.
+    $src = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($src === '' || $src === 'null') {
+        $src = (string)($_SERVER['HTTP_REFERER'] ?? '');
+    }
+    $origin = (string)parse_url($src, PHP_URL_HOST);
+    $allowed = array_filter([preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')), (string)parse_url(SITE_URL, PHP_URL_HOST)]);
+    $ok = false;
+    foreach ($allowed as $h) {
+        if ($origin !== '' && strcasecmp($origin, $h) === 0) { $ok = true; break; }
+    }
+    if (!$ok) {
+        exit;
+    }
+    $id = analytics_record_view((string)($_POST['p'] ?? ''), (int)($_POST['b'] ?? 0), (int)($_POST['s'] ?? 0), substr((string)($_POST['r'] ?? ''), 0, 500));
+    http_response_code(200);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['id' => $id]);
+    exit;
+}
+
+if (empty($_COOKIE['yk_vid'])) {
     exit;
 }
 
