@@ -42,6 +42,7 @@
   var running = false;
   var stopFlag = false;
   var aborters = [];
+  var sleepers = [];         // bekleyen sleep()'ler: Durdur hepsini hemen bitirir
   var nkCount = 0;           // bu çalışmadaki NadirKitap istek sayısı (ilk istekten önce bekleme yok)
 
   /* ---------- Hata türleri ---------- */
@@ -51,17 +52,22 @@
   /* ---------- Yardımcılar ---------- */
   function clean(s) { return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
   function checkStop() { if (stopFlag) throw new StopSignal(); }
+  /* Tek bir setTimeout: zincirleme kısa zamanlayıcılar (eski 200 ms'lik döngü) sekme arka plana geçince Chrome'da
+     dakikada bire kısılıyordu; aktarım "takılmış" gibi saatlerce sürüyordu. Durdur bekleyenleri hemen bitirir. */
   function sleep(ms) {
     return new Promise(function (resolve, reject) {
-      var end = Date.now() + ms;
-      (function tick() {
-        if (stopFlag) { reject(new StopSignal()); return; }
-        var left = end - Date.now();
-        if (left <= 0) { resolve(); return; }
-        setTimeout(tick, Math.min(left, 200));
-      })();
+      if (stopFlag) { reject(new StopSignal()); return; }
+      var s = { reject: reject };
+      s.t = setTimeout(function () {
+        var i = sleepers.indexOf(s);
+        if (i >= 0) sleepers.splice(i, 1);
+        if (stopFlag) reject(new StopSignal()); else resolve();
+      }, Math.max(0, ms));
+      sleepers.push(s);
     });
   }
+  /* Geçici hatalarda artan bekleme (sn): toplam ~4 dakika denenir */
+  var RETRY_WAITS = [5, 10, 20, 40, 60, 60, 60];
   function randDelay() {
     var a = +conf.delayMs[0] || 2000, b = +conf.delayMs[1] || a;
     if (b < a) { var t = a; a = b; b = t; }
@@ -207,16 +213,23 @@
     if (!running) return;
     stopFlag = true;
     aborters.slice().forEach(function (ac) { try { ac.abort(); } catch (e) { /* yok say */ } });
+    sleepers.splice(0).forEach(function (s) { clearTimeout(s.t); s.reject(new StopSignal()); });
     log('Durduruluyor…');
   }
   bStop.addEventListener('click', doStop);
+  // Aktarım sürerken sekme kapatılır ya da başka sayfaya geçilirse tarayıcı önce sorar (betik sayfayla birlikte biter)
+  W.addEventListener('beforeunload', function (e) { if (running) { e.preventDefault(); e.returnValue = ''; return ''; } });
   function hide() { doStop(); host.style.display = 'none'; }
   bClose.addEventListener('click', hide);
   xBtn.addEventListener('click', hide);
 
   /* ---------- Kitapların Efendisi sunucusu ---------- */
+  /* Hata türleri: 'net' = siteye ulaşılamadı, yanıt gelmedi ya da site yeniden başlıyor (JSON olmayan 5xx; ~4 dakika
+     denenir), 'server' = uygulama hatası bildirdi (JSON 5xx / SERVER; büyük olasılıkla o isteğe özgü, 2 kez denenir),
+     'error' = istek reddedildi, 'token' = anahtar geçersiz. */
   async function api(body) {
-    var busy = 0, net = 0;
+    var busy = 0, fails = 0;
+    var tmo = body && body.op === 'books' ? 150000 : 60000; // sunucu books için en çok 90 sn çalışır
     for (;;) {
       checkStop();
       var opts = withAbort({
@@ -227,28 +240,38 @@
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
         body: JSON.stringify(body)
       });
-      var r = null, j = null;
+      var timer = opts.__ac ? setTimeout(function (ac) { try { ac.abort(); } catch (e) { /* yok say */ } }, tmo, opts.__ac) : null;
+      var r = null, j = null, netErr = false;
       try {
         r = await fetch(BASE + '/nk/api.php', opts);
-        try { j = await r.json(); } catch (e) { j = null; }
+        try { j = await r.json(); } catch (e) { j = null; if (stopFlag) throw e; }
       } catch (e) {
-        dropAbort(opts);
-        if (stopFlag) throw new StopSignal();
-        if (net++ < 2) { log('Siteye bağlanılamadı, yeniden deneniyor…'); await sleep(3000); continue; }
-        throw new Fail('Kitapların Efendisi sitesine ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.');
+        netErr = true;
       }
+      if (timer) clearTimeout(timer);
       dropAbort(opts);
+      if (stopFlag) throw new StopSignal();
+      var kind = netErr || (!j && r.status >= 500) ? 'net' : (j && !j.ok && (j.code === 'SERVER' || r.status >= 500)) ? 'server' : '';
+      if (kind) {
+        if (fails < (kind === 'net' ? RETRY_WAITS.length : 2)) {
+          var w = RETRY_WAITS[fails++];
+          log((kind === 'net' ? 'Site yanıt vermedi' : 'Sitede bir hata oldu') + ', ' + w + ' sn sonra yeniden deneniyor…');
+          await sleep(w * 1000);
+          continue;
+        }
+        throw new Fail(kind === 'net'
+          ? 'Kitapların Efendisi sitesine birkaç dakikadır ulaşılamıyor. İnternet bağlantınızı denetleyip yeniden deneyin.'
+          : ((j && j.error) || 'Sitede sunucu hatası oluştu (HTTP ' + r.status + '). Biraz sonra yeniden deneyin.'), kind);
+      }
       if (r.status === 409 || (j && j.code === 'BUSY')) {
-        if (busy++ < 10) { log('Site meşgul, 3 sn sonra yeniden deneniyor…'); await sleep(3000); continue; }
-        throw new Fail('Site şu an başka bir aktarımla meşgul. Birkaç dakika sonra yeniden deneyin.');
+        // Zaman aşımından sonra sunucu önceki isteği hâlâ işliyor olabilir: en çok ~3 dakika beklenir
+        if (busy++ < 60) { if (busy === 1 || busy % 10 === 0) log('Site meşgul, birkaç saniye sonra yeniden deneniyor…'); await sleep(3000); continue; }
+        throw new Fail('Site şu an başka bir aktarımla meşgul. Birkaç dakika sonra yeniden deneyin.', 'server');
       }
       if (r.status === 401 || (j && j.code === 'TOKEN')) {
         throw new Fail((j && j.error) || 'Aktarım anahtarınız geçersiz ya da süresi dolmuş. Satıcı Paneli > Yer imi sayfasından düğmeyi yeniden oluşturun.', 'token');
       }
-      if (!j) {
-        if (r.status >= 500 && net++ < 2) { await sleep(3000); continue; }
-        throw new Fail('Siteden beklenmeyen yanıt geldi (HTTP ' + r.status + '). Biraz sonra yeniden deneyin.');
-      }
+      if (!j) throw new Fail('Siteden beklenmeyen yanıt geldi (HTTP ' + r.status + '). Biraz sonra yeniden deneyin.');
       if (!j.ok) throw new Fail(j.error || ('Site isteği reddetti (' + (j.code || r.status) + ').'));
       return j;
     }
@@ -283,10 +306,12 @@
   var BLOCK_MSG = 'NadirKitap şu an istekleri geçici olarak engelledi (çok hızlı okuma ya da güvenlik denetimi). İşlem durduruldu; yaklaşık yarım saat bekleyip yeniden deneyin. NadirKitap sayfasında bir doğrulama kutusu çıkarsa önce onu geçin.';
   var LOGIN_MSG = 'NadirKitap oturumunuz kapalı görünüyor. NadirKitap\'ta giriş yapın, sonra düğmeye yeniden tıklayın.';
 
-  async function nkGet(path) {
+  /* soft: kitap düzenleme sayfası gibi tek kitaplık okumalarda HTTP hatası (404/500…) bütün aktarımı durdurmaz, null döner */
+  async function nkGet(path, soft) {
     if (nkCount > 0) await sleep(randDelay());
     nkCount++;
-    var net = 0;
+    var net = 0, srv = 0;
+    var NET_WAITS = [5, 15, 30, 60];
     for (;;) {
       checkStop();
       var opts = withAbort({ method: 'GET', credentials: 'include', cache: 'no-store', redirect: 'follow' });
@@ -299,13 +324,17 @@
         dropAbort(opts);
         if (e instanceof Fail) throw e;
         if (stopFlag) throw new StopSignal();
-        if (net++ < 2) { log('NadirKitap\'a bağlanılamadı, yeniden deneniyor…'); await sleep(3000); continue; }
-        throw new Fail('NadirKitap sayfası okunamadı (bağlantı hatası). İnternet bağlantınızı denetleyip yeniden deneyin.');
+        if (net < NET_WAITS.length) { var w = NET_WAITS[net++]; log('NadirKitap\'a bağlanılamadı, ' + w + ' sn sonra yeniden deneniyor…'); await sleep(w * 1000); continue; }
+        throw new Fail('NadirKitap sayfası okunamadı (bağlantı hatası). İnternet bağlantınızı denetleyip yeniden deneyin.', 'net');
       }
       dropAbort(opts);
       var text = decodeBody(buf, r.headers.get('content-type'));
       if (isChallenge(text)) throw new Fail(BLOCK_MSG, 'block');
-      if (!r.ok) throw new Fail('NadirKitap sayfası açılamadı (HTTP ' + r.status + ').');
+      if (!r.ok) {
+        if (r.status >= 500 && srv < 2) { srv++; log('NadirKitap geçici hata verdi (HTTP ' + r.status + '), 30 sn sonra yeniden deneniyor…'); await sleep(30000); continue; }
+        if (soft) return null;
+        throw new Fail('NadirKitap sayfası açılamadı (HTTP ' + r.status + ').', r.status >= 500 ? 'net' : 'error');
+      }
       var doc = new DOMParser().parseFromString(text, 'text/html');
       var finalUrl = r.url || (NK_ROOT + path.replace(/^\//, ''));
       if (isLoginPage(doc, finalUrl)) throw new Fail(LOGIN_MSG, 'login');
@@ -515,33 +544,65 @@
     return { meta: meta, photos: photos };
   }
 
-  /* Dönen bilinmeyen kodlar için düzenleme sayfaları okunur, booksPerRequest'lik gruplarla gönderilir */
-  async function importBooks(codes, rowMap, runId, stats, missing) {
+  /* Bir grup kitabı gönderir. Toplu gönderim sunucu hatasıyla olmazsa kitaplar tek tek denenir; tek kitapta da sunucu
+     hatası sürerse o kitap "aktarılamadı" sayılır, aktarım sürer (siteye hiç ulaşılamıyorsa durur). */
+  async function sendBooks(items, runId) {
+    try {
+      return await api({ op: 'books', runId: runId || '', items: items });
+    } catch (e) {
+      if (!(e instanceof Fail) || (e.kind !== 'server' && e.kind !== 'error')) throw e;
+      if (items.length === 1) {
+        return { saved: 0, results: [{ code: items[0].meta.sourceProductCode, ok: false, error: e.message }] };
+      }
+      log('Toplu gönderim olmadı, kitaplar tek tek gönderiliyor…');
+      var out = { saved: 0, results: [] };
+      for (var i = 0; i < items.length; i++) {
+        var j = await sendBooks([items[i]], runId);
+        out.saved += +j.saved || 0;
+        out.results = out.results.concat(j.results || []);
+      }
+      return out;
+    }
+  }
+
+  /* Dönen bilinmeyen kodlar için düzenleme sayfaları okunur, booksPerRequest'lik gruplarla gönderilir.
+     onTick(i, n): ilerleme yazısı için (kitap başına). */
+  async function importBooks(codes, rowMap, runId, stats, missing, onTick) {
     var per = Math.max(1, Math.min(5, parseInt(conf.booksPerRequest, 10) || 5));
     var batch = [];
     async function flush() {
       if (!batch.length) return;
       var items = batch; batch = [];
-      var j = await api({ op: 'books', runId: runId || '', items: items });
+      var j = await sendBooks(items, runId);
       stats.saved += +j.saved || 0;
       var noPhoto = 0;
       (j.results || []).forEach(function (r) {
         if (r && !r.ok) { stats.failed++; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); return; }
-        if (r && r.photoError) {
-          if (!(+r.photos > 0)) { noPhoto++; stats.noPhoto = (stats.noPhoto || 0) + 1; }
+        if (r && r.photoError && !(+r.photos > 0)) {
+          noPhoto++; stats.noPhoto = (stats.noPhoto || 0) + 1;
           stats.photoError = String(r.photoError);
+          stats.photoFails = (stats.photoFails || 0) + 1;
+        } else if (r && +r.photos > 0) {
+          stats.photoFails = 0;
         }
       });
+      // Fotoğraflar art arda indirilemiyorsa (NadirKitap fotoğraf sunucusu geçici olarak vermiyor) sitede zaten olan
+      // kapaksız kitapların düzenleme sayfaları bu çalışmada yeniden okunmaz: aktarım boşuna yavaşlamaz.
+      if ((stats.photoFails || 0) >= 10 && !stats.skipCoverless) {
+        stats.skipCoverless = true;
+        log('Fotoğraflar art arda indirilemedi; sitede zaten olan kapaksız kitaplar bu çalışmada atlanacak (yalnızca yeni kitaplar aktarılır).');
+      }
       log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi' + (noPhoto ? ' (' + noPhoto + ' tanesi fotoğrafsız: fotoğraf alınamadı)' : '') + '.');
     }
     for (var i = 0; i < codes.length; i++) {
       checkStop();
+      if (onTick) onTick(i, codes.length);
       var code = String(codes[i]);
       var row = rowMap[code] || null;
       // Sitede olan ama kapaksız kitap: NadirKitap listesinde de fotoğrafı yoksa düzenleme sayfası yeniden okunmaz
-      if (missing && !missing[code] && row && !row.image) { stats.skipped = (stats.skipped || 0) + 1; continue; }
-      var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code));
-      var item = parseEdit(res.doc, code, row);
+      if (missing && !missing[code] && ((row && !row.image) || stats.skipCoverless)) { stats.skipped = (stats.skipped || 0) + 1; continue; }
+      var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code), true);
+      var item = res ? parseEdit(res.doc, code, row) : null;
       if (!item) { stats.failed++; log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.'); continue; }
       batch.push(item);
       if (batch.length >= per) await flush();
@@ -714,7 +775,9 @@
       var rowMap = {};
       rows.forEach(function (r) { rowMap[r.code] = r; });
       progress((page - 0.5) / Math.min(maxPages, totalPages), 'Sayfa ' + page + ': ' + unknown.length + ' kitabın bilgileri okunuyor…');
-      await importBooks(unknown, rowMap, '', stats, ms.map);
+      await importBooks(unknown, rowMap, '', stats, ms.map, function (i, n) {
+        progress((page - 1 + (i + 1) / n) / Math.min(maxPages, totalPages), 'Sayfa ' + page + ': kitap ' + (i + 1) + ' / ' + n + ' okunuyor…');
+      });
       // Sayfada sitede olmayan kitap kalmadıysa daha eski sayfalara inilmez (yalnızca kapaksızlar varsa da)
       if (!ms.count) break;
       if (page === maxPages && page < totalPages) log('En çok ' + maxPages + ' sayfa okunur; daha eskiler için "Tüm mağazayı eşitle"yi kullanın.');
@@ -728,14 +791,10 @@
     var key = progKey();
     var st = resume ? lsGet(key) : null;
     var first = null;
-    // Sunucu tam taramanın bütün sayfalarının 12 saat içinde görülmesini ister; daha eski yarım eşitleme sürdürülmez
+    // Uzun süre önce başlamış yarım eşitleme de sürdürülür (aktarılan kitaplar kaybolmaz). Satılanların belirlenmesi
+    // için sunucu bütün sayfaların 12 saat içinde görülmesini ister; o koşul tutmazsa sunucu hiçbir kitabı düşürmez.
     if (st && st.started && Date.now() - st.started > 11 * 3600000) {
-      if (!confirm('Yarım kalan eşitleme ' + fmtMin(Date.now() - st.started) + ' önce başlamış. Bu arada satılan ve eklenen kitaplar sayfaları kaydırdığı için eşitlemenin baştan başlaması gerekiyor.\n\nBaştan başlansın mı?')) {
-        say('Eşitleme başlatılmadı.', 'info');
-        return;
-      }
-      lsDel(key);
-      st = null;
+      log('Bu eşitleme ' + fmtMin(Date.now() - st.started) + ' önce başladı; kitap aktarımı sürer. Satılanların belirlenmesi için sonra bir kez daha "Tüm mağazayı eşitle" gerekebilir.');
     }
     if (!st) {
       // NadirKitap Kitaplarım yalnızca newest / name_asc / price_asc / rating_desc sıralamalarını sunar ("en eski" yok):
@@ -749,7 +808,7 @@
       if (!rows.length) { say('Kitaplarım sayfasında kitap bulunamadı.', 'info'); progress(1, 'Bitti'); return; }
       var est = totalPages * avgDelay();
       if (!confirm('Tüm mağaza eşitlenecek: ' + totalPages + ' sayfa. Tahmini süre en az ' + fmtMin(est) +
-        ' (siteye yeni eklenecek kitap varsa daha uzun).\n\nBu sırada bu sekmeyi kapatmayın. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
+        ' (siteye yeni eklenecek kitap varsa daha uzun).\n\nBu sırada bu sekmeyi kapatmayın, başka sayfaya geçmeyin; bilgisayar uyku moduna girmesin. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
         say('Eşitleme başlatılmadı.', 'info');
         progWrap.style.display = 'none';
         return;
@@ -772,14 +831,33 @@
         var rowMap = {};
         rows.forEach(function (r) { rowMap[r.code] = r; });
         log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
-        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map);
+        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map, function (i, n) {
+          progress((page - 1 + (i + 1) / n) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · kitap ' + (i + 1) + ' / ' + n +
+            ' · aktarılan ' + ((st.saved || 0) + stats.saved) + ' kitap');
+        });
       } else if (j.updated) {
         log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
       }
     }
+    var recoveries = 0;
     while (st.page <= st.totalPages) {
       checkStop();
       var page = st.page;
+      try {
+        await fullPage(page);
+        recoveries = 0;
+      } catch (e) {
+        // Bağlantı/sunucu sorunu: sayfa ilerlemediği için 2 dakika sonra aynı sayfadan kendiliğinden sürdürülür
+        // (aktarılmış kitaplar yeniden okunmaz). NadirKitap engeli, oturum ya da anahtar sorunu beklenmeden bildirilir.
+        if (!(e instanceof Fail) || (e.kind !== 'net' && e.kind !== 'server') || recoveries >= 3) throw e;
+        recoveries++;
+        first = null;
+        log('Sayfa ' + page + ' yarım kaldı (' + e.message.slice(0, 80) + '). 2 dakika sonra kaldığı yerden sürdürülecek (' + recoveries + '/3).');
+        progress((page - 1) / st.totalPages, 'Bağlantı sorunu; 2 dakika sonra sayfa ' + page + '\'den sürdürülecek…');
+        await sleep(120000);
+      }
+    }
+    async function fullPage(page) {
       progress((page - 1) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · aktarılan ' + (st.saved + stats.saved) + ' kitap');
       var pr;
       if (first) { pr = first; first = null; }
@@ -789,7 +867,7 @@
         var tp = listTotalPages(r2.doc, pr.rows.length);
         if (tp > 0 && tp !== st.totalPages && pr.rows.length) st.totalPages = Math.max(tp, page);
       }
-      if (!pr.rows.length) { log('Sayfa ' + page + ' boş; liste sona erdi.'); break; }
+      if (!pr.rows.length) { log('Sayfa ' + page + ' boş; liste sona erdi.'); st.page = st.totalPages + 1; return; }
       // Kayma denetimi: toplam ürün sayısı önceki okumadan bu yana azaldıysa önceki sayfalarda kitap satılmış/silinmiş
       // olabilir; bu sayfanın ilk kitapları önceki sayfaya kaymış ve hiç okunmamış olur. Önceki sayfa yeniden okunur ve
       // sunucuda o sayfanın daha önce görülen kodlarıyla birleştirilir (merge).
