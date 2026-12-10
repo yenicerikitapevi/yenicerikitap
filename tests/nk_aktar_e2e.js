@@ -16,6 +16,8 @@ const codes = [];
 for (let p = 1; p <= PAGES; p++) for (let i = 0; i < PER; i++) codes.push(String(700000 + p * 10 + i));
 const BAD = codes[5];       // sunucu bu kitapta hep SERVER döner
 const GONE = codes[9];      // düzenleme sayfası 404
+const SLOW = codes[1];      // bu kitabı içeren kitap gönderimine sunucu hiç yanıt vermez (zaman aşımı → tek tek → atlanır)
+const HANG = codes[10];     // düzenleme sayfası bir kez askıda kalır (60 sn zaman aşımı → yeniden denenir)
 
 let fails = 0;
 function check(c, m) { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; }
@@ -36,7 +38,7 @@ function editHtml(c) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   const server = { saved: {}, pageCalls: {}, booksCalls: 0, finished: null, hangOnce: true, html502Once: true, dropPage3: 9 };
-  const nk = { list3fail: 1 };
+  const nk = { list3fail: 1, hangOnce: true };
 
   await page.addInitScript(() => {
     const o = window.setTimeout.bind(window);
@@ -52,6 +54,7 @@ function editHtml(c) {
     }
     if (u.pathname === '/banaozel_kitapekle.php') {
       const c = u.searchParams.get('kid');
+      if (c === HANG && nk.hangOnce) { nk.hangOnce = false; return; }
       if (c === GONE) return route.fulfill({ status: 404, contentType: 'text/html', body: 'yok' });
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: editHtml(c) });
     }
@@ -75,6 +78,7 @@ function editHtml(c) {
     if (b.op === 'books') {
       server.booksCalls++;
       if (server.html502Once) { server.html502Once = false; return route.fulfill({ status: 502, headers: CORS, contentType: 'text/html', body: '<h1>502</h1>' }); }
+      if (b.items.some(it => it.meta.sourceProductCode === SLOW)) return; // yanıt yok
       if (b.items.some(it => it.meta.sourceProductCode === BAD)) {
         return route.fulfill({ status: 500, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ ok: false, code: 'SERVER', error: 'Sunucuda bir hata oluştu.' }) });
       }
@@ -98,9 +102,10 @@ function editHtml(c) {
   console.log('--- panel ---\n' + text.replace(/\s+\n/g, '\n').slice(0, 1500) + '\n-------------');
   check(!!server.finished, 'eşitleme run_finish ile bitti (' + Math.round((Date.now() - t0) / 1000) + ' sn)');
   check(server.finished && server.finished.total === codes.length, 'bütün liste satırları denetlendi (' + (server.finished && server.finished.total) + ')');
-  const expected = codes.filter(c => c !== BAD && c !== GONE);
+  const expected = codes.filter(c => c !== BAD && c !== GONE && c !== SLOW);
   check(expected.every(c => server.saved[c]), 'sorunsuz bütün kitaplar kaydedildi (' + Object.keys(server.saved).length + '/' + expected.length + ')');
-  check(!server.saved[BAD] && !server.saved[GONE], 'sorunlu iki kitap atlandı, aktarım durmadı');
+  check(!server.saved[BAD] && !server.saved[GONE] && !server.saved[SLOW], 'sorunlu üç kitap atlandı, aktarım durmadı');
+  check(!!server.saved[HANG], 'askıda kalan NadirKitap sayfası yeniden okundu, kitap kaydedildi');
   check(server.pageCalls[2] >= 2, 'asılı kalan sayfa isteği zaman aşımıyla yeniden gönderildi');
   check(server.pageCalls[3] >= 10, 'bağlantısı kopan sayfa isteği denendi, sonra kendiliğinden sürdürüldü (' + server.pageCalls[3] + ' istek)');
   check(/kaldığı yerden sürdürülecek/.test(text), 'kendiliğinden sürdürme günlükte');

@@ -228,8 +228,9 @@
      denenir), 'server' = uygulama hatası bildirdi (JSON 5xx / SERVER; büyük olasılıkla o isteğe özgü, 2 kez denenir),
      'error' = istek reddedildi, 'token' = anahtar geçersiz. */
   async function api(body) {
-    var busy = 0, fails = 0;
-    var tmo = body && body.op === 'books' ? 150000 : 60000; // sunucu books için en çok 90 sn çalışır
+    var busy = 0, netFails = 0, srvFails = 0, tmoFails = 0;
+    var op = body && body.op;
+    var tmo = op === 'books' ? 150000 : op === 'sold' ? 180000 : 60000;
     for (;;) {
       checkStop();
       var opts = withAbort({
@@ -240,21 +241,30 @@
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
         body: JSON.stringify(body)
       });
-      var timer = opts.__ac ? setTimeout(function (ac) { try { ac.abort(); } catch (e) { /* yok say */ } }, tmo, opts.__ac) : null;
+      var tm = { fired: false };
+      var timer = opts.__ac ? setTimeout(function (ac, t) { t.fired = true; try { ac.abort(); } catch (e) { /* yok say */ } }, tmo, opts.__ac, tm) : null;
       var r = null, j = null, netErr = false;
       try {
         r = await fetch(BASE + '/nk/api.php', opts);
-        try { j = await r.json(); } catch (e) { j = null; if (stopFlag) throw e; }
+        try { j = await r.json(); } catch (e) { j = null; if (tm.fired || (e && e.name === 'AbortError')) netErr = true; }
       } catch (e) {
         netErr = true;
       }
       if (timer) clearTimeout(timer);
       dropAbort(opts);
       if (stopFlag) throw new StopSignal();
-      var kind = netErr || (!j && r.status >= 500) ? 'net' : (j && !j.ok && (j.code === 'SERVER' || r.status >= 500)) ? 'server' : '';
+      // Kitap gönderimi zaman aşımına uğradıysa (yavaş fotoğraflar) aynı grup bir kez yeniden denenir, sonra 'timeout'
+      // ile bildirilir: sendBooks grubu tek tek gönderir, tek kitapta da sürerse o kitap atlanır.
+      var kind = tm.fired && op === 'books' ? 'timeout'
+        : netErr || (!j && r.status >= 500) ? 'net' : (j && !j.ok && (j.code === 'SERVER' || r.status >= 500)) ? 'server' : '';
+      if (kind === 'timeout') {
+        if (tmoFails++ < 1) { log('Site geç yanıt verdi, yeniden deneniyor…'); await sleep(5000); continue; }
+        throw new Fail('Site zamanında yanıt vermedi (fotoğraflar çok yavaş inmiş olabilir).', 'timeout');
+      }
       if (kind) {
+        var fails = kind === 'net' ? netFails++ : srvFails++;
         if (fails < (kind === 'net' ? RETRY_WAITS.length : 2)) {
-          var w = RETRY_WAITS[fails++];
+          var w = RETRY_WAITS[fails];
           log((kind === 'net' ? 'Site yanıt vermedi' : 'Sitede bir hata oldu') + ', ' + w + ' sn sonra yeniden deneniyor…');
           await sleep(w * 1000);
           continue;
@@ -307,6 +317,7 @@
   var LOGIN_MSG = 'NadirKitap oturumunuz kapalı görünüyor. NadirKitap\'ta giriş yapın, sonra düğmeye yeniden tıklayın.';
 
   /* soft: kitap düzenleme sayfası gibi tek kitaplık okumalarda HTTP hatası (404/500…) bütün aktarımı durdurmaz, null döner */
+  var softFail = { status: 0 };
   async function nkGet(path, soft) {
     if (nkCount > 0) await sleep(randDelay());
     nkCount++;
@@ -315,24 +326,28 @@
     for (;;) {
       checkStop();
       var opts = withAbort({ method: 'GET', credentials: 'include', cache: 'no-store', redirect: 'follow' });
+      // Yanıtı hiç gelmeyen (askıda kalan) bağlantı 60 sn sonra kesilir ve bağlantı hatası gibi yeniden denenir
+      var timer = opts.__ac ? setTimeout(function (ac) { try { ac.abort(); } catch (e) { /* yok say */ } }, 60000, opts.__ac) : null;
       var r, buf;
       try {
         r = await fetch(path, opts);
         if (r.status === 403 || r.status === 429 || r.status === 503) { dropAbort(opts); throw new Fail(BLOCK_MSG + ' (HTTP ' + r.status + ')', 'block'); }
         buf = await r.arrayBuffer();
       } catch (e) {
+        if (timer) clearTimeout(timer);
         dropAbort(opts);
         if (e instanceof Fail) throw e;
         if (stopFlag) throw new StopSignal();
         if (net < NET_WAITS.length) { var w = NET_WAITS[net++]; log('NadirKitap\'a bağlanılamadı, ' + w + ' sn sonra yeniden deneniyor…'); await sleep(w * 1000); continue; }
         throw new Fail('NadirKitap sayfası okunamadı (bağlantı hatası). İnternet bağlantınızı denetleyip yeniden deneyin.', 'net');
       }
+      if (timer) clearTimeout(timer);
       dropAbort(opts);
       var text = decodeBody(buf, r.headers.get('content-type'));
       if (isChallenge(text)) throw new Fail(BLOCK_MSG, 'block');
       if (!r.ok) {
         if (r.status >= 500 && srv < 2) { srv++; log('NadirKitap geçici hata verdi (HTTP ' + r.status + '), 30 sn sonra yeniden deneniyor…'); await sleep(30000); continue; }
-        if (soft) return null;
+        if (soft) { softFail.status = r.status; return null; }
         throw new Fail('NadirKitap sayfası açılamadı (HTTP ' + r.status + ').', r.status >= 500 ? 'net' : 'error');
       }
       var doc = new DOMParser().parseFromString(text, 'text/html');
@@ -550,17 +565,21 @@
     try {
       return await api({ op: 'books', runId: runId || '', items: items });
     } catch (e) {
-      if (!(e instanceof Fail) || (e.kind !== 'server' && e.kind !== 'error')) throw e;
+      if (!(e instanceof Fail) || (e.kind !== 'server' && e.kind !== 'error' && e.kind !== 'timeout')) throw e;
       if (items.length === 1) {
-        return { saved: 0, results: [{ code: items[0].meta.sourceProductCode, ok: false, error: e.message }] };
+        return { saved: 0, failKind: e.kind, lastFail: e, results: [{ code: items[0].meta.sourceProductCode, ok: false, error: e.message }] };
       }
       log('Toplu gönderim olmadı, kitaplar tek tek gönderiliyor…');
-      var out = { saved: 0, results: [] };
+      var out = { saved: 0, results: [] }, allServer = true, last = e;
       for (var i = 0; i < items.length; i++) {
         var j = await sendBooks([items[i]], runId);
         out.saved += +j.saved || 0;
         out.results = out.results.concat(j.results || []);
+        if (j.failKind === 'server') last = j.lastFail; else allServer = false;
       }
+      // Hiçbir kitap kaydedilemediyse ve hepsi sunucu hatasıysa sorun kitaplarda değil sitededir: sayfa "tamam"
+      // sayılmasın diye hata yukarı iletilir (Tüm mağazayı eşitle 2 dakika sonra aynı sayfadan sürdürür).
+      if (allServer) throw last;
       return out;
     }
   }
@@ -569,7 +588,7 @@
      onTick(i, n): ilerleme yazısı için (kitap başına). */
   async function importBooks(codes, rowMap, runId, stats, missing, onTick) {
     var per = Math.max(1, Math.min(5, parseInt(conf.booksPerRequest, 10) || 5));
-    var batch = [];
+    var batch = [], nk5xx = 0;
     async function flush() {
       if (!batch.length) return;
       var items = batch; batch = [];
@@ -601,7 +620,13 @@
       var row = rowMap[code] || null;
       // Sitede olan ama kapaksız kitap: NadirKitap listesinde de fotoğrafı yoksa düzenleme sayfası yeniden okunmaz
       if (missing && !missing[code] && ((row && !row.image) || stats.skipCoverless)) { stats.skipped = (stats.skipped || 0) + 1; continue; }
+      softFail.status = 0;
       var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code), true);
+      // NadirKitap art arda sunucu hatası veriyorsa sorun kitaplarda değil NadirKitap'tadır: kitaplar "okunamadı"
+      // sayılıp sayfa geçilmez, hata yukarı iletilir (Tüm mağazayı eşitle 2 dakika sonra aynı sayfadan sürdürür).
+      if (!res && softFail.status >= 500) {
+        if (++nk5xx >= 3) throw new Fail('NadirKitap kitap sayfaları art arda hata veriyor (HTTP ' + softFail.status + ').', 'net');
+      } else nk5xx = 0;
       var item = res ? parseEdit(res.doc, code, row) : null;
       if (!item) { stats.failed++; log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.'); continue; }
       batch.push(item);
