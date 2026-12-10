@@ -246,7 +246,8 @@
       var r = null, j = null, netErr = false;
       try {
         r = await fetch(BASE + '/nk/api.php', opts);
-        try { j = await r.json(); } catch (e) { j = null; if (tm.fired || (e && e.name === 'AbortError')) netErr = true; }
+        // Gövde okunurken bağlantı koparsa/zaman aşımı olursa bağlantı hatası; yalnızca JSON olmayan gövde (SyntaxError) değil
+        try { j = await r.json(); } catch (e) { j = null; if (tm.fired || !(e instanceof SyntaxError)) netErr = true; }
       } catch (e) {
         netErr = true;
       }
@@ -559,27 +560,33 @@
     return { meta: meta, photos: photos };
   }
 
-  /* Bir grup kitabı gönderir. Toplu gönderim sunucu hatasıyla olmazsa kitaplar tek tek denenir; tek kitapta da sunucu
-     hatası sürerse o kitap "aktarılamadı" sayılır, aktarım sürer (siteye hiç ulaşılamıyorsa durur). */
-  async function sendBooks(items, runId) {
+  /* Bir grup kitabı gönderir. Toplu gönderim sunucu hatası/zaman aşımıyla olmazsa kitaplar tek tek denenir. Hiçbir kitap
+     kaydedilemezse sitenin ayakta olup olmadığı (hello) denetlenir: site ayaktaysa sorun o kitaplardadır, onlar
+     "aktarılamadı" sayılır ve aktarım sürer; site yanıt vermiyorsa hata yukarı iletilir, sayfa "tamam" sayılmaz
+     (Tüm mağazayı eşitle 2 dakika sonra aynı sayfadan kendiliğinden sürdürür). */
+  function failedResult(items, e) {
+    return { saved: 0, results: items.map(function (it) { return { code: it.meta.sourceProductCode, ok: false, error: e.message }; }) };
+  }
+  async function siteAlive() {
+    await api({ op: 'hello' }); // site yanıt vermiyorsa kendi hatasını fırlatır ('net' / 'server')
+  }
+  async function sendBooks(items, runId, isSplit) {
     try {
       return await api({ op: 'books', runId: runId || '', items: items });
     } catch (e) {
       if (!(e instanceof Fail) || (e.kind !== 'server' && e.kind !== 'error' && e.kind !== 'timeout')) throw e;
       if (items.length === 1) {
-        return { saved: 0, failKind: e.kind, lastFail: e, results: [{ code: items[0].meta.sourceProductCode, ok: false, error: e.message }] };
+        if (!isSplit && e.kind !== 'error') await siteAlive();
+        return failedResult(items, e);
       }
       log('Toplu gönderim olmadı, kitaplar tek tek gönderiliyor…');
-      var out = { saved: 0, results: [] }, allServer = true, last = e;
+      var out = { saved: 0, results: [] };
       for (var i = 0; i < items.length; i++) {
-        var j = await sendBooks([items[i]], runId);
+        var j = await sendBooks([items[i]], runId, true);
         out.saved += +j.saved || 0;
         out.results = out.results.concat(j.results || []);
-        if (j.failKind === 'server') last = j.lastFail; else allServer = false;
       }
-      // Hiçbir kitap kaydedilemediyse ve hepsi sunucu hatasıysa sorun kitaplarda değil sitededir: sayfa "tamam"
-      // sayılmasın diye hata yukarı iletilir (Tüm mağazayı eşitle 2 dakika sonra aynı sayfadan sürdürür).
-      if (allServer) throw last;
+      if (!out.saved && e.kind !== 'error') await siteAlive();
       return out;
     }
   }
@@ -588,7 +595,15 @@
      onTick(i, n): ilerleme yazısı için (kitap başına). */
   async function importBooks(codes, rowMap, runId, stats, missing, onTick) {
     var per = Math.max(1, Math.min(5, parseInt(conf.booksPerRequest, 10) || 5));
-    var batch = [], nk5xx = 0;
+    var batch = [];
+    // Tek tük sorunlu kitap atlanır; ama art arda çok kitap aktarılamıyorsa genel bir sorun vardır: kitapları sessizce
+    // atlayıp eşitlemeyi "bitti" saymak yerine durulur (sayfa ilerlemez, "Kaldığı yerden devam et" ile sürer).
+    function checkStreak() {
+      if ((stats.failStreak || 0) >= 15) {
+        stats.failStreak = 0;
+        throw new Fail('Art arda 15 kitap aktarılamadı (günlüğe bakın); aktarım durduruldu. Biraz sonra "Kaldığı yerden devam et" ile sürdürün; sorun sürerse yöneticiye bildirin.');
+      }
+    }
     async function flush() {
       if (!batch.length) return;
       var items = batch; batch = [];
@@ -596,7 +611,8 @@
       stats.saved += +j.saved || 0;
       var noPhoto = 0;
       (j.results || []).forEach(function (r) {
-        if (r && !r.ok) { stats.failed++; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); return; }
+        if (r && !r.ok) { stats.failed++; stats.failStreak = (stats.failStreak || 0) + 1; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); return; }
+        stats.failStreak = 0;
         if (r && r.photoError && !(+r.photos > 0)) {
           noPhoto++; stats.noPhoto = (stats.noPhoto || 0) + 1;
           stats.photoError = String(r.photoError);
@@ -611,6 +627,7 @@
         stats.skipCoverless = true;
         log('Fotoğraflar art arda indirilemedi; sitede zaten olan kapaksız kitaplar bu çalışmada atlanacak (yalnızca yeni kitaplar aktarılır).');
       }
+      checkStreak();
       log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi' + (noPhoto ? ' (' + noPhoto + ' tanesi fotoğrafsız: fotoğraf alınamadı)' : '') + '.');
     }
     for (var i = 0; i < codes.length; i++) {
@@ -622,13 +639,16 @@
       if (missing && !missing[code] && ((row && !row.image) || stats.skipCoverless)) { stats.skipped = (stats.skipped || 0) + 1; continue; }
       softFail.status = 0;
       var res = await nkGet('/banaozel_kitapekle.php?islem=kitapekleme&kid=' + encodeURIComponent(code), true);
-      // NadirKitap art arda sunucu hatası veriyorsa sorun kitaplarda değil NadirKitap'tadır: kitaplar "okunamadı"
-      // sayılıp sayfa geçilmez, hata yukarı iletilir (Tüm mağazayı eşitle 2 dakika sonra aynı sayfadan sürdürür).
-      if (!res && softFail.status >= 500) {
-        if (++nk5xx >= 3) throw new Fail('NadirKitap kitap sayfaları art arda hata veriyor (HTTP ' + softFail.status + ').', 'net');
-      } else nk5xx = 0;
+      // Kitap sayfası sunucu hatası verdiyse NadirKitap'ın ayakta olduğu liste sayfasıyla denetlenir: ayaktaysa sorun o
+      // kitaptadır (atlanır); değilse nkGet'in hatası yukarı iletilir ve sayfa "tamam" sayılmaz.
+      if (!res && softFail.status >= 500) await nkGet(listPath('newest', 1));
       var item = res ? parseEdit(res.doc, code, row) : null;
-      if (!item) { stats.failed++; log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.'); continue; }
+      if (!item) {
+        stats.failed++; stats.failStreak = (stats.failStreak || 0) + 1;
+        log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.');
+        checkStreak();
+        continue;
+      }
       batch.push(item);
       if (batch.length >= per) await flush();
     }
