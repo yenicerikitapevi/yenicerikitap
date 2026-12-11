@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['store_login
             $error = 'Dükkânınız pasif durumda. Lütfen site yöneticisiyle iletişime geçin.';
         } else {
             session_regenerate_id(true);
-            $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username']];
+            $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username'], 'pw' => remember_pw_tag((string)$store['password_hash'])];
             remember_forget('store'); // bu cihazda başka bir hesabın eski "beni hatırla" çerezi kalmasın
             if (!empty($_POST['remember'])) remember_issue('store', (int)$store['id'], (string)$store['password_hash']);
             log_action('Satıcı Girişi', 'Stores', $store['id'], 'Satıcı paneline giriş: ' . $store['username']);

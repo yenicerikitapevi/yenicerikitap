@@ -3,7 +3,8 @@
  * ŞİFREMİ UNUTTUM: satıcı (stores) ve yönetici (users, role=admin) için e-postayla şifre yenileme.
  *  - Bağlantı 1 saat geçerli; veritabanında yalnızca bağlantı anahtarının SHA-256 özeti tutulur, tek kullanımlık.
  *  - Hesabın var olup olmadığı ekranda belli edilmez (her durumda aynı mesaj).
- *  - Aynı hesaba en çok 2 dakikada bir e-posta; aynı oturumdan 15 dakikada en çok 5 istek.
+ *  - Aynı hesaba en çok 10 dakikada bir e-posta; aynı oturumdan 15 dakikada en çok 5 istek.
+ *  - Şifre değişince o hesabın açık oturumları da düşer (_remember.php → session_pw_guard).
  *  - Şifre değişince "beni hatırla" girişleri kendiliğinden geçersiz olur (_remember.php, şifre parmak izi).
  */
 if (!defined('SITE_URL')) exit;
@@ -37,8 +38,8 @@ function pw_reset_request(string $kind, string $ident): void {
         ? db_fetch("SELECT * FROM stores WHERE (LOWER(username) = ? OR LOWER(email) = ?) AND {$k['where']} ORDER BY id LIMIT 1", [$ident, $ident])
         : db_fetch("SELECT * FROM users WHERE LOWER(email) = ? AND {$k['where']} LIMIT 1", [$ident]);
     if (!$acct || !filter_var((string)($acct['email'] ?? ''), FILTER_VALIDATE_EMAIL)) return;
-    // Aynı hesaba 2 dakikada bir: önceki bağlantı 58 dakikadan fazla geçerliyse yeni e-posta gönderilmez
-    if (!empty($acct['reset_expires']) && strtotime((string)$acct['reset_expires']) > time() + 3600 - 120) return;
+    // Aynı hesaba 10 dakikada bir: önceki bağlantı 50 dakikadan fazla geçerliyse yeni e-posta gönderilmez
+    if (!empty($acct['reset_expires']) && strtotime((string)$acct['reset_expires']) > time() + 3600 - 600) return;
     $raw = bin2hex(random_bytes(24));
     db_query("UPDATE {$k['table']} SET reset_token_hash = ?, reset_expires = ? WHERE id = ?", [hash('sha256', $raw), date('Y-m-d H:i:s', time() + 3600), (int)$acct['id']]);
     $url = abs_url($k['page'] . '?t=' . $raw);

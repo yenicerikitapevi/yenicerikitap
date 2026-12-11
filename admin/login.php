@@ -20,7 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'id' => $user['id'],
                 'name' => $user['name'],
                 'email' => $user['email'],
-                'role' => $user['role']
+                'role' => $user['role'],
+                'pw' => remember_pw_tag((string)$user['password_hash']), // şifre değişince bu oturum düşer
             ];
 
             log_action('Admin Girişi', 'Auth', $user['id'], 'Başarılı yönetim paneli oturumu açıldı.');

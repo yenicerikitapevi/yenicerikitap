@@ -108,6 +108,13 @@ try {
     db_query("UPDATE stores SET is_active = 1 WHERE id = ?", [$sid]);
 
     // --- Yeni şifre ---
+    // Başka bir yerde açık kalmış satıcı oturumu (ör. şifreyi bilen biri)
+    $live = [];
+    $r = req($live, '/satici/login.php');
+    preg_match('/name="csrf" value="([^"]+)"/', $r['body'], $m);
+    req($live, '/satici/login.php', ['csrf' => $m[1], 'username' => $suser, 'password' => 'gizli-sifre']);
+    $r = req($live, '/satici/index.php');
+    check($r['code'] === 200, 'eski şifreyle açılmış satıcı oturumu çalışıyor');
     $raw = bin2hex(random_bytes(24));
     db_query("UPDATE stores SET reset_token_hash = ?, reset_expires = ? WHERE id = ?", [hash('sha256', $raw), date('Y-m-d H:i:s', time() + 3600), $sid]);
     $b = [];
@@ -126,6 +133,10 @@ try {
     preg_match('/name="csrf" value="([^"]+)"/', $r['body'], $m);
     $r = req($l, '/satici/login.php', ['csrf' => $m[1], 'username' => $suser, 'password' => 'yepyeni-sifre']);
     check($r['code'] === 302, 'yeni şifreyle satıcı girişi çalışıyor');
+    $r = req($live, '/satici/index.php');
+    check($r['code'] === 302 && strpos($r['loc'], 'login.php') !== false, 'şifre yenilenince eski satıcı oturumu düştü');
+    $r = req($l, '/satici/index.php');
+    check($r['code'] === 200, 'yeni şifreyle açılan oturum açık kalıyor');
 
     // Süresi geçmiş bağlantı
     $raw = bin2hex(random_bytes(24));
@@ -134,6 +145,11 @@ try {
     check(strpos($r['body'], 'süresi dolmuş') !== false && strpos($r['body'], 'name="password2"') === false, 'süresi geçmiş bağlantı form açmıyor');
 
     // --- Yönetici ---
+    db_query("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash('yonetici-eski-1', PASSWORD_DEFAULT), $admin['id']]);
+    $al = [];
+    $r = req($al, '/admin/login.php', ['email' => $admin['email'], 'password' => 'yonetici-eski-1']);
+    $r = req($al, '/admin/index.php?p=FrontPage');
+    check($r['code'] === 200, 'yönetici oturumu açık');
     $a = [];
     $r = req($a, '/admin/login.php');
     check(strpos($r['body'], 'href="sifre.php"') !== false, 'yönetici girişinde "Şifremi unuttum" bağlantısı var');
@@ -146,6 +162,8 @@ try {
     preg_match('/name="csrf" value="([^"]+)"/', $r['body'], $m);
     req($a, '/admin/sifre.php?t=' . $raw, ['csrf' => $m[1], 't' => $raw, 'password' => 'yonetici-yeni-1', 'password2' => 'yonetici-yeni-1']);
     check(password_verify('yonetici-yeni-1', db_fetch("SELECT password_hash FROM users WHERE id = ?", [$admin['id']])['password_hash']), 'yönetici yeni şifresi kaydedildi');
+    $r = req($al, '/admin/index.php?p=FrontPage');
+    check($r['code'] === 302 && strpos($r['loc'], 'login.php') !== false, 'şifre yenilenince eski yönetici oturumu düştü');
     // Müşteri bağlantısı yönetici sayfasında işe yaramaz
     $raw = bin2hex(random_bytes(24));
     db_query("UPDATE users SET reset_token_hash = ?, reset_expires = ? WHERE id = ?", [hash('sha256', $raw), date('Y-m-d H:i:s', time() + 3600), $uid]);

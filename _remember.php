@@ -116,6 +116,23 @@ function remember_consume(string $kind, callable $load): ?array {
     return $acct;
 }
 
+/**
+ * Oturumdaki satıcı / yönetici girişinin şifresi o girişten bu yana değiştiyse (şifremi unuttum, yönetici değiştirdi)
+ * giriş düşürülür: başkasının elindeki eski oturum da şifre değişince kapanır. Girişte şifre parmak izi oturuma yazılır;
+ * parmak izi olmayan eski oturumlara ilk istekte yazılır.
+ */
+function session_pw_guard(): void {
+    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    foreach ([['store_user', "SELECT password_hash, is_active FROM stores WHERE id = ?"], ['admin_user', "SELECT password_hash, status AS is_active FROM users WHERE id = ? AND role = 'admin'"]] as [$key, $sql]) {
+        if (empty($_SESSION[$key]['id'])) continue;
+        $row = db_fetch($sql, [(int)$_SESSION[$key]['id']]);
+        $tag = $row ? remember_pw_tag((string)$row['password_hash']) : '';
+        if (!$row) { unset($_SESSION[$key]); continue; }
+        if (empty($_SESSION[$key]['pw'])) { $_SESSION[$key]['pw'] = $tag; continue; }
+        if (!hash_equals((string)$_SESSION[$key]['pw'], $tag)) unset($_SESSION[$key]);
+    }
+}
+
 /** config.php oturumu açtıktan sonra çağırır: oturumda giriş yoksa ve çerez varsa otomatik giriş */
 function remember_autologin(): void {
     if (session_status() !== PHP_SESSION_ACTIVE) return;
@@ -131,7 +148,7 @@ function remember_autologin(): void {
         });
         if ($store) {
             session_regenerate_id(true);
-            $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username']];
+            $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username'], 'pw' => remember_pw_tag((string)$store['password_hash'])];
             log_action('Satıcı Girişi', 'Stores', $store['id'], 'Satıcı paneline "beni hatırla" ile giriş: ' . $store['username']);
         }
     }

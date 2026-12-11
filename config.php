@@ -995,6 +995,7 @@ if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
 // "Beni hatırla": oturum düşmüşse kalıcı çerezle satıcı / müşteri girişi (çerez yoksa veritabanına dokunmaz)
 require_once __DIR__ . '/_remember.php';
 try {
+    session_pw_guard();
     remember_autologin();
 } catch (Throwable $e) {
     // Otomatik giriş hiçbir zaman sayfayı düşürmemeli (ör. veritabanı kilidi): kullanıcı yalnızca girişsiz görür
