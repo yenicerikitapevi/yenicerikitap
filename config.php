@@ -152,6 +152,8 @@ $store_apply_cols = [
     'applied_at'       => $is_sqlite_db ? 'TEXT' : 'DATETIME NULL',
     'reviewed_at'      => $is_sqlite_db ? 'TEXT' : 'DATETIME NULL',
     'rejection_reason' => $is_sqlite_db ? 'TEXT' : 'TEXT NULL',
+    'reset_token_hash' => $is_sqlite_db ? 'TEXT' : 'VARCHAR(64) NULL', // şifremi unuttum (_pw_reset.php)
+    'reset_expires'    => $is_sqlite_db ? 'TEXT' : 'DATETIME NULL',
 ];
 $have_store_cols = $is_sqlite_db
     ? array_column($pdo->query("PRAGMA table_info(stores)")->fetchAll(), 'name')
@@ -988,6 +990,16 @@ if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
         'samesite' => 'Lax',
     ]);
     session_start();
+}
+
+// "Beni hatırla": oturum düşmüşse kalıcı çerezle satıcı / müşteri girişi (çerez yoksa veritabanına dokunmaz)
+require_once __DIR__ . '/_remember.php';
+try {
+    session_pw_guard();
+    remember_autologin();
+} catch (Throwable $e) {
+    // Otomatik giriş hiçbir zaman sayfayı düşürmemeli (ör. veritabanı kilidi): kullanıcı yalnızca girişsiz görür
+    error_log('[remember] ' . $e->getMessage());
 }
 
 require_once __DIR__ . '/_paytr.php';

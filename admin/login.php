@@ -20,7 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'id' => $user['id'],
                 'name' => $user['name'],
                 'email' => $user['email'],
-                'role' => $user['role']
+                'role' => $user['role'],
+                'pw' => remember_pw_tag((string)$user['password_hash']), // şifre değişince bu oturum düşer
             ];
 
             log_action('Admin Girişi', 'Auth', $user['id'], 'Başarılı yönetim paneli oturumu açıldı.');
@@ -94,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <i class="bi bi-box-arrow-in-right me-1"></i> Panele Giriş Yap
             </button>
         </form>
+        <div class="text-center mt-3"><a href="sifre.php" class="fs-7 text-danger">Şifremi unuttum</a></div>
 
     </div>
 </body>

@@ -130,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
     } else {
         $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
         db_query("UPDATE users SET password_hash = ? WHERE id = ?", [$new_hash, $admin_id]);
+        $_SESSION['admin_user']['pw'] = remember_pw_tag($new_hash); // kendi oturumu açık kalsın, diğerleri düşsün
         log_action('Şifre Değiştirildi', 'Settings', $admin_id, 'Admin hesabının şifresi değiştirildi.');
         set_flash('success', 'Şifreniz güncellendi.');
     }
