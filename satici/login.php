@@ -9,7 +9,11 @@ if (isset($_SESSION['store_user'])) {
 }
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (empty($_SESSION['store_login_csrf'])) $_SESSION['store_login_csrf'] = bin2hex(random_bytes(16));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['store_login_csrf'], (string)($_POST['csrf'] ?? ''))) {
+    // Başka siteden gönderilen giriş formu (ör. kendi hesabına "beni hatırla" ile sokma) reddedilir
+    $error = 'Oturum süresi doldu. Lütfen yeniden giriş yapın.';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = strtolower(trim($_POST['username'] ?? ''));
     $password = $_POST['password'] ?? '';
     $store = $username !== '' ? db_fetch("SELECT * FROM stores WHERE LOWER(username) = ?", [$username]) : null;
@@ -25,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             session_regenerate_id(true);
             $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username']];
+            remember_forget('store'); // bu cihazda başka bir hesabın eski "beni hatırla" çerezi kalmasın
             if (!empty($_POST['remember'])) remember_issue('store', (int)$store['id'], (string)$store['password_hash']);
             log_action('Satıcı Girişi', 'Stores', $store['id'], 'Satıcı paneline giriş: ' . $store['username']);
             redirect('index.php');
@@ -61,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="alert alert-danger fs-7 py-2"><?= e($error) ?></div>
         <?php endif; ?>
         <form method="POST" action="">
+            <input type="hidden" name="csrf" value="<?= e($_SESSION['store_login_csrf']) ?>">
             <div class="mb-3">
                 <label class="form-label fw-semibold fs-7 text-secondary">Kullanıcı Adı</label>
                 <input type="text" name="username" class="form-control" autocomplete="username" value="<?= e($_POST['username'] ?? '') ?>" required autofocus>
@@ -73,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input class="form-check-input" type="checkbox" name="remember" value="1" id="remember"<?= !empty($_POST['remember']) ? ' checked' : '' ?>>
                 <label class="form-check-label fs-7" for="remember">Beni hatırla <span class="text-muted">(bu cihazda 30 gün açık kalır; ortak bilgisayarda işaretlemeyin)</span></label>
             </div>
+            <div class="text-end mb-3" style="margin-top:-12px"><a href="sifre.php" class="fs-7 text-danger">Şifremi unuttum</a></div>
             <button type="submit" class="btn btn-danger w-100 py-2 fw-bold rounded-3">
                 <i class="bi bi-box-arrow-in-right me-1"></i> Giriş Yap
             </button>

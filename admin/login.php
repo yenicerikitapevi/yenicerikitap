@@ -94,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <i class="bi bi-box-arrow-in-right me-1"></i> Panele Giriş Yap
             </button>
         </form>
+        <div class="text-center mt-3"><a href="sifre.php" class="fs-7 text-danger">Şifremi unuttum</a></div>
 
     </div>
 </body>

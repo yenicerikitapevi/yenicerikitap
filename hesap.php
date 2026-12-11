@@ -60,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $u = db_fetch("SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND role = 'customer'", [$email]);
             if ($u && $u['status'] === 'active' && password_verify($pass, (string)$u['password_hash'])) {
                 customer_login($u);
+                remember_forget('customer'); // bu cihazda başka bir hesabın eski "beni hatırla" çerezi kalmasın
                 if (!empty($_POST['remember'])) remember_issue('customer', (int)$u['id'], (string)$u['password_hash']);
                 $back = (string)($_POST['back'] ?? '');
                 redirect(preg_match('#^[a-z0-9_\-]+\.php(\?[^\s]*)?$#i', $back) ? $back : 'hesap.php');

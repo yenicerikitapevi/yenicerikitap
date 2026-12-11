@@ -61,23 +61,30 @@ function req(array &$jar, string $path, ?array $post = null): array {
     }
     return ['code' => $code, 'body' => $body, 'loc' => $loc, 'set' => $set];
 }
+/** Satıcı girişi: önce formu açıp CSRF anahtarını alır */
+function slogin(array &$jar, array $post): array {
+    $r = req($jar, '/satici/login.php');
+    preg_match('/name="csrf" value="([^"]+)"/', $r['body'], $m);
+    return req($jar, '/satici/login.php', $post + ['csrf' => $m[1] ?? '']);
+}
 function drop_session(array &$jar): void { unset($jar['PHPSESSID']); } // tarayıcı kapandı / oturum düştü
 
 try {
     // --- Satıcı ---
     $b = [];
     $r = req($b, '/satici/login.php');
+    check(strpos($r['body'], 'href="sifre.php"') !== false, 'satıcı girişinde "Şifremi unuttum" bağlantısı var');
     check(strpos($r['body'], 'name="remember"') !== false && strpos($r['body'], 'Beni hatırla') !== false, 'satıcı girişinde "Beni hatırla" kutucuğu var');
     check(strpos($r['body'], 'id="remember" checked') === false, 'kutucuk varsayılan olarak işaretsiz');
 
-    $r = req($b, '/satici/login.php', ['username' => $suser, 'password' => 'gizli-sifre']);
+    $r = slogin($b, ['username' => $suser, 'password' => 'gizli-sifre']);
     check($r['code'] === 302 && !isset($b['yk_rs']), 'işaretsiz giriş: kalıcı çerez yok');
     drop_session($b);
     $r = req($b, '/satici/index.php');
     check($r['code'] === 302 && strpos($r['loc'], 'login.php') !== false, 'işaretsiz: oturum düşünce yeniden giriş istenir');
 
     $b = [];
-    $r = req($b, '/satici/login.php', ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
+    $r = slogin($b, ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
     $sc = implode("\n", $r['set']);
     check(isset($b['yk_rs']) && preg_match('/^[0-9a-f]{24}:[0-9a-f]{64}$/', $b['yk_rs']), 'işaretli giriş: kalıcı çerez verildi');
     check(stripos($sc, 'yk_rs=') !== false && stripos($sc, 'httponly') !== false && stripos($sc, 'path=/satici/') !== false && stripos($sc, 'samesite=lax') !== false, 'çerez HttpOnly, SameSite=Lax, yalnızca /satici/');
@@ -110,7 +117,7 @@ try {
 
     // Şifre değişince eski kayıt geçersiz
     $b = [];
-    req($b, '/satici/login.php', ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
+    slogin($b, ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
     $tok = $b['yk_rs'];
     db_query("UPDATE stores SET password_hash = ? WHERE id = ?", [password_hash('yeni-sifre', PASSWORD_DEFAULT), $sid]);
     $p = ['yk_rs' => $tok];
@@ -120,7 +127,7 @@ try {
 
     // Çıkış kaydı ve çerezi siler
     $b = [];
-    req($b, '/satici/login.php', ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
+    slogin($b, ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
     $tok = $b['yk_rs'];
     $r = req($b, '/satici/logout.php');
     check(!isset($b['yk_rs']) && !db_fetch("SELECT id FROM remember_tokens WHERE selector = ?", [explode(':', $tok)[0]]), 'çıkış: çerez ve kayıt silindi');
@@ -143,6 +150,19 @@ try {
     drop_session($c);
     $r = req($c, '/hesap.php');
     check(strpos($r['body'], $cmail) === false, 'müşteri çıkıştan sonra girişli değil');
+
+    // CSRF: başka siteden gelen (anahtarsız) satıcı girişi reddedilir, çerez verilmez
+    $evil = [];
+    $r = req($evil, '/satici/login.php', ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
+    check($r['code'] === 200 && !isset($evil['yk_rs']) && strpos($r['body'], 'Oturum süresi doldu') !== false, 'anahtarsız (başka siteden) satıcı girişi reddedildi');
+
+    // Aynı cihazda başka hesapla "beni hatırla"sız giriş eski çerezi siler
+    $b = [];
+    slogin($b, ['username' => $suser, 'password' => 'gizli-sifre', 'remember' => '1']);
+    req($b, '/satici/logout.php');
+    $b['yk_rs'] = $saved; // eski hesabın çerezi duruyor say
+    slogin($b, ['username' => $suser, 'password' => 'gizli-sifre']);
+    check(!isset($b['yk_rs']), 'işaretsiz girişte cihazdaki eski "beni hatırla" çerezi silindi');
 
     // Satıcı çerezi müşteri girişi yaptırmaz (tür ayrımı)
     $x = ['yk_rc' => $saved];
