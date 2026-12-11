@@ -44,6 +44,7 @@ function customer_send_reset($u) {
 
 if ($a === 'cikis') {
     unset($_SESSION['customer_user']);
+    remember_forget('customer');
     redirect('index.php');
 }
 
@@ -59,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $u = db_fetch("SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND role = 'customer'", [$email]);
             if ($u && $u['status'] === 'active' && password_verify($pass, (string)$u['password_hash'])) {
                 customer_login($u);
+                if (!empty($_POST['remember'])) remember_issue('customer', (int)$u['id'], (string)$u['password_hash']);
                 $back = (string)($_POST['back'] ?? '');
                 redirect(preg_match('#^[a-z0-9_\-]+\.php(\?[^\s]*)?$#i', $back) ? $back : 'hesap.php');
             }
@@ -202,6 +204,10 @@ $header_active = '';
                 <input type="email" name="email" id="lMail" class="form-control mb-3" value="<?= e($f['email']) ?>" required autocomplete="email">
                 <label class="form-label fw-semibold fs-7" for="lPass">Şifre</label>
                 <input type="password" name="password" id="lPass" class="form-control mb-2" required autocomplete="current-password">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="remember" value="1" id="lRemember"<?= !empty($_POST['remember']) ? ' checked' : '' ?>>
+                    <label class="form-check-label fs-7" for="lRemember">Beni hatırla <span class="text-muted">(bu cihazda 30 gün)</span></label>
+                </div>
                 <a href="hesap.php?a=sifre" class="fs-7 text-danger mb-3">Şifremi unuttum / şifre belirle</a>
                 <button class="btn btn-danger fw-bold w-100">Giriş Yap</button>
             </form>

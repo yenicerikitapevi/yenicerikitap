@@ -990,6 +990,10 @@ if (session_status() === PHP_SESSION_NONE && !defined('NK_NO_SESSION')) {
     session_start();
 }
 
+// "Beni hatırla": oturum düşmüşse kalıcı çerezle satıcı / müşteri girişi (çerez yoksa veritabanına dokunmaz)
+require_once __DIR__ . '/_remember.php';
+remember_autologin();
+
 require_once __DIR__ . '/_paytr.php';
 
 // Ziyaret / trafik kaydı (Raporlar ve Satıcı Paneli)

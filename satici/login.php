@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             session_regenerate_id(true);
             $_SESSION['store_user'] = ['id' => (int)$store['id'], 'name' => $store['name'], 'username' => $store['username']];
+            if (!empty($_POST['remember'])) remember_issue('store', (int)$store['id'], (string)$store['password_hash']);
             log_action('Satıcı Girişi', 'Stores', $store['id'], 'Satıcı paneline giriş: ' . $store['username']);
             redirect('index.php');
         }
@@ -64,9 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label class="form-label fw-semibold fs-7 text-secondary">Kullanıcı Adı</label>
                 <input type="text" name="username" class="form-control" autocomplete="username" value="<?= e($_POST['username'] ?? '') ?>" required autofocus>
             </div>
-            <div class="mb-4">
+            <div class="mb-3">
                 <label class="form-label fw-semibold fs-7 text-secondary">Şifre</label>
                 <input type="password" name="password" class="form-control" autocomplete="current-password" required>
+            </div>
+            <div class="form-check mb-4">
+                <input class="form-check-input" type="checkbox" name="remember" value="1" id="remember"<?= !empty($_POST['remember']) ? ' checked' : '' ?>>
+                <label class="form-check-label fs-7" for="remember">Beni hatırla <span class="text-muted">(bu cihazda 30 gün açık kalır; ortak bilgisayarda işaretlemeyin)</span></label>
             </div>
             <button type="submit" class="btn btn-danger w-100 py-2 fw-bold rounded-3">
                 <i class="bi bi-box-arrow-in-right me-1"></i> Giriş Yap
