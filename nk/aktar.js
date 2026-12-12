@@ -604,6 +604,15 @@
         throw new Fail('Art arda 15 kitap aktarılamadı (günlüğe bakın); aktarım durduruldu. Biraz sonra "Kaldığı yerden devam et" ile sürdürün; sorun sürerse yöneticiye bildirin.');
       }
     }
+    var pending = null, pendErr = null;
+    // Arka plandaki gönderim hiç reddedilmez; hatası pendErr'e yazılır ve döngünün bir sonraki adımında fırlatılır
+    function startFlush() {
+      pending = flush().catch(function (e) { pendErr = pendErr || e; });
+    }
+    async function settle() {
+      if (pending) { var p = pending; pending = null; await p; }
+      if (pendErr) { var e = pendErr; pendErr = null; throw e; }
+    }
     async function flush() {
       if (!batch.length) return;
       var items = batch; batch = [];
@@ -630,7 +639,9 @@
       checkStreak();
       log((+j.saved || 0) + ' kitap siteye eklendi/güncellendi' + (noPhoto ? ' (' + noPhoto + ' tanesi fotoğrafsız: fotoğraf alınamadı)' : '') + '.');
     }
+    try {
     for (var i = 0; i < codes.length; i++) {
+      if (pendErr) await settle();
       checkStop();
       if (onTick) onTick(i, codes.length);
       var code = String(codes[i]);
@@ -650,8 +661,18 @@
         continue;
       }
       batch.push(item);
-      if (batch.length >= per) await flush();
+      if (batch.length >= per) {
+        // Sunucu bir grubu (fotoğrafları) işlerken sonraki kitaplar NadirKitap'tan okunur: aynı anda en çok bir gönderim
+        await settle();
+        startFlush();
+      }
     }
+    } catch (e) {
+      // Döngü hata verirse (durdurma, NadirKitap hatası) yoldaki gönderim bitmeden çıkılmaz: sunucu kilidi açık kalmasın
+      if (pending) await pending;
+      throw e;
+    }
+    await settle();
     await flush();
   }
 

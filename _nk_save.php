@@ -384,65 +384,95 @@ function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true)
  * Dönüş: görsel baytları; olmazsa null ve $err içinde Türkçe sebep.
  */
 function nk_photo_fetch(string $url, ?string &$err = null): ?string {
-    $err = null;
-    $url = trim($url);
+    $r = nk_photo_fetch_many([$url]);
+    $err = $r[0][1];
+    return $r[0][0];
+}
+
+/** Adres denetimi: yalnızca https ve *.nadirkitap.com, kullanıcı/port yok. Uygunsa '' döner, değilse Türkçe sebep. */
+function nk_photo_url_error(string $url): string {
     $p = parse_url($url);
     $host = strtolower((string)($p['host'] ?? ''));
     if (!is_array($p) || strtolower((string)($p['scheme'] ?? '')) !== 'https' || !preg_match('/^([a-z0-9-]+\.)*nadirkitap\.com$/', $host)
         || isset($p['user']) || isset($p['pass']) || isset($p['port'])) {
-        $err = 'geçersiz fotoğraf adresi';
-        return null;
+        return 'geçersiz fotoğraf adresi';
     }
-    if (!function_exists('curl_init')) {
-        $err = 'sunucuda curl yok';
-        return null;
-    }
+    return function_exists('curl_init') ? '' : 'sunucuda curl yok';
+}
+
+/**
+ * Birden çok fotoğrafı AYNI ANDA indirir (en çok $parallel bağlantı). Kurallar nk_photo_fetch ile aynı: yönlendirme
+ * izlenmez, en çok 8 MB ve 15 sn, yalnızca JPEG/PNG/WebP. Dönüş: aynı sırayla [baytlar|null, hata|null].
+ */
+function nk_photo_fetch_many(array $urls, int $parallel = 6, ?float $deadline = null): array {
     $max = 8 * 1024 * 1024;
-    $buf = '';
-    $too_big = false;
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_CONNECTTIMEOUT => 8,
-        CURLOPT_TIMEOUT => 15,
-        CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/*,*/*;q=0.8'],
-        CURLOPT_WRITEFUNCTION => function ($c, $d) use (&$buf, &$too_big, $max) {
-            if (strlen($buf) + strlen($d) > $max) {
-                $too_big = true;
-                return 0; // aktarım kesilir
+    $res = [];
+    $queue = [];
+    foreach (array_values($urls) as $i => $url) {
+        $url = trim((string)$url);
+        $e = nk_photo_url_error($url);
+        if ($e !== '') { $res[$i] = [null, $e]; continue; }
+        $res[$i] = null;
+        $queue[] = [$i, $url];
+    }
+    if ($queue) {
+        $mh = curl_multi_init();
+        $live = [];
+        $bufs = [];
+        $big = [];
+        $add = function () use (&$queue, &$live, &$bufs, &$big, &$res, $mh, $max, $deadline) {
+            [$i, $url] = array_shift($queue);
+            $left = $deadline === null ? 15 : (int)ceil($deadline - microtime(true));
+            if ($left < 1) { $res[$i] = [null, 'Süre doldu: fotoğraf alınamadı.']; return; }
+            $bufs[$i] = '';
+            $big[$i] = false;
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_CONNECTTIMEOUT => min(8, $left),
+                CURLOPT_TIMEOUT => min(15, $left),
+                CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/*,*/*;q=0.8'],
+                CURLOPT_WRITEFUNCTION => function ($c, $d) use (&$bufs, &$big, $i, $max) {
+                    if (strlen($bufs[$i]) + strlen($d) > $max) { $big[$i] = true; return 0; }
+                    $bufs[$i] .= $d;
+                    return strlen($d);
+                },
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $live[(int)$ch] = [$i, $ch];
+        };
+        do {
+            while ($queue && count($live) < $parallel) $add(); // süre dolduysa kuyruk boşalır, döngü takılmaz
+            curl_multi_exec($mh, $running);
+            while ($info = curl_multi_info_read($mh)) {
+                $ch = $info['handle'];
+                [$i] = $live[(int)$ch];
+                unset($live[(int)$ch]);
+                $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                $cerr = $info['result'] !== CURLE_OK ? curl_error($ch) : '';
+                if ($cerr === '' && $info['result'] !== CURLE_OK) $cerr = curl_strerror($info['result']);
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+                $buf = $bufs[$i];
+                unset($bufs[$i]);
+                if ($big[$i]) $res[$i] = [null, 'fotoğraf 8 MB sınırını aşıyor'];
+                elseif ($code === 0) $res[$i] = [null, 'fotoğraf sunucusuna bağlanılamadı' . ($cerr !== '' ? ' (' . substr($cerr, 0, 80) . ')' : '')];
+                elseif ($code !== 200) $res[$i] = [null, 'fotoğraf indirilemedi (HTTP ' . $code . ')'];
+                elseif ($cerr !== '') $res[$i] = [null, 'fotoğraf eksik indirildi (' . substr($cerr, 0, 80) . ')'];
+                else {
+                    $inf = strlen($buf) >= 64 ? @getimagesizefromstring($buf) : false;
+                    $res[$i] = (!$inf || !in_array($inf[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true))
+                        ? [null, 'indirilen dosya JPEG/PNG/WebP görsel değil'] : [$buf, null];
+                }
             }
-            $buf .= $d;
-            return strlen($d);
-        },
-    ]);
-    curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $cerr = curl_error($ch);
-    curl_close($ch);
-    if ($too_big) {
-        $err = 'fotoğraf 8 MB sınırını aşıyor';
-        return null;
+            if ($running || $live) curl_multi_select($mh, 0.5);
+        } while ($running || $live || $queue);
+        curl_multi_close($mh);
     }
-    if ($code === 0) {
-        $err = 'fotoğraf sunucusuna bağlanılamadı' . ($cerr !== '' ? ' (' . substr($cerr, 0, 80) . ')' : '');
-        return null;
-    }
-    if ($code !== 200) {
-        $err = 'fotoğraf indirilemedi (HTTP ' . $code . ')';
-        return null;
-    }
-    if ($cerr !== '') {
-        $err = 'fotoğraf eksik indirildi (' . substr($cerr, 0, 80) . ')';
-        return null;
-    }
-    $info = strlen($buf) >= 64 ? @getimagesizefromstring($buf) : false;
-    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-        $err = 'indirilen dosya JPEG/PNG/WebP görsel değil';
-        return null;
-    }
-    return $buf;
+    ksort($res);
+    return $res;
 }
 
 /** Geçici klasörü içindekilerle siler (yalnızca nk_photo_clean'in açtığı düz klasör) */
@@ -508,50 +538,106 @@ function nk_photo_clean(string $bytes, ?string &$err = null, ?array &$report = n
  * failed (indirme/temizleme hatası ya da süre), errors (Türkçe sebepler).
  */
 function nk_photos_to_images(array $urls, float $deadline, array &$stats): array {
+    $all = nk_photos_to_images_many([$urls], $deadline);
     foreach (['fetched', 'cleaned', 'skipped', 'failed'] as $k) {
-        $stats[$k] = (int)($stats[$k] ?? 0);
+        $stats[$k] = (int)($stats[$k] ?? 0) + $all[0]['stats'][$k];
     }
-    if (!isset($stats['errors']) || !is_array($stats['errors'])) $stats['errors'] = [];
-    $list = [];
-    foreach ($urls as $u) {
-        if (!is_string($u)) continue;
-        $u = trim($u);
-        if ($u === '' || in_array($u, $list, true)) continue;
-        $list[] = $u;
-        if (count($list) >= 5) break;
-    }
-    $images = [];
-    foreach ($list as $i => $url) {
-        $n = $i + 1;
-        if (microtime(true) >= $deadline) {
-            $stats['failed'] += count($list) - $i;
-            $stats['errors'][] = 'Süre doldu: ' . (count($list) - $i) . ' fotoğraf alınamadı.';
-            break;
+    $stats['errors'] = array_merge(is_array($stats['errors'] ?? null) ? $stats['errors'] : [], $all[0]['stats']['errors']);
+    return $all[0]['images'];
+}
+
+/**
+ * Birden çok kitabın fotoğrafları birlikte: hepsi aynı anda indirilir, filigranları TEK temizleyici çalıştırmasıyla
+ * temizlenir (yer imi aktarımında 5 kitap × 5 fotoğraf eskiden 25 ayrı Java başlatıyordu). $lists: kitap başına adres
+ * listesi (kitap başına en çok 5, tekrarlar tek sayılır). Dönüş: aynı sırayla ['images' => [...], 'stats' => [...]].
+ */
+function nk_photos_to_images_many(array $lists, float $deadline): array {
+    $out = [];
+    $flat = [];   // [kitap sırası, fotoğraf sırası, adres]
+    foreach (array_values($lists) as $b => $urls) {
+        $out[$b] = ['images' => [], 'stats' => ['fetched' => 0, 'cleaned' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => []]];
+        $list = [];
+        foreach ((array)$urls as $u) {
+            if (!is_string($u)) continue;
+            $u = trim($u);
+            if ($u === '' || in_array($u, $list, true)) continue;
+            $list[] = $u;
+            if (count($list) >= 5) break;
         }
-        $err = null;
-        $bytes = nk_photo_fetch($url, $err);
-        if ($bytes === null) {
-            $stats['failed']++;
-            $stats['errors'][] = "Fotoğraf {$n}: {$err}";
+        if ($list && microtime(true) >= $deadline) {
+            $out[$b]['stats']['failed'] = count($list);
+            $out[$b]['stats']['errors'][] = 'Süre doldu: ' . count($list) . ' fotoğraf alınamadı.';
             continue;
         }
-        $stats['fetched']++;
-        $report = null;
-        $clean = nk_photo_clean($bytes, $err, $report);
-        if ($clean === null) {
-            $stats['failed']++;
-            $stats['errors'][] = "Fotoğraf {$n}: {$err}";
+        foreach ($list as $n => $u) $flat[] = [$b, $n + 1, $u];
+    }
+    if (!$flat) return $out;
+    $fetched = nk_photo_fetch_many(array_column($flat, 2), 6, $deadline);
+    $dir = rtrim(sys_get_temp_dir(), '/\\') . '/nkclean-' . bin2hex(random_bytes(8));
+    $pairs = [];
+    $pmap = [];   // temizlenecek: $pairs sırası → $flat sırası
+    if (!@mkdir($dir, 0700)) $dir = null;
+    foreach ($flat as $k => [$b, $n]) {
+        [$buf, $err] = $fetched[$k];
+        if ($buf === null) { $out[$b]['stats']['failed']++; $out[$b]['stats']['errors'][] = "Fotoğraf {$n}: {$err}"; continue; }
+        $out[$b]['stats']['fetched']++;
+        $info = @getimagesizefromstring($buf);
+        $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? 'jpg';
+        if ($dir === null || @file_put_contents($dir . "/s{$k}.{$ext}", $buf) !== strlen($buf)) {
+            $out[$b]['stats']['failed']++;
+            $out[$b]['stats']['errors'][] = "Fotoğraf {$n}: " . ($dir === null ? 'geçici klasör oluşturulamadı' : 'geçici dosya yazılamadı');
             continue;
         }
-        if (($report['status'] ?? '') === 'ready') {
-            $stats['cleaned']++;
-            $ext = 'jpg';
+        unset($fetched[$k], $buf); // bellek: ham bayt yalnızca geçici dosyada tutulur
+        $pmap[count($pairs)] = $k;
+        $pairs[] = [$dir . "/s{$k}.{$ext}", $dir . "/c{$k}.jpg"];
+    }
+    $reports = [];
+    if ($pairs) {
+        require_once __DIR__ . '/admin/watermark_lib.php';
+        // Süre: kalan süre içinde (en az 20 sn), görsel başına cömert pay
+        $budget = max(5, min($deadline - microtime(true) + 10, 15 + 2.0 * count($pairs)));
+        try {
+            $reports = wm_clean_many($pairs, $budget);
+        } catch (Throwable $e) {
+            $reports = array_fill(0, count($pairs), ['error' => $e->getMessage()]);
+        }
+    }
+    $done = [];
+    foreach ($pmap as $pi => $k) {
+        [$b, $n] = $flat[$k];
+        $r = $reports[$pi] ?? ['error' => 'Temizleyiciden yanıt alınamadı.'];
+        if (isset($r['error'])) {
+            $out[$b]['stats']['failed']++;
+            $out[$b]['stats']['errors'][] = "Fotoğraf {$n}: filigran temizlenemedi: {$r['error']}";
+            continue;
+        }
+        if (($r['report']['status'] ?? '') === 'ready') {
+            $clean = @file_get_contents($pairs[$pi][1]);
+            if (!is_string($clean) || $clean === '') {
+                $out[$b]['stats']['failed']++;
+                $out[$b]['stats']['errors'][] = "Fotoğraf {$n}: temizlenmiş fotoğraf okunamadı";
+                continue;
+            }
+            $out[$b]['stats']['cleaned']++;
+            $done[$k] = ['base64' => base64_encode($clean), 'extension' => 'jpg'];
         } else {
-            $stats['skipped']++;
-            $t = @getimagesizefromstring($clean);
-            $ext = [IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$t[2] ?? 0] ?? 'jpg';
+            $orig = @file_get_contents($pairs[$pi][0]);
+            if (!is_string($orig) || $orig === '') {
+                $out[$b]['stats']['failed']++;
+                $out[$b]['stats']['errors'][] = "Fotoğraf {$n}: geçici dosya okunamadı";
+                continue;
+            }
+            $out[$b]['stats']['skipped']++;
+            $t = @getimagesizefromstring($orig);
+            $done[$k] = ['base64' => base64_encode($orig), 'extension' => [IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$t[2] ?? 0] ?? 'jpg'];
+            unset($orig);
         }
-        $images[] = ['base64' => base64_encode($clean), 'extension' => $ext];
     }
-    return $images;
+    if ($dir !== null) nk_photo_rmdir($dir);
+    // Kitap içinde fotoğraf sırası korunur
+    foreach ($flat as $k => [$b]) {
+        if (isset($done[$k])) $out[$b]['images'][] = $done[$k];
+    }
+    return $out;
 }
