@@ -559,7 +559,7 @@ if ($tab === 'dukkan') {
                                     <summary class="fw-semibold text-danger">NadirKitap'ta görünmeyen <?= count($unseen['candidates']) ?> kitap (satılmış olabilir)</summary>
                                     <ul class="mb-0 mt-1" style="max-height: 220px; overflow: auto;">
                                         <?php foreach ($unseen['candidates'] as $cb): ?>
-                                            <li><?= e($cb['title']) ?> <span class="text-muted">— NK #<?= e($cb['nadirkitap_code']) ?>, <?= format_price($cb['price']) ?></span></li>
+                                            <li><?= e($cb['title']) ?> <span class="text-muted">— <?= !empty($cb['uncoded']) ? 'NadirKitap kodu yok' : 'NK #' . e($cb['nadirkitap_code']) ?>, <?= format_price($cb['price']) ?></span></li>
                                         <?php endforeach; ?>
                                     </ul>
                                 </details>

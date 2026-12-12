@@ -636,10 +636,31 @@ function nk_seen_candidates($store_id) {
         $out['note'] = $note . ' Ama sitedeki ' . count($active) . ' kitabın ' . count($cand) . ' tanesi NadirKitap\'ta görünmüyor; bu kadar çok olması taramanın eksik ya da hatalı olduğunu gösteriyor. Satılanlar belirlenmedi; uygulamada "' . NK_SOLD_APP_BUTTON . '" ile mağazayı yeniden tarayın, sorun sürerse yöneticiye bildirin.';
         return $out;
     }
+    // NadirKitap kodu olmayan kitaplar (ör. önceden Excel'le yüklenmiş): tam taramada NadirKitap'taki her kitap sitede
+    // kodlu bir kayda bağlanır (aktarım, kodsuz eşini bulursa yeni kayıt açmak yerine ona kodu yazar). Bu yüzden tarama
+    // başlamadan eklenmiş ve hâlâ kodsuz kalan kitapların NadirKitap'ta karşılığı yoktur. Yalnızca görülen bütün kodlar
+    // sitede kodlu kayıtla karşılanmışsa listelenir: aktarılamamış bir kitabın Excel eşi yanlışlıkla düşürülmesin.
+    $uncoded = db_fetch_all("SELECT id, title, nadirkitap_code, price FROM books WHERE store_id = ? AND is_active = 1 AND (nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '') AND created_at < ?", [$store_id, $first_start]);
+    $uncoded_note = '';
+    if ($uncoded) {
+        $coded_all = [];
+        foreach (db_fetch_all("SELECT nadirkitap_code FROM books WHERE store_id = ? AND nadirkitap_code IS NOT NULL AND nadirkitap_code != ''", [$store_id]) as $r) {
+            $coded_all[trim((string)$r['nadirkitap_code'])] = true;
+        }
+        $not_imported = 0;
+        foreach ($seen as $c => $_) if (!isset($coded_all[(string)$c])) $not_imported++;
+        if ($not_imported === 0) {
+            foreach ($uncoded as $b) { $b['uncoded'] = 1; $cand[] = $b; }
+            $uncoded_note = ' Bunların ' . count($uncoded) . ' tanesinin NadirKitap kodu yok (ör. Excel\'le eklenmiş) ve NadirKitap\'taki hiçbir kitapla eşleşmedi.';
+        } else {
+            $uncoded_note = ' NadirKitap kodu olmayan ' . count($uncoded) . ' kitap henüz değerlendirilmedi: NadirKitap\'ta görülen ' . $not_imported . ' kitap siteye aktarılamamış; aktarım tamamlanınca (yeniden "Tüm mağazayı eşitle") listelenir.';
+        }
+    }
     $out['complete'] = true;
     $out['candidates'] = $cand;
     $out['note'] = $note . ' Mağazanın tamamı taranmış.'
-        . ($cand ? ' NadirKitap\'ta görünmeyen ' . count($cand) . ' kitap listeleniyor; tarama sırasında satılanlar sayfaları kaydırabildiği için listeyi kontrol edip onaylayın.' : '');
+        . ($cand ? ' NadirKitap\'ta görünmeyen ' . count($cand) . ' kitap listeleniyor; tarama sırasında satılanlar sayfaları kaydırabildiği için listeyi kontrol edip onaylayın.' : '')
+        . $uncoded_note;
     return $out;
 }
 

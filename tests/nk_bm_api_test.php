@@ -150,6 +150,21 @@ try {
     $u = nk_seen_candidates($sid);
     check(!empty($u['complete']) && array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'], 'tam tarama: adaylar onay bekliyor');
     check((int)$book('810010')['is_active'] === 1, 'tam tarama: adaylar otomatik düşürülmedi');
+    // Kodsuz (Excel'den) kitap: tam taramada görülen kodların hepsi sitede kodluysa listelenir, değilse beklenir
+    db_query("INSERT INTO books (store_id, title, author_id, publisher_id, category_id, price, stock, cover_image, is_active, nadirkitap_code, created_at) VALUES (?, 'Excel Kitabı', ?, ?, ?, 30, 1, 'x.jpg', 1, NULL, '2026-01-01 00:00:00')", [$sid, $au, $pu, $cat]);
+    $xl = (int)db_last_id();
+    db_query("INSERT INTO books (store_id, title, author_id, publisher_id, category_id, price, stock, cover_image, is_active, nadirkitap_code, created_at) VALUES (?, 'Yeni Excel', ?, ?, ?, 30, 1, 'x.jpg', 1, '', ?)", [$sid, $au, $pu, $cat, date('Y-m-d H:i:s', time() + 60)]);
+    $xl_new = (int)db_last_id();
+    $u = nk_seen_candidates($sid);
+    $last = end($u['candidates']);
+    check(count($u['candidates']) === 3 && (int)$last['id'] === $xl && !empty($last['uncoded']) && strpos($u['note'], 'NadirKitap kodu yok') !== false,
+        'tam tarama: taramadan önce eklenmiş kodsuz kitap aday (sonradan eklenen değil)');
+    db_query("UPDATE books SET nadirkitap_code = NULL WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // görülen ama sitede kodlu kaydı olmayan kitap
+    $u = nk_seen_candidates($sid);
+    check(array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'] && strpos($u['note'], 'henüz değerlendirilmedi') !== false,
+        'tam tarama: aktarılmamış kitap varken kodsuzlar listelenmedi');
+    db_query("UPDATE books SET nadirkitap_code = '810039' WHERE store_id = ? AND title = 'Sentetik 810039'", [$sid]);
+    db_query("DELETE FROM books WHERE id IN (?, ?)", [$xl, $xl_new]);
     // merge: kayma sonrası yeniden okunan sayfa önceki kodları korur
     api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'merge' => true, 'rows' => $rows(['810010'])], $token);
     $pc = array_column(db_fetch_all("SELECT code FROM nk_seen_codes WHERE run_id = ? AND page = 2", [$run]), 'code');
