@@ -433,11 +433,16 @@ try {
         // temizlenir (eskiden fotoğraf başına ayrı Java başlıyordu; 5 kitaplık istek ~1 dakika sürüyordu).
         $photo_lists = [];
         $bad_counts = [];
+        $dup = [];
+        $pre_codes = [];
         foreach ($items as $ix => $it) {
             $photo_lists[$ix] = [];
             $bad_counts[$ix] = 0;
             $mi = is_array($it) && is_array($it['meta'] ?? null) ? $it['meta'] : null;
-            if (!$mi || nkb_code($mi['sourceProductCode'] ?? '') === '' || trim(nkb_str($mi['name'] ?? '', 300)) === '') continue;
+            $pc = $mi ? nkb_code($mi['sourceProductCode'] ?? '') : '';
+            if ($pc === '' || trim(nkb_str($mi['name'] ?? '', 300)) === '') continue;
+            if (isset($pre_codes[$pc])) { $dup[$ix] = true; continue; } // aynı kitap iki kez: fotoğrafları bir kez indirilir
+            $pre_codes[$pc] = true;
             foreach (array_slice(is_array($it['photos'] ?? null) ? $it['photos'] : [], 0, NKB_MAX_PHOTOS) as $u) {
                 $u = nkb_nk_url($u);
                 if ($u !== '') $photo_lists[$ix][] = $u;
@@ -472,11 +477,16 @@ try {
                 $results[] = ['code' => $code, 'ok' => false, 'photos' => 0, 'cleaned' => 0, 'error' => 'Kitap adı okunamadı.'];
                 continue;
             }
+            if (!empty($dup[$ix])) {
+                $results[] = ['code' => $code, 'ok' => false, 'photos' => 0, 'cleaned' => 0, 'error' => 'Bu kitap aynı istekte iki kez gönderildi.'];
+                continue;
+            }
             $photos = $photo_lists[$ix];
             $bad_urls = $bad_counts[$ix];
             if ($photos) $meta['photoUrls'] = $photos; // NadirKitap görsel adları (Excel/Toplu Görsel eşleştirmesi için)
             $stats = $prepared[$ix]['stats'];
             $images = $prepared[$ix]['images'];
+            unset($prepared[$ix]); // bellek: kaydedilen kitabın görselleri tutulmaz
             $res = ['code' => $code, 'ok' => false, 'photos' => count($images), 'cleaned' => (int)($stats['cleaned'] ?? 0)];
             $perr = [];
             if ($bad_urls) $perr[] = $bad_urls . ' fotoğraf adresi geçersiz (yalnızca https://…nadirkitap.com)';

@@ -17,8 +17,9 @@ public final class WatermarkCli {
     /**
      * İki argüman (giriş çıkış): tek görsel, eskisi gibi (hata → istisna, sıfırdan farklı çıkış kodu).
      * Daha çok çift (giriş1 çıkış1 giriş2 çıkış2 …): hepsi TEK JVM'de işlenir — sunucuda her fotoğraf için ayrı Java
-     * başlatmak (0,5 işlemcide görsel başına saniyeler) aktarımı yavaşlatıyordu. Her çift için sırayla bir JSON satırı
-     * yazılır; bir görseldeki hata yalnızca o satırı {"status":"error"} yapar.
+     * başlatmak (0,5 işlemcide görsel başına saniyeler) aktarımı yavaşlatıyordu. Her çift için "WMR <sıra> <json>" satırı
+     * yazılır (sıra etiketi: JVM'in stdout'a yazabileceği uyarılar sonuçları kaydırmasın); bir görseldeki hata yalnızca
+     * o satırı {"status":"error"} yapar.
      */
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || args.length % 2 != 0) throw new IllegalArgumentException("input output required");
@@ -34,7 +35,7 @@ public final class WatermarkCli {
             } catch (Throwable e) {
                 line = "{\"status\":\"error\"}";
             }
-            System.out.println(line);
+            System.out.println("WMR " + (i / 2) + " " + line);
             System.out.flush();
         }
     }

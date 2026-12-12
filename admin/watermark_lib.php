@@ -142,7 +142,7 @@ function wm_clean_many(array $pairs, float $timeout = 60): array {
     if (!$idx) { ksort($out); return $out; }
     $tmp = sys_get_temp_dir() . '/wmmany-' . bin2hex(random_bytes(6));
     $stdout = $tmp . '-out.txt'; $stderr = $tmp . '-err.txt';
-    $cmd = array_merge([getenv('WATERMARK_JAVA') ?: 'java', '-Djava.awt.headless=true', '-Xmx192m', '-cp',
+    $cmd = array_merge([getenv('WATERMARK_JAVA') ?: 'java', '-Djava.awt.headless=true', '-Xmx128m', '-Xlog:disable', '-Xlog:all=warning:stderr', '-cp',
         getenv('WATERMARK_CLASSPATH') ?: '/opt/watermark/*:/usr/share/java/*', 'WatermarkCli'], $args);
     $p = @proc_open($cmd, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', $stdout, 'w'], 2 => ['file', $stderr, 'w']], $pipes);
     $lines = [];
@@ -158,7 +158,10 @@ function wm_clean_many(array $pairs, float $timeout = 60): array {
             usleep(50000);
         } while (true);
         proc_close($p);
-        $lines = array_values(array_filter(array_map('trim', explode("\n", (string)@file_get_contents($stdout))), 'strlen'));
+        // Yalnızca sıra etiketli sonuç satırları ("WMR <sıra> {json}"); araya giren başka çıktı eşleşmeyi kaydıramaz
+        foreach (explode("\n", (string)@file_get_contents($stdout)) as $ln) {
+            if (preg_match('/^WMR (\d+) (\{.*\})\s*$/', $ln, $m) && !isset($lines[(int)$m[1]])) $lines[(int)$m[1]] = $m[2];
+        }
         if ($timedOut) $fatal = 'Temizleyici süre sınırına ulaştı.';
         elseif (!$lines) $fatal = 'Sunucu temizleyicisi çalışmadı; sunucu günlüğünü kontrol edin.';
     }
