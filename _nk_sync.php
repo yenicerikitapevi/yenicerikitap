@@ -636,11 +636,52 @@ function nk_seen_candidates($store_id) {
         $out['note'] = $note . ' Ama sitedeki ' . count($active) . ' kitabın ' . count($cand) . ' tanesi NadirKitap\'ta görünmüyor; bu kadar çok olması taramanın eksik ya da hatalı olduğunu gösteriyor. Satılanlar belirlenmedi; uygulamada "' . NK_SOLD_APP_BUTTON . '" ile mağazayı yeniden tarayın, sorun sürerse yöneticiye bildirin.';
         return $out;
     }
+    // NadirKitap kodu olmayan kitaplar (ör. önceden Excel'le yüklenmiş): ayrı listede döner (satılanlar listesine KARIŞMAZ),
+    // satıcı tek tek seçip kaldırır; çünkü bir kısmı NadirKitap'a hiç konmamış, yalnızca sitede satılan kitaplar olabilir.
+    $out['uncoded'] = [];
+    $uncoded_note = nk_uncoded_candidates($store_id, $seen, $first_start, count($active), $out['uncoded']);
     $out['complete'] = true;
     $out['candidates'] = $cand;
     $out['note'] = $note . ' Mağazanın tamamı taranmış.'
-        . ($cand ? ' NadirKitap\'ta görünmeyen ' . count($cand) . ' kitap listeleniyor; tarama sırasında satılanlar sayfaları kaydırabildiği için listeyi kontrol edip onaylayın.' : '');
+        . ($cand ? ' NadirKitap\'ta görünmeyen ' . count($cand) . ' kitap listeleniyor; tarama sırasında satılanlar sayfaları kaydırabildiği için listeyi kontrol edip onaylayın.' : '')
+        . $uncoded_note;
     return $out;
+}
+
+/**
+ * Tam taramadan sonra NadirKitap'ta karşılığı bulunmayan kodsuz kitaplar ($list'e yazılır); dönüş: panel notu.
+ * Tam taramada NadirKitap'taki her kitap sitede kodlu bir kayda bağlanır (aktarım kodsuz eşini bulursa ona kodu yazar).
+ * Güvenlik koşulları: görülen her kod sitede SATIŞTAKİ kodlu bir kayda karşılık gelmeli (aktarılamamış kitabın Excel eşi
+ * listelenmesin); görülen kod sayısı makul olmalı (yanlış/eksik tarama); kodlu bir kitapla eşleşen kodsuz kayıtlar
+ * (ad/ISBN/görsel, nk_dedupe_pairs) listelenmez, onlar Mükerrer Kitaplar'da birleştirilir.
+ */
+function nk_uncoded_candidates($store_id, array $seen, $first_start, $active_coded, array &$list) {
+    $list = [];
+    $store_id = (int)$store_id;
+    $uncoded = db_fetch_all("SELECT id, title, price, shelf_code FROM books WHERE store_id = ? AND is_active = 1 AND (nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '') AND created_at < ? ORDER BY title", [$store_id, $first_start]);
+    if (!$uncoded) return '';
+    $n = count($uncoded);
+    if (count($seen) < 0.5 * ($active_coded + $n)) {
+        return " NadirKitap kodu olmayan {$n} kitap değerlendirilmedi: taramada görülen kitap sayısı (" . count($seen) . ") sitedeki kitaplara göre az.";
+    }
+    // Kodlu kayıt satışta olmasa da sayılır (satılıp düşürülmüş kitap listeyi 48 saat boyunca engellemesin); onun kodsuz
+    // ikizi aşağıda eşleşmeyle zaten dışarıda kalır.
+    $coded = [];
+    foreach (db_fetch_all("SELECT DISTINCT TRIM(nadirkitap_code) AS c FROM books WHERE store_id = ? AND nadirkitap_code IS NOT NULL AND nadirkitap_code != ''", [$store_id]) as $r) {
+        $coded[(string)$r['c']] = true;
+    }
+    $missing = [];
+    foreach ($seen as $c => $_) if (!isset($coded[(string)$c])) $missing[] = (string)$c;
+    if ($missing) {
+        $show = implode(', ', array_slice($missing, 0, 10)) . (count($missing) > 10 ? '…' : '');
+        return " NadirKitap kodu olmayan {$n} kitap henüz değerlendirilmedi: NadirKitap'ta görülen " . count($missing) . " kitap sitede yok (ör. NK #{$show}). Bunlar aktarılınca (yeniden \"Tüm mağazayı eşitle\") listelenir.";
+    }
+    $twins = nk_uncoded_twins($store_id);
+    foreach ($uncoded as $b) if (!isset($twins[(int)$b['id']])) $list[] = $b;
+    $skipped = $n - count($list);
+    if (!$list) return $skipped ? " NadirKitap kodu olmayan {$skipped} kitap kodlu bir kitapla eşleşiyor; Mükerrer Kitaplar'da birleştirin." : '';
+    return ' NadirKitap kodu olmayan ' . count($list) . ' kitap NadirKitap\'taki hiçbir kitapla eşleşmedi; aşağıda ayrı listelendi (yalnızca sitede sattığınız kitaplar olabilir, seçerek kaldırın).'
+        . ($skipped ? " {$skipped} kodsuz kitap kodlu bir kitapla eşleştiği için listelenmedi (Mükerrer Kitaplar)." : '');
 }
 
 /**
@@ -742,6 +783,46 @@ function nk_sold_sync($store_id, $confirmed = false, $only_ids = null) {
     return ['success' => false, 'message' => nk_sold_guide_text()];
 }
 
+/**
+ * Herhangi bir kodlu kayıtla (satışta olsun olmasın) aynı görsel adı, ISBN ya da ad + yazarı paylaşan kodsuz kitap
+ * ID'leri. nk_dedupe_pairs'ten farklı olarak bire bir değil (her eşleşen kodsuz dışarıda kalır) ve hafif: yalnızca
+ * gereken sütunlar, özet yalnızca ISBN boşken.
+ */
+function nk_uncoded_twins($store_id) {
+    require_once __DIR__ . '/_nk_dedupe.php';
+    $rows = db_fetch_all("SELECT b.id, b.title, b.isbn, b.nk_image_names, b.nadirkitap_code,
+            CASE WHEN b.isbn IS NULL OR b.isbn = '' THEN b.summary END AS summary, a.name AS author_name
+        FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ?", [(int)$store_id]);
+    $img = $isbn = $title = [];
+    foreach ($rows as $r) {
+        if (nk_dedupe_uncoded($r['nadirkitap_code'])) continue;
+        foreach (nk_dedupe_images($r['nk_image_names']) as $x) $img[$x] = true;
+        $i = nk_dedupe_isbn($r['isbn'], $r['summary']);
+        if ($i !== '') $isbn[$i] = true;
+        $k = nk_dedupe_title_key($r['title'], $r['author_name']);
+        if ($k !== '') $title[$k] = true;
+    }
+    $twins = [];
+    foreach ($rows as $r) {
+        if (!nk_dedupe_uncoded($r['nadirkitap_code'])) continue;
+        $hit = isset($title[nk_dedupe_title_key($r['title'], $r['author_name'])]);
+        if (!$hit) { $i = nk_dedupe_isbn($r['isbn'], $r['summary']); $hit = $i !== '' && isset($isbn[$i]); }
+        if (!$hit) foreach (nk_dedupe_images($r['nk_image_names']) as $x) { if (isset($img[$x])) { $hit = true; break; } }
+        if ($hit) $twins[(int)$r['id']] = true;
+    }
+    return $twins;
+}
+
+/** Seçilen kodsuz kitapları kaldırır: yalnızca şu anki kodsuz aday listesindekiler (arada kodlanan ya da değişen atlanır) */
+function nk_drop_uncoded($store_id, array $ids) {
+    $u = nk_unseen_candidates($store_id);
+    $allowed = array_map('intval', array_column($u['uncoded'] ?? [], 'id'));
+    $ids = array_values(array_intersect(array_map('intval', $ids), $allowed));
+    if (!$ids) return ['success' => false, 'message' => 'Seçilen kitaplar artık listede değil; sayfayı yenileyip yeniden seçin.'];
+    $n = nk_drop_unseen($store_id, $ids, 'uncoded');
+    return ['success' => true, 'dropped' => $n, 'message' => "NadirKitap kodu olmayan {$n} kitap satıştan kaldırıldı (silinmedi; Kitaplarım'dan yeniden satışa açılabilir)."];
+}
+
 /** Görünmeyen (satılmış) kitapları satıştan kaldırır; yalnızca verilen ID'ler ve bu dükkânın kitapları. $source: 'scan' (uygulama taraması) | 'excel' | 'sold' (yer imi, Sattıklarım) */
 function nk_drop_unseen($store_id, array $book_ids, $source = 'scan') {
     $store_id = (int)$store_id;
@@ -753,13 +834,15 @@ function nk_drop_unseen($store_id, array $book_ids, $source = 'scan') {
     db_query("UPDATE books SET is_active = 0, stock = 0 WHERE id IN ({$in})");
     db_query("DELETE FROM book_showcase WHERE book_id IN ({$in})");
     $n = count($mine);
-    $msg = $source === 'excel'
+    $msg = $source === 'uncoded'
+        ? "NadirKitap'ta karşılığı olmayan {$n} kodsuz kitap satıştan kaldırıldı."
+        : ($source === 'excel'
         ? "NadirKitap Excel listesinde bulunmayan {$n} kitap satıştan kaldırıldı."
         : ($source === 'sold'
             ? "NadirKitap Sattıklarım listesinde satılmış görünen {$n} kitap satıştan kaldırıldı (yer imi)."
-            : "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı.");
+            : "Tam aktarımda NadirKitap'ta görünmeyen {$n} kitap satıştan kaldırıldı."));
     db_query("UPDATE stores SET last_sync_at = ?, last_sync_result = ? WHERE id = ?", [date('Y-m-d H:i:s'), $msg, $store_id]);
-    log_action($source === 'excel' ? 'Satılanları Düşürme (Excel)' : ($source === 'sold' ? 'Satılanları Düşürme (Yer İmi)' : 'Satılanları Düşürme (Tam Aktarım)'), 'Stores', $store_id, $msg);
+    log_action($source === 'uncoded' ? 'Kodsuz Kitapları Düşürme' : ($source === 'excel' ? 'Satılanları Düşürme (Excel)' : ($source === 'sold' ? 'Satılanları Düşürme (Yer İmi)' : 'Satılanları Düşürme (Tam Aktarım)')), 'Stores', $store_id, $msg);
     return $n;
 }
 

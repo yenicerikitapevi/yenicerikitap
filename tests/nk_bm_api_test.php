@@ -150,6 +150,38 @@ try {
     $u = nk_seen_candidates($sid);
     check(!empty($u['complete']) && array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'], 'tam tarama: adaylar onay bekliyor');
     check((int)$book('810010')['is_active'] === 1, 'tam tarama: adaylar otomatik düşürülmedi');
+    // Kodsuz (Excel'den) kitaplar: satılanlara karışmaz, ayrı listede; kodlu ikizi olan listelenmez; aktarılmamış kitap varken beklenir
+    $mkx = function ($title, $created, $isbn = null) use ($sid, $au, $pu, $cat) {
+        db_query("INSERT INTO books (store_id, title, author_id, publisher_id, category_id, price, stock, cover_image, is_active, nadirkitap_code, isbn, created_at) VALUES (?, ?, ?, ?, ?, 30, 1, 'x.jpg', 1, NULL, ?, ?)", [$sid, $title, $au, $pu, $cat, $isbn, $created]);
+        return (int)db_last_id();
+    };
+    $xl = $mkx('Excel Kitabı', '2026-01-01 00:00:00');
+    $xl_new = $mkx('Yeni Excel', date('Y-m-d H:i:s', time() + 60));
+    $xl_twin = $mkx('Sentetik 810012', '2026-01-01 00:00:00'); // kodlu 810012 ile aynı ad + yazar
+    $u = nk_seen_candidates($sid);
+    check(array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'], 'kodsuz: satılanlar listesi değişmedi');
+    check(array_column($u['uncoded'], 'id') === [$xl] && strpos($u['note'], 'ayrı listelendi') !== false && strpos($u['note'], 'Mükerrer') !== false,
+        'kodsuz: yalnızca taramadan önce eklenmiş, ikizi olmayan kitap ayrı listede');
+    $r = nk_drop_uncoded($sid, [$xl, $xl_new, $xl_twin, 810010]);
+    check(!empty($r['success']) && $r['dropped'] === 1, 'kodsuz: yalnızca listedeki kitap kaldırıldı');
+    check((int)db_fetch("SELECT is_active FROM books WHERE id = ?", [$xl])['is_active'] === 0
+        && (int)db_fetch("SELECT is_active FROM books WHERE id = ?", [$xl_twin])['is_active'] === 1
+        && (int)$book('810010')['is_active'] === 1, 'kodsuz: ikiz ve kodlu aday dokunulmadı');
+    db_query("UPDATE books SET is_active = 1, stock = 1 WHERE id = ?", [$xl]);
+    db_query("UPDATE books SET is_active = 0 WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // satılıp düşürülmüş kodlu kitap
+    $u = nk_seen_candidates($sid);
+    check(array_column($u['uncoded'], 'id') === [$xl], 'kodsuz: satıştan kalkmış kodlu kitap listeyi engellemedi');
+    db_query("UPDATE books SET is_active = 1, nadirkitap_code = '899999' WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // görülen ama sitede hiç olmayan kod
+    $u = nk_seen_candidates($sid);
+    check(!$u['uncoded'] && strpos($u['note'], 'henüz değerlendirilmedi') !== false && strpos($u['note'], '810039') !== false,
+        'kodsuz: aktarılmamış görülmüş kitap varken listelenmedi (kod notta)');
+    check(empty(nk_drop_uncoded($sid, [$xl])['success']), 'kodsuz: liste boşken kaldırma reddedildi');
+    db_query("UPDATE books SET nadirkitap_code = '810039' WHERE store_id = ? AND nadirkitap_code = '899999'", [$sid]);
+    $bulk = [];
+    for ($k = 0; $k < 60; $k++) $bulk[] = $mkx('Toplu Excel ' . $k, '2026-01-01 00:00:00');
+    $u = nk_seen_candidates($sid);
+    check(!$u['uncoded'] && strpos($u['note'], 'görülen kitap sayısı') !== false, 'kodsuz: görülen kitap sayısı az: listelenmedi');
+    db_query("DELETE FROM books WHERE id IN (" . implode(',', array_merge([$xl, $xl_new, $xl_twin], $bulk)) . ")");
     // merge: kayma sonrası yeniden okunan sayfa önceki kodları korur
     api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'merge' => true, 'rows' => $rows(['810010'])], $token);
     $pc = array_column(db_fetch_all("SELECT code FROM nk_seen_codes WHERE run_id = ? AND page = 2", [$run]), 'code');

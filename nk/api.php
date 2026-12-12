@@ -551,6 +551,8 @@ try {
                 $msg = $candidates
                     ? "Tam eşitleme bitti ({$total_pages} sayfa). NadirKitap'ta artık görünmeyen {$candidates} kitap Satıcı Paneli'nde \"Satılanları Düşür\" bölümünde onayınızı bekliyor."
                     : "Tam eşitleme bitti ({$total_pages} sayfa). Sitedeki tüm NadirKitap kitaplarınız NadirKitap'ta görüldü; düşürülecek kitap yok.";
+                $nu = count($u['uncoded'] ?? []);
+                if ($nu) $msg .= " Ayrıca NadirKitap kodu olmayan ve NadirKitap'ta karşılığı bulunmayan {$nu} kitap aynı bölümde ayrı listelendi; kaldırılacakları seçebilirsiniz.";
             } elseif ($u !== null && !empty($u['too_many'])) {
                 $msg = "Tam eşitleme bitti ama sitedeki kitapların çok büyük kısmı NadirKitap'ta görünmedi; bu taramanın hatalı olduğunu gösteriyor. Hiçbir kitap düşürülmedi; eşitlemeyi yeniden çalıştırın, sorun sürerse yöneticiye bildirin.";
             } else {

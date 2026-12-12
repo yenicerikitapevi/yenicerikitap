@@ -114,6 +114,15 @@ $bq_unread = bq_unread_count($report_store_id);
 
 // NadirKitap Senkronizasyon İsteği (Tek tıkla satılanları düşür & yeni kitapları çek)
 // Önce son tam aktarımlara bakılır (NadirKitap sunucudan taramayı engelliyor); drop_unseen: görünmeyenler listesini onaylayarak düşür
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'drop_uncoded') {
+    if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
+        set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
+        redirect('index.php#satilanlar');
+    }
+    $res = nk_drop_uncoded($report_store_id, array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? '')))));
+    set_flash(!empty($res['success']) ? 'success' : 'warning', $res['message']);
+    redirect('index.php#satilanlar');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['sync_nk', 'drop_unseen'], true)) {
     if ($_POST['action'] === 'drop_unseen' && !hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
         set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
@@ -562,6 +571,25 @@ if ($tab === 'dukkan') {
                                             <li><?= e($cb['title']) ?> <span class="text-muted">— NK #<?= e($cb['nadirkitap_code']) ?>, <?= format_price($cb['price']) ?></span></li>
                                         <?php endforeach; ?>
                                     </ul>
+                                </details>
+                            <?php endif; ?>
+                            <?php if (!empty($unseen['uncoded'])): ?>
+                                <!-- Kodsuz (ör. Excel'le eklenmiş) ve NadirKitap'ta karşılığı bulunmayan kitaplar: satıcı seçerek kaldırır -->
+                                <details class="fs-7 mt-2" id="nkUncoded">
+                                    <summary class="fw-semibold text-warning-emphasis">NadirKitap kodu olmayan, NadirKitap'ta karşılığı bulunmayan <?= count($unseen['uncoded']) ?> kitap</summary>
+                                    <div class="text-muted fs-8 mt-1">Bunlar NadirKitap'ta satılmış ya da kaldırılmış olabilir; ama yalnızca sitede sattığınız kitaplar da olabilir. Kaldırılacakları seçin (silinmez, satıştan kalkar).</div>
+                                    <form method="POST" action="" class="mt-1" onsubmit="var ids=[].map.call(this.querySelectorAll('input.nk-uc:checked'),function(c){return c.value;}); if(!ids.length){alert('Kitap seçmediniz.');return false;} this.ids.value=ids.join(','); return confirm(ids.length+' kitap satıştan kaldırılsın mı?');">
+                                        <input type="hidden" name="action" value="drop_uncoded">
+                                        <input type="hidden" name="token" value="<?= e($store_token) ?>">
+                                        <input type="hidden" name="ids" value="">
+                                        <label class="d-block fw-semibold mb-1"><input type="checkbox" class="form-check-input me-1" onchange="var f=this.form;[].forEach.call(f.querySelectorAll('input.nk-uc'),function(c){c.checked=this.checked;},this);"> Tümünü seç</label>
+                                        <div style="max-height: 260px; overflow: auto;">
+                                            <?php foreach ($unseen['uncoded'] as $ub): ?>
+                                                <label class="d-block"><input type="checkbox" class="form-check-input me-1 nk-uc" value="<?= (int)$ub['id'] ?>"> <?= e($ub['title']) ?> <span class="text-muted">— <?= format_price($ub['price']) ?><?= !empty($ub['shelf_code']) ? ', raf ' . e($ub['shelf_code']) : '' ?></span></label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <button type="submit" class="btn btn-outline-warning btn-sm mt-2"><i class="bi bi-check2-square me-1"></i> Seçilenleri satıştan kaldır</button>
+                                    </form>
                                 </details>
                             <?php endif; ?>
                             <?php if (!empty($store['last_sync_at'])): ?>
