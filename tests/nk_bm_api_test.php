@@ -168,13 +168,20 @@ try {
         && (int)db_fetch("SELECT is_active FROM books WHERE id = ?", [$xl_twin])['is_active'] === 1
         && (int)$book('810010')['is_active'] === 1, 'kodsuz: ikiz ve kodlu aday dokunulmadı');
     db_query("UPDATE books SET is_active = 1, stock = 1 WHERE id = ?", [$xl]);
-    db_query("UPDATE books SET is_active = 0 WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // görülen ama sitede satışta olmayan kitap
+    db_query("UPDATE books SET is_active = 0 WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // satılıp düşürülmüş kodlu kitap
+    $u = nk_seen_candidates($sid);
+    check(array_column($u['uncoded'], 'id') === [$xl], 'kodsuz: satıştan kalkmış kodlu kitap listeyi engellemedi');
+    db_query("UPDATE books SET is_active = 1, nadirkitap_code = '899999' WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]); // görülen ama sitede hiç olmayan kod
     $u = nk_seen_candidates($sid);
     check(!$u['uncoded'] && strpos($u['note'], 'henüz değerlendirilmedi') !== false && strpos($u['note'], '810039') !== false,
-        'kodsuz: sitede satışta olmayan görülmüş kitap varken listelenmedi (kod notta)');
+        'kodsuz: aktarılmamış görülmüş kitap varken listelenmedi (kod notta)');
     check(empty(nk_drop_uncoded($sid, [$xl])['success']), 'kodsuz: liste boşken kaldırma reddedildi');
-    db_query("UPDATE books SET is_active = 1 WHERE store_id = ? AND nadirkitap_code = '810039'", [$sid]);
-    db_query("DELETE FROM books WHERE id IN (?, ?, ?)", [$xl, $xl_new, $xl_twin]);
+    db_query("UPDATE books SET nadirkitap_code = '810039' WHERE store_id = ? AND nadirkitap_code = '899999'", [$sid]);
+    $bulk = [];
+    for ($k = 0; $k < 60; $k++) $bulk[] = $mkx('Toplu Excel ' . $k, '2026-01-01 00:00:00');
+    $u = nk_seen_candidates($sid);
+    check(!$u['uncoded'] && strpos($u['note'], 'görülen kitap sayısı') !== false, 'kodsuz: görülen kitap sayısı az: listelenmedi');
+    db_query("DELETE FROM books WHERE id IN (" . implode(',', array_merge([$xl, $xl_new, $xl_twin], $bulk)) . ")");
     // merge: kayma sonrası yeniden okunan sayfa önceki kodları korur
     api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'merge' => true, 'rows' => $rows(['810010'])], $token);
     $pc = array_column(db_fetch_all("SELECT code FROM nk_seen_codes WHERE run_id = ? AND page = 2", [$run]), 'code');

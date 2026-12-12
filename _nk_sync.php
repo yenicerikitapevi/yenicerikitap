@@ -664,19 +664,19 @@ function nk_uncoded_candidates($store_id, array $seen, $first_start, $active_cod
     if (count($seen) < 0.5 * ($active_coded + $n)) {
         return " NadirKitap kodu olmayan {$n} kitap değerlendirilmedi: taramada görülen kitap sayısı (" . count($seen) . ") sitedeki kitaplara göre az.";
     }
+    // Kodlu kayıt satışta olmasa da sayılır (satılıp düşürülmüş kitap listeyi 48 saat boyunca engellemesin); onun kodsuz
+    // ikizi aşağıda eşleşmeyle zaten dışarıda kalır.
     $coded = [];
-    foreach (db_fetch_all("SELECT DISTINCT TRIM(nadirkitap_code) AS c FROM books WHERE store_id = ? AND is_active = 1 AND nadirkitap_code IS NOT NULL AND nadirkitap_code != ''", [$store_id]) as $r) {
+    foreach (db_fetch_all("SELECT DISTINCT TRIM(nadirkitap_code) AS c FROM books WHERE store_id = ? AND nadirkitap_code IS NOT NULL AND nadirkitap_code != ''", [$store_id]) as $r) {
         $coded[(string)$r['c']] = true;
     }
     $missing = [];
     foreach ($seen as $c => $_) if (!isset($coded[(string)$c])) $missing[] = (string)$c;
     if ($missing) {
         $show = implode(', ', array_slice($missing, 0, 10)) . (count($missing) > 10 ? '…' : '');
-        return " NadirKitap kodu olmayan {$n} kitap henüz değerlendirilmedi: NadirKitap'ta görülen " . count($missing) . " kitap sitede satışta değil (ör. NK #{$show}). Bunlar aktarılınca (yeniden \"Tüm mağazayı eşitle\") listelenir.";
+        return " NadirKitap kodu olmayan {$n} kitap henüz değerlendirilmedi: NadirKitap'ta görülen " . count($missing) . " kitap sitede yok (ör. NK #{$show}). Bunlar aktarılınca (yeniden \"Tüm mağazayı eşitle\") listelenir.";
     }
-    require_once __DIR__ . '/_nk_dedupe.php';
-    $twins = [];
-    foreach (nk_dedupe_pairs($store_id)['pairs'] as $p) $twins[(int)$p[1]['id']] = true;
+    $twins = nk_uncoded_twins($store_id);
     foreach ($uncoded as $b) if (!isset($twins[(int)$b['id']])) $list[] = $b;
     $skipped = $n - count($list);
     if (!$list) return $skipped ? " NadirKitap kodu olmayan {$skipped} kitap kodlu bir kitapla eşleşiyor; Mükerrer Kitaplar'da birleştirin." : '';
@@ -781,6 +781,36 @@ function nk_sold_sync($store_id, $confirmed = false, $only_ids = null) {
         if (!empty($res['success'])) return ['success' => true, 'message' => (string)$res['message']];
     }
     return ['success' => false, 'message' => nk_sold_guide_text()];
+}
+
+/**
+ * Herhangi bir kodlu kayıtla (satışta olsun olmasın) aynı görsel adı, ISBN ya da ad + yazarı paylaşan kodsuz kitap
+ * ID'leri. nk_dedupe_pairs'ten farklı olarak bire bir değil (her eşleşen kodsuz dışarıda kalır) ve hafif: yalnızca
+ * gereken sütunlar, özet yalnızca ISBN boşken.
+ */
+function nk_uncoded_twins($store_id) {
+    require_once __DIR__ . '/_nk_dedupe.php';
+    $rows = db_fetch_all("SELECT b.id, b.title, b.isbn, b.nk_image_names, b.nadirkitap_code,
+            CASE WHEN b.isbn IS NULL OR b.isbn = '' THEN b.summary END AS summary, a.name AS author_name
+        FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE b.store_id = ?", [(int)$store_id]);
+    $img = $isbn = $title = [];
+    foreach ($rows as $r) {
+        if (nk_dedupe_uncoded($r['nadirkitap_code'])) continue;
+        foreach (nk_dedupe_images($r['nk_image_names']) as $x) $img[$x] = true;
+        $i = nk_dedupe_isbn($r['isbn'], $r['summary']);
+        if ($i !== '') $isbn[$i] = true;
+        $k = nk_dedupe_title_key($r['title'], $r['author_name']);
+        if ($k !== '') $title[$k] = true;
+    }
+    $twins = [];
+    foreach ($rows as $r) {
+        if (!nk_dedupe_uncoded($r['nadirkitap_code'])) continue;
+        $hit = isset($title[nk_dedupe_title_key($r['title'], $r['author_name'])]);
+        if (!$hit) { $i = nk_dedupe_isbn($r['isbn'], $r['summary']); $hit = $i !== '' && isset($isbn[$i]); }
+        if (!$hit) foreach (nk_dedupe_images($r['nk_image_names']) as $x) { if (isset($img[$x])) { $hit = true; break; } }
+        if ($hit) $twins[(int)$r['id']] = true;
+    }
+    return $twins;
 }
 
 /** Seçilen kodsuz kitapları kaldırır: yalnızca şu anki kodsuz aday listesindekiler (arada kodlanan ya da değişen atlanır) */
