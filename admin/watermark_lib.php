@@ -118,6 +118,68 @@ function wm_clean(string $input, string $output): array {
     }
     return $report;
 }
+/**
+ * Birden çok görseli TEK Java çalıştırmasıyla temizler (WatermarkCli çift çift argüman alır). Her görsel için ayrı JVM
+ * başlatmak 0,5 işlemcili sunucuda görsel başına saniyeler tutuyordu. $pairs: [[giriş, çıkış], ...]; dönüş aynı sırayla
+ * ['report' => [...]] ya da ['error' => 'Türkçe sebep']. Ön/son denetimler wm_clean ile aynıdır; bir görseldeki hata
+ * yalnızca o görseli etkiler. Temizleyici hiç çalışmazsa hepsi hata döner.
+ */
+function wm_clean_many(array $pairs, float $timeout = 60): array {
+    $out = []; $args = []; $idx = []; $metas = []; $conv = [];
+    foreach (array_values($pairs) as $i => [$input, $output]) {
+        $meta = @getimagesize($input);
+        if (!$meta || $meta[0] * $meta[1] > 2000000 || filesize($input) > 16 * 1024 * 1024) { $out[$i] = ['error' => 'Desteklenen sınır: 2 milyon piksel ve 16 MB.']; continue; }
+        if (!in_array($meta[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) { $out[$i] = ['error' => 'JPEG, PNG veya WebP gerekli.']; continue; }
+        if ($meta[2] === IMAGETYPE_WEBP) {
+            $png = dirname($output) . '/input-' . $i . '.png';
+            $im = @imagecreatefromwebp($input);
+            if (!$im || !imagepng($im, $png)) { $out[$i] = ['error' => 'WebP okunamadı.']; if ($im) imagedestroy($im); continue; }
+            imagedestroy($im); $input = $png; $conv[] = $png;
+        }
+        $out[$i] = null; $idx[] = $i; $metas[$i] = [$meta, $output];
+        $args[] = $input; $args[] = $output;
+    }
+    if (!$idx) { ksort($out); return $out; }
+    $tmp = sys_get_temp_dir() . '/wmmany-' . bin2hex(random_bytes(6));
+    $stdout = $tmp . '-out.txt'; $stderr = $tmp . '-err.txt';
+    $cmd = array_merge([getenv('WATERMARK_JAVA') ?: 'java', '-Djava.awt.headless=true', '-Xmx192m', '-cp',
+        getenv('WATERMARK_CLASSPATH') ?: '/opt/watermark/*:/usr/share/java/*', 'WatermarkCli'], $args);
+    $p = @proc_open($cmd, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', $stdout, 'w'], 2 => ['file', $stderr, 'w']], $pipes);
+    $lines = [];
+    $fatal = '';
+    if (!is_resource($p)) {
+        $fatal = 'Sunucu temizleyicisi başlatılamadı.';
+    } else {
+        $deadline = microtime(true) + $timeout; $timedOut = false;
+        do {
+            $state = proc_get_status($p);
+            if (!$state['running']) break;
+            if (microtime(true) > $deadline) { $timedOut = true; proc_terminate($p, 9); break; }
+            usleep(50000);
+        } while (true);
+        proc_close($p);
+        $lines = array_values(array_filter(array_map('trim', explode("\n", (string)@file_get_contents($stdout))), 'strlen'));
+        if ($timedOut) $fatal = 'Temizleyici süre sınırına ulaştı.';
+        elseif (!$lines) $fatal = 'Sunucu temizleyicisi çalışmadı; sunucu günlüğünü kontrol edin.';
+    }
+    @unlink($stdout); @unlink($stderr);
+    foreach ($conv as $c) @unlink($c);
+    foreach ($idx as $n => $i) {
+        $report = isset($lines[$n]) ? json_decode($lines[$n], true) : null;
+        if (!is_array($report) || !in_array($report['status'] ?? '', ['ready', 'skipped'], true)) {
+            $out[$i] = ['error' => $fatal !== '' ? $fatal : 'Temizleyiciden geçerli yanıt alınamadı.'];
+            continue;
+        }
+        if ($report['status'] === 'ready') {
+            [$meta, $output] = $metas[$i];
+            $result = @getimagesize($output);
+            if (!$result || $result[0] !== $meta[0] || $result[1] !== $meta[1] || $result[2] !== IMAGETYPE_JPEG) { $out[$i] = ['error' => 'Çıktı doğrulanamadı.']; continue; }
+        }
+        $out[$i] = ['report' => $report];
+    }
+    ksort($out);
+    return $out;
+}
 function wm_prepare(array $item): void {
     if ($item['status'] !== 'pending') return;
     try {

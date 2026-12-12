@@ -604,6 +604,11 @@
         throw new Fail('Art arda 15 kitap aktarılamadı (günlüğe bakın); aktarım durduruldu. Biraz sonra "Kaldığı yerden devam et" ile sürdürün; sorun sürerse yöneticiye bildirin.');
       }
     }
+    var pending = null;
+    function startFlush() {
+      pending = flush();
+      pending.catch(function () { /* hata bir sonraki await pending'de ele alınır */ });
+    }
     async function flush() {
       if (!batch.length) return;
       var items = batch; batch = [];
@@ -650,8 +655,13 @@
         continue;
       }
       batch.push(item);
-      if (batch.length >= per) await flush();
+      if (batch.length >= per) {
+        // Sunucu bir grubu (fotoğrafları) işlerken sonraki kitaplar NadirKitap'tan okunur: aynı anda en çok bir gönderim
+        if (pending) await pending;
+        startFlush();
+      }
     }
+    if (pending) await pending;
     await flush();
   }
 

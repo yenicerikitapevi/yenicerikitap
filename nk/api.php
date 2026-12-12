@@ -424,11 +424,28 @@ try {
         if (!is_array($items) || !$items || count($items) > NKB_MAX_BOOKS) {
             nkb_fail(400, 'INPUT', 'Kitap listesi hatalı (bir istekte en çok ' . NKB_MAX_BOOKS . ' kitap).');
         }
+        $items = array_values($items);
         $deadline = microtime(true) + 55; // fotoğraflar için toplam süre; kalan fotoğraflar atlanır
         $results = [];
         $saved = 0;
         $photo_total = 0;
-        foreach ($items as $it) {
+        // Bütün kitapların fotoğrafları birlikte hazırlanır: aynı anda indirilir, filigranlar tek temizleyici çalıştırmasıyla
+        // temizlenir (eskiden fotoğraf başına ayrı Java başlıyordu; 5 kitaplık istek ~1 dakika sürüyordu).
+        $photo_lists = [];
+        $bad_counts = [];
+        foreach ($items as $ix => $it) {
+            $photo_lists[$ix] = [];
+            $bad_counts[$ix] = 0;
+            $mi = is_array($it) && is_array($it['meta'] ?? null) ? $it['meta'] : null;
+            if (!$mi || nkb_code($mi['sourceProductCode'] ?? '') === '' || trim(nkb_str($mi['name'] ?? '', 300)) === '') continue;
+            foreach (array_slice(is_array($it['photos'] ?? null) ? $it['photos'] : [], 0, NKB_MAX_PHOTOS) as $u) {
+                $u = nkb_nk_url($u);
+                if ($u !== '') $photo_lists[$ix][] = $u;
+                else $bad_counts[$ix]++;
+            }
+        }
+        $prepared = nk_photos_to_images_many($photo_lists, $deadline);
+        foreach ($items as $ix => $it) {
             $meta_in = is_array($it) && is_array($it['meta'] ?? null) ? $it['meta'] : null;
             $code = $meta_in ? nkb_code($meta_in['sourceProductCode'] ?? '') : '';
             if (!$meta_in || $code === '') {
@@ -455,16 +472,11 @@ try {
                 $results[] = ['code' => $code, 'ok' => false, 'photos' => 0, 'cleaned' => 0, 'error' => 'Kitap adı okunamadı.'];
                 continue;
             }
-            $photos = [];
-            $bad_urls = 0;
-            foreach (array_slice(is_array($it['photos'] ?? null) ? $it['photos'] : [], 0, NKB_MAX_PHOTOS) as $u) {
-                $u = nkb_nk_url($u);
-                if ($u !== '') $photos[] = $u;
-                else $bad_urls++;
-            }
+            $photos = $photo_lists[$ix];
+            $bad_urls = $bad_counts[$ix];
             if ($photos) $meta['photoUrls'] = $photos; // NadirKitap görsel adları (Excel/Toplu Görsel eşleştirmesi için)
-            $stats = [];
-            $images = $photos ? nk_photos_to_images($photos, $deadline, $stats) : [];
+            $stats = $prepared[$ix]['stats'];
+            $images = $prepared[$ix]['images'];
             $res = ['code' => $code, 'ok' => false, 'photos' => count($images), 'cleaned' => (int)($stats['cleaned'] ?? 0)];
             $perr = [];
             if ($bad_urls) $perr[] = $bad_urls . ' fotoğraf adresi geçersiz (yalnızca https://…nadirkitap.com)';

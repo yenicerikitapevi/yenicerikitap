@@ -14,10 +14,33 @@ import javax.imageio.stream.ImageOutputStream;
  * WmAlign'in koşulsuz yolu kullanılmaz. Çıktı JPEG (kalite 0,92): PNG kaynağın ~10 katı yer kaplıyordu.
  */
 public final class WatermarkCli {
+    /**
+     * İki argüman (giriş çıkış): tek görsel, eskisi gibi (hata → istisna, sıfırdan farklı çıkış kodu).
+     * Daha çok çift (giriş1 çıkış1 giriş2 çıkış2 …): hepsi TEK JVM'de işlenir — sunucuda her fotoğraf için ayrı Java
+     * başlatmak (0,5 işlemcide görsel başına saniyeler) aktarımı yavaşlatıyordu. Her çift için sırayla bir JSON satırı
+     * yazılır; bir görseldeki hata yalnızca o satırı {"status":"error"} yapar.
+     */
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("input output required");
+        if (args.length < 2 || args.length % 2 != 0) throw new IllegalArgumentException("input output required");
         ImageIO.setUseCache(false);
-        BufferedImage input = ImageIO.read(new File(args[0]));
+        if (args.length == 2) {
+            System.out.println(cleanOne(args[0], args[1]));
+            return;
+        }
+        for (int i = 0; i < args.length; i += 2) {
+            String line;
+            try {
+                line = cleanOne(args[i], args[i + 1]);
+            } catch (Throwable e) {
+                line = "{\"status\":\"error\"}";
+            }
+            System.out.println(line);
+            System.out.flush();
+        }
+    }
+
+    static String cleanOne(String inPath, String outPath) throws Exception {
+        BufferedImage input = ImageIO.read(new File(inPath));
         if (input == null || (long) input.getWidth() * input.getHeight() > 2000000)
             throw new IllegalArgumentException("unsupported image");
         BufferedImage output = WmLogo.clean(input);
@@ -27,8 +50,7 @@ public final class WatermarkCli {
             kind = "diagonal";
         }
         if (output == null || output == input) {
-            System.out.println("{\"status\":\"skipped\",\"reason\":\"no_confident_match\"}");
-            return;
+            return "{\"status\":\"skipped\",\"reason\":\"no_confident_match\"}";
         }
         BufferedImage rgb = output;
         if (output.getType() != BufferedImage.TYPE_INT_RGB) {
@@ -39,13 +61,13 @@ public final class WatermarkCli {
         ImageWriteParam p = w.getDefaultWriteParam();
         p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
         p.setCompressionQuality(0.92f);
-        File out = new File(args[1]);
+        File out = new File(outPath);
         try (ImageOutputStream os = ImageIO.createImageOutputStream(out)) {
             w.setOutput(os);
             w.write(null, new IIOImage(rgb, null, null), p);
         } finally {
             w.dispose();
         }
-        System.out.println("{\"status\":\"ready\",\"kind\":\"" + kind + "\"}");
+        return "{\"status\":\"ready\",\"kind\":\"" + kind + "\"}";
     }
 }
