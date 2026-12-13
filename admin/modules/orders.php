@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
     $back = ['p' => 'Orders'];
     if (is_string($_GET['status'] ?? null) && $_GET['status'] !== '') $back['status'] = $_GET['status'];
     if ((int)($_GET['page'] ?? 0) > 1) $back['page'] = (int)$_GET['page'];
+    if (is_string($_GET['store'] ?? null) && $_GET['store'] !== '') $back['store'] = $_GET['store'];
     redirect('index.php?' . http_build_query($back));
 }
 
@@ -97,7 +98,25 @@ if (!empty($status_filter)) {
 } else {
     $where .= " AND o.status != 'İptal'"; // iptal edilenler yalnızca İptal sekmesinde
 }
-$status_counts = array_column(db_fetch_all("SELECT status, COUNT(*) as cnt FROM orders GROUP BY status"), 'cnt', 'status');
+// Dükkân süzgeci: 'house' = Kitapların Efendisi'nin kendi kitapları, sayı = sahaf (alt dükkân). Kitap silinmiş olsa da
+// sahaf gönderisi (order_shipments) kaydından bulunur.
+$store_filter = is_string($_GET['store'] ?? null) ? $_GET['store'] : '';
+$store_where = '';
+$store_params = [];
+if ($store_filter === 'house') {
+    $store_where = " AND EXISTS (SELECT 1 FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE oi.order_id = o.id AND b.store_id IS NULL)";
+} elseif (ctype_digit($store_filter) && (int)$store_filter > 0) {
+    $store_where = " AND (EXISTS (SELECT 1 FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE oi.order_id = o.id AND b.store_id = ?)
+                     OR EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = o.id AND sh.store_id = ?))";
+    $store_params = [(int)$store_filter, (int)$store_filter];
+} else {
+    $store_filter = '';
+}
+$where .= $store_where;
+$params = array_merge($params, $store_params);
+$filter_stores = db_fetch_all("SELECT id, name FROM stores ORDER BY name");
+$status_counts = array_column(db_fetch_all("SELECT o.status, COUNT(*) as cnt FROM orders o WHERE 1=1{$store_where} GROUP BY o.status", $store_params), 'cnt', 'status');
+$store_q = $store_filter !== '' ? '&store=' . urlencode($store_filter) : '';
 
 require_once __DIR__ . '/_pager.php';
 
@@ -115,7 +134,7 @@ $items_by_order = [];
 $shipments_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
-    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, s.name AS store_name, s.phone AS store_phone
+    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, b.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
                            FROM order_items oi
                            LEFT JOIN books b ON b.id = oi.book_id
                            LEFT JOIN stores s ON s.id = b.store_id
@@ -141,14 +160,28 @@ if ($orders) {
 
 <ul class="nav nav-pills mb-4 bg-white p-2 rounded-4 shadow-sm border">
     <li class="nav-item">
-        <a class="nav-link <?= empty($status_filter) ? 'active bg-danger text-white' : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders">Tüm Siparişler <span class="badge bg-light text-dark ms-1"><?= array_sum($status_counts) - (int)($status_counts['İptal'] ?? 0) ?></span></a>
+        <a class="nav-link <?= empty($status_filter) ? 'active bg-danger text-white' : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders<?= $store_q ?>">Tüm Siparişler <span class="badge bg-light text-dark ms-1"><?= array_sum($status_counts) - (int)($status_counts['İptal'] ?? 0) ?></span></a>
     </li>
     <?php foreach ($order_statuses as $st => $st_class): ?>
         <li class="nav-item">
-            <a class="nav-link <?= $status_filter === $st ? 'active ' . $st_class : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders&status=<?= urlencode($st) ?>"><?= e($st) ?> <span class="badge bg-light text-dark ms-1"><?= (int)($status_counts[$st] ?? 0) ?></span></a>
+            <a class="nav-link <?= $status_filter === $st ? 'active ' . $st_class : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders&status=<?= urlencode($st) ?><?= $store_q ?>"><?= e($st) ?> <span class="badge bg-light text-dark ms-1"><?= (int)($status_counts[$st] ?? 0) ?></span></a>
         </li>
     <?php endforeach; ?>
 </ul>
+
+<form method="GET" action="index.php" class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+    <input type="hidden" name="p" value="Orders">
+    <?php if ($status_filter !== ''): ?><input type="hidden" name="status" value="<?= e($status_filter) ?>"><?php endif; ?>
+    <label for="ordStore" class="fw-semibold fs-7 text-secondary mb-0"><i class="bi bi-shop me-1"></i>Dükkân:</label>
+    <select id="ordStore" name="store" class="form-select form-select-sm" style="max-width: 260px;" onchange="this.form.submit()">
+        <option value="">Tümü</option>
+        <option value="house" <?= $store_filter === 'house' ? 'selected' : '' ?>>Kitapların Efendisi</option>
+        <?php foreach ($filter_stores as $fs): ?>
+            <option value="<?= (int)$fs['id'] ?>" <?= $store_filter === (string)$fs['id'] ? 'selected' : '' ?>><?= e($fs['name']) ?></option>
+        <?php endforeach; ?>
+    </select>
+    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Süz</button></noscript>
+</form>
 
 <div class="card border-0 shadow-sm rounded-4">
     <div class="card-body p-0">
@@ -177,6 +210,25 @@ if ($orders) {
                                 <td class="ps-4">
                                     <div class="fw-bold text-dark fs-7"><?= e($o['order_number']) ?></div>
                                     <small class="text-muted fs-8"><?= date('d.m.Y H:i', strtotime($o['created_at'])) ?></small>
+                                    <?php
+                                    // Siparişin dükkânları: kitapların satıcısı (sahaf ya da Kitapların Efendisi); kitap silinmişse sahaf gönderisinden
+                                    $o_stores = [];
+                                    foreach ($items_by_order[(int)$o['id']] ?? [] as $it) {
+                                        if (!empty($it['store_name'])) $o_stores[$it['store_name']] = 'sahaf';
+                                        elseif (!empty($it['book_store_id'])) $o_stores['Dükkân #' . (int)$it['book_store_id']] = 'sahaf'; // dükkân silinmiş
+                                        elseif (!empty($it['title'])) $o_stores['Kitapların Efendisi'] = 'house';
+                                    }
+                                    foreach ($shipments_by_order[(int)$o['id']] ?? [] as $sh) {
+                                        if (!empty($sh['store_name'])) $o_stores[$sh['store_name']] = 'sahaf';
+                                    }
+                                    ?>
+                                    <?php if ($o_stores): ?>
+                                        <div class="mt-1 d-flex flex-wrap gap-1">
+                                            <?php foreach ($o_stores as $sn => $kind): ?>
+                                                <span class="badge <?= $kind === 'sahaf' ? 'bg-warning text-dark' : 'bg-dark' ?> fs-8"><i class="bi bi-shop me-1"></i><?= e($sn) ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <div class="fw-semibold text-dark fs-7"><?= e($o['customer_name']) ?></div>
