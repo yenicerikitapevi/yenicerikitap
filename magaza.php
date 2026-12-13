@@ -32,8 +32,9 @@ if ($store) {
     }
 
     if ($query !== '') {
-        $where[]  = "(b.title LIKE ? OR a.name LIKE ? OR p.name LIKE ? OR b.isbn LIKE ?)";
-        array_push($params, "%$query%", "%$query%", "%$query%", "%$query%");
+        require_once __DIR__ . '/_search.php'; // Türkçe harf/aksan duyarsız, kelime kelime
+        $sw = search_where($query, 'all', $params);
+        if ($sw !== '') $where[] = $sw;
     }
 
     $where_sql = implode(' AND ', $where);

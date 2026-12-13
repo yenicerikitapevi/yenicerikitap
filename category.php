@@ -53,34 +53,24 @@ if ($cat_id > 0) {
     $params = array_merge($params, $cat_ids);
 }
 
-if (!empty($query)) {
-    if ($type === 'author') {
-        $where[] = "a.name LIKE ?";
-        $params[] = "%$query%";
-    } elseif ($type === 'publisher') {
-        $where[] = "p.name LIKE ?";
-        $params[] = "%$query%";
-    } elseif ($type === 'book') {
-        $where[] = "b.title LIKE ?";
-        $params[] = "%$query%";
-    } else {
-        $where[] = "(b.title LIKE ? OR a.name LIKE ? OR p.name LIKE ? OR b.isbn LIKE ?)";
-        $params[] = "%$query%";
-        $params[] = "%$query%";
-        $params[] = "%$query%";
-        $params[] = "%$query%";
-    }
+if ($query !== '') {
+    // Türkçe harf/aksan duyarsız, kelime kelime arama (_search.php): "ismet özel" → "İsmet Özel"
+    require_once __DIR__ . '/_search.php';
+    $sw = search_where($query, $type, $params);
+    if ($sw !== '') $where[] = $sw;
 }
 
 $where_sql = implode(' AND ', $where);
 
 $page = max(1, (int)($_GET['page'] ?? 1));
 $per_page = 36;
-$total_books = (int)(db_fetch("SELECT COUNT(*) as cnt 
+// Toplam ve Kitapların Efendisi kitapları tek taramada sayılır (arama her satırda metin sadeleştirdiği için)
+$cnt_row = db_fetch("SELECT COUNT(*) as cnt, SUM(CASE WHEN b.store_id IS NULL THEN 1 ELSE 0 END) as yc
                                FROM books b 
                                LEFT JOIN authors a ON b.author_id = a.id 
                                LEFT JOIN publishers p ON b.publisher_id = p.id 
-                               WHERE {$where_sql}", $params)['cnt'] ?? 0);
+                               WHERE {$where_sql}", $params);
+$total_books = (int)($cnt_row['cnt'] ?? 0);
 $total_pages = max(1, (int)ceil($total_books / $per_page));
 if ($page > $total_pages) $page = $total_pages;
 $offset = ($page - 1) * $per_page;
@@ -97,7 +87,7 @@ $books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_na
 // Satıcı düğmelerinde sonuç sayıları; 'Tümü'nde önce Kitapların Efendisi kitapları, sonra sahaflar (ayrı başlıkla)
 $seller_counts = ['' => $total_books];
 if ($seller === '') {
-    $yc = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b LEFT JOIN authors a ON b.author_id = a.id LEFT JOIN publishers p ON b.publisher_id = p.id WHERE {$where_sql} AND b.store_id IS NULL", $params)['cnt'] ?? 0);
+    $yc = (int)($cnt_row['yc'] ?? 0);
     $seller_counts['yeniceri'] = $yc;
     $seller_counts['sahaf'] = $total_books - $yc;
 }
