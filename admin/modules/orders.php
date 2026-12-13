@@ -18,14 +18,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
     $tracking_number = sanitize($_POST['tracking_number'] ?? '');
     $carrier = array_key_exists($_POST['shipping_carrier'] ?? '', shipping_carriers()) ? $_POST['shipping_carrier'] : null;
     $tracking_url = trim((string)($_POST['tracking_url'] ?? ''));
+    $tracking_url_bad = $tracking_url !== '' && !preg_match('#^https://#i', $tracking_url);
     $tracking_url = preg_match('#^https://#i', $tracking_url) ? mb_substr($tracking_url, 0, 500, 'UTF-8') : null;
     $send_ship_mail = !empty($_POST['send_ship_mail']);
 
     $ord = db_fetch("SELECT order_number, status FROM orders WHERE id = ?", [$order_id]);
+    if (!$ord) {
+        set_flash('danger', 'Sipariş bulunamadı (silinmiş olabilir). Sayfayı yenileyip tekrar deneyin.');
+    } elseif (!isset($order_statuses[$new_status])) {
+        set_flash('danger', 'Geçersiz sipariş durumu seçildi; değişiklik kaydedilmedi.');
+    }
     if ($ord && isset($order_statuses[$new_status])) {
         $old_status = $ord['status'];
         global $pdo;
         $pdo->beginTransaction();
+        try {
 
         // İptal edilen siparişin kitapları stoğa geri döner; iptalden geri alınırsa tekrar düşülür
         if ($new_status === 'İptal' && $old_status !== 'İptal') {
@@ -54,11 +61,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
         db_query("UPDATE orders SET status = ?, tracking_number = ?, shipping_carrier = ?, tracking_url = ?, shipped_at = CASE WHEN ? = 'Kargolandı' AND shipped_at IS NULL THEN ? ELSE shipped_at END WHERE id = ?",
             [$new_status, $tracking_number, $carrier, $tracking_url, $new_status, date('Y-m-d H:i:s'), $order_id]);
         $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[Yeniceri] Sipariş durumu kaydedilemedi: ' . $e->getMessage());
+            set_flash('danger', "Sipariş #{$ord['order_number']} kaydedilemedi, hiçbir şey değişmedi. Biraz sonra tekrar deneyin (" . mb_substr($e->getMessage(), 0, 160, 'UTF-8') . ').');
+            $ord = null;
+        }
+    }
+    if ($ord && isset($order_statuses[$new_status])) {
         log_action('Sipariş Durumu Güncellendi', 'Orders', $order_id, "Sipariş {$ord['order_number']} durumu '{$new_status}' olarak değiştirildi. Kargo: " . (shipping_carriers()[$carrier]['name'] ?? '-') . " / {$tracking_number}");
         $msg = "Sipariş #{$ord['order_number']} durumu güncellendi." . $pts_warn;
+        if ($tracking_url_bad) $msg .= ' Takip bağlantısı https:// ile başlamadığı için kaydedilmedi; bağlantı kargo firmasına göre otomatik oluşturulur.';
         // Kargolandı + takip numarası → müşteriye "kargoya verildi" e-postası (işaretliyse)
         if ($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '') {
-            $sent = send_order_shipped($order_id, true);
+            try { $sent = send_order_shipped($order_id, true); } catch (Throwable $e) { $sent = false; error_log('[Yeniceri] Kargo e-postası: ' . $e->getMessage()); }
             $msg .= $sent ? ' Müşteriye kargo e-postası gönderildi.' : ' Kargo e-postası gönderilemedi (Site Ayarları → E-posta kaydını kontrol edin).';
         }
         // Ödemesi alınan siparişte kitabı olan sahaflara "kargolayın" e-postası (her sahafa bir kez)
@@ -72,11 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
         }
         if (!empty($_POST['resend_confirm_mail'])) {
             mail_claim_release($order_id, 'mail_confirm_sent_at');
-            $resent = send_order_confirmation($order_id);
+            try { $resent = send_order_confirmation($order_id); } catch (Throwable $e) { $resent = false; error_log('[Yeniceri] Sipariş e-postası: ' . $e->getMessage()); }
             $msg .= $resent ? ' Sipariş e-postası müşteriye gönderildi.' : ' Sipariş e-postası gönderilemedi (Site Ayarları → E-posta kaydına bakın).';
             if (!$resent) $sent = false;
         }
-        set_flash(($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '' && empty($sent)) || (isset($resent) && !$resent) || $pts_warn !== '' ? 'warning' : 'success', $msg);
+        set_flash(($send_ship_mail && $new_status === 'Kargolandı' && $tracking_number !== '' && empty($sent)) || (isset($resent) && !$resent) || $pts_warn !== '' || $tracking_url_bad ? 'warning' : 'success', $msg);
     }
     // Form gönderildiği listeye (sekme + sayfa) geri dön; düzenlenen sipariş görünür kalsın
     $back = ['p' => 'Orders'];
@@ -87,6 +103,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_order_status']
 }
 
 paytr_expire_pending_orders();
+$auto_done = 0;
+try {
+    $auto_done = orders_autocomplete_delivered();
+} catch (Throwable $e) {
+    error_log('[Yeniceri] Otomatik tamamlama: ' . $e->getMessage());
+}
 
 $status_filter = sanitize($_GET['status'] ?? '');
 $where = "1=1";
@@ -158,6 +180,9 @@ if ($orders) {
     </div>
 </div>
 
+<?php if ($auto_done): ?>
+    <div class="alert alert-info fs-7 py-2"><i class="bi bi-house-check me-1"></i><?= (int)$auto_done ?> kargolanmış sipariş, kargoya verilişinin üzerinden <?= (int)setting('order_autocomplete_days', (string)ORDER_AUTOCOMPLETE_DAYS_DEFAULT) ?> gün geçtiği için "Tamamlandı" yapıldı.</div>
+<?php endif; ?>
 <ul class="nav nav-pills mb-4 bg-white p-2 rounded-4 shadow-sm border">
     <li class="nav-item">
         <a class="nav-link <?= empty($status_filter) ? 'active bg-danger text-white' : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders<?= $store_q ?>">Tüm Siparişler <span class="badge bg-light text-dark ms-1"><?= array_sum($status_counts) - (int)($status_counts['İptal'] ?? 0) ?></span></a>
@@ -295,7 +320,9 @@ if ($orders) {
                                             <h5 class="modal-title fw-bold">Sipariş Yönetimi #<?= e($o['order_number']) ?></h5>
                                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                         </div>
-                                        <form method="POST" action="">
+                                        <?php // Form, kaydırılabilir pencerede gövde ile alt çubuğun arasında: esnek sütun olmazsa gövde kaymaz,
+                                              // durum seçimi ve Güncelle düğmesi ekranın altında kesilip ulaşılamaz kalıyordu ?>
+                                        <form method="POST" action="" class="d-flex flex-column overflow-hidden" style="min-height: 0;">
                                             <div class="modal-body p-4">
                                                 <input type="hidden" name="update_order_status" value="1">
                                                 <?php $its = $items_by_order[(int)$o['id']] ?? []; ?>
@@ -395,7 +422,7 @@ if ($orders) {
                                                         <input type="text" name="tracking_number" class="form-control" value="<?= e($o['tracking_number'] ?? '') ?>" placeholder="Örn: 123456789012">
                                                     </div>
                                                     <div class="col-12">
-                                                        <input type="url" name="tracking_url" class="form-control form-control-sm" value="<?= e($o['tracking_url'] ?? '') ?>" placeholder="İsteğe bağlı: kargo firmasının tam takip bağlantısı (https://...)">
+                                                        <input type="text" inputmode="url" name="tracking_url" class="form-control form-control-sm" value="<?= e($o['tracking_url'] ?? '') ?>" placeholder="İsteğe bağlı: kargo firmasının tam takip bağlantısı (https://...)">
                                                         <div class="form-text fs-8">Boş bırakılırsa firmaya göre otomatik oluşturulur. Müşteri bunu Sipariş Takip sayfasında ve e-postada görür.</div>
                                                     </div>
                                                 </div>

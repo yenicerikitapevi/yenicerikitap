@@ -9,10 +9,15 @@ $no    = strtoupper(trim(sanitize($_REQUEST['no'] ?? '')));
 $email = trim(sanitize($_POST['email'] ?? ''));
 $order = null;
 $error = '';
+$notice = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $row = $no !== '' ? db_fetch("SELECT o.id, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.order_number = ?", [$no]) : null;
     if ($row && strtolower(trim((string)$row['email'])) === strtolower($email)) { // e-postada Türkçe küçük harf (I→ı) kullanılmaz
+        // Müşteri paketi aldığını bildirir → sipariş Tamamlandı (yalnızca Kargolandı iken)
+        if (($_POST['delivered'] ?? '') === '1' && order_mark_delivered($row['id'], 'müşteri Sipariş Takip sayfasında "Teslim aldım" dedi')) {
+            $notice = 'Teşekkür ederiz! Siparişiniz teslim edildi olarak işaretlendi.';
+        }
         $order = order_load($row['id']);
     } else {
         sleep(1); // tahmin denemelerini yavaşlat
@@ -61,6 +66,7 @@ $step_keys = array_keys($steps);
                 <button class="btn btn-danger fw-bold mt-3"><i class="bi bi-search me-1"></i> Siparişimi Göster</button>
             </form>
         <?php else:
+            if ($notice): ?><div class="alert alert-success fs-7"><i class="bi bi-check-circle-fill me-1"></i><?= e($notice) ?></div><?php endif;
             $cancel = $order['status'] === 'İptal';
             $cur = array_search($order['status'], $step_keys, true);
             $link = order_tracking_link($order);
@@ -103,6 +109,16 @@ $step_keys = array_keys($steps);
                     <div class="text-muted fs-7 mt-3">Siparişiniz kargoya verildiğinde takip numarası burada görünecek ve size e-posta gönderilecek.</div>
                 <?php endif; ?>
             </div>
+
+            <?php if ($order['status'] === 'Kargolandı'): ?>
+                <form method="POST" action="siparis-takip.php" class="card border-0 shadow-sm rounded-4 p-3 mb-4 d-flex flex-row align-items-center justify-content-between gap-2 flex-wrap">
+                    <input type="hidden" name="no" value="<?= e($order['order_number']) ?>">
+                    <input type="hidden" name="email" value="<?= e($email) ?>">
+                    <input type="hidden" name="delivered" value="1">
+                    <span class="fs-7">Siparişinizin <?= count(so_shipments($order['id'])) > 1 ? 'bütün paketleri' : 'paketi' ?> elinize ulaştı mı?</span>
+                    <button class="btn btn-success btn-sm fw-bold"><i class="bi bi-house-check me-1"></i> Teslim aldım</button>
+                </form>
+            <?php endif; ?>
 
             <?php
             // Sahafların ayrı paketle gönderdiği kitaplar (siparişin kendi takip numarasıyla aynı olanlar tekrar gösterilmez)
