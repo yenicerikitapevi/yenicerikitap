@@ -52,6 +52,18 @@ db_query("INSERT INTO order_shipments (order_id, store_id, carrier, tracking_num
 $o_mixed_late = $mkorder('T-MIXED-LATE', 'Kargolandı', [$house, $sahaf], 12); // sahaf 2 gün önce gönderdi
 db_query("INSERT INTO order_shipments (order_id, store_id, carrier, tracking_number, shipped_at) VALUES (?, ?, 'ptt', 'KP2', ?)", [$o_mixed_late, $sid, date('Y-m-d H:i:s', time() - 2 * 86400)]);
 $o_cust = $mkorder('T-CUST', 'Kargolandı', [$house], 1);
+// Eski sipariş: kargo tarihi yok → otomatik tamamlanmaz (hakediş vadesi sipariş tarihinden başlamasın)
+$o_legacy = $mkorder('T-LEGACY', 'Kargolandı', [$sahaf]);
+db_query("UPDATE orders SET created_at = ? WHERE id = ?", [date('Y-m-d H:i:s', time() - 40 * 86400), $o_legacy]);
+// Kitabı silinen sahaf kalemi: order_items.store_id hâlâ sahafı gösterir; sahaf göndermediyse tamamlanmaz
+$gone = $mkbook($sid);
+$o_gone = $mkorder('T-GONE', 'Kargolandı', [$house, $gone], 12);
+db_query("UPDATE order_items SET store_id = ? WHERE order_id = ? AND book_id = ?", [$sid, $o_gone, $gone]);
+db_query("DELETE FROM books WHERE id = ?", [$gone]);
+// Siparişte kitabı kalmamış dükkânın boş gönderi kaydı tamamlamayı engellemez
+$o_orphan = $mkorder('T-ORPHAN', 'Kargolandı', [$house], 12);
+db_query("INSERT INTO order_shipments (order_id, store_id) VALUES (?, ?)", [$o_orphan, $sid]);
+$o_legacy_c = $mkorder('T-LEGACY-C', 'Kargolandı', [$house]);
 $o_prep = $mkorder('T-PREP', 'Hazırlanıyor', [$house]);
 
 $port = 18000 + random_int(4001, 6000);
@@ -97,13 +109,16 @@ try {
     req($a, '/admin/login.php', ['email' => 'admin@yeniceri.com', 'password' => 'yonetici-sifre']);
     $r = req($a, '/admin/index.php?p=Orders');
     check($r['code'] === 200, 'siparişler sayfası açıldı');
-    check(strpos($r['body'], '2 kargolanmış sipariş') !== false, 'sayfada otomatik tamamlanan sipariş sayısı gösterildi');
+    check(strpos($r['body'], '3 kargolanmış sipariş') !== false, 'sayfada otomatik tamamlanan sipariş sayısı gösterildi');
     check($st($o_old) === 'Tamamlandı', 'tek paketli, 12 gün önce kargolanan sipariş Tamamlandı (varsayılan 10 gün)');
     check($st($o_new) === 'Kargolandı', '3 gün önce kargolanan sipariş bekliyor');
     check($st($o_mixed) === 'Kargolandı', 'sahaf paketi gönderilmemiş karma sipariş tamamlanmadı');
     check($st($o_mixed_ok) === 'Tamamlandı', 'bütün paketleri süreyi dolduran karma sipariş Tamamlandı');
     check($st($o_mixed_late) === 'Kargolandı', 'sahaf paketi yeni gönderilen karma sipariş bekliyor');
-    check((int)db_fetch("SELECT COUNT(*) c FROM action_logs WHERE action = 'Sipariş Tamamlandı'")['c'] === 2, 'otomatik tamamlamalar işlem kaydına yazıldı');
+    check($st($o_legacy) === 'Kargolandı', 'kargo tarihi olmayan eski sipariş otomatik tamamlanmadı');
+    check($st($o_gone) === 'Kargolandı', 'kitabı silinmiş, gönderilmemiş sahaf kalemi tamamlamayı engelledi (order_items.store_id)');
+    check($st($o_orphan) === 'Tamamlandı', 'kitabı kalmamış dükkânın boş gönderi kaydı engel olmadı');
+    check((int)db_fetch("SELECT COUNT(*) c FROM action_logs WHERE action = 'Sipariş Tamamlandı'")['c'] === 3, 'otomatik tamamlamalar işlem kaydına yazıldı');
     check(preg_match('/<form method="POST" action="" class="d-flex flex-column overflow-hidden"/', $r['body']) === 1, 'sipariş penceresinin formu esnek sütun (gövde kayar, Güncelle görünür)');
     check(strpos($r['body'], 'type="url" name="tracking_url"') === false, 'takip bağlantısı alanı gönderimi tarayıcıda engellemiyor');
 
@@ -130,6 +145,9 @@ try {
     check($st($o_cust) === 'Kargolandı', 'yanlış e-postayla teslim bildirimi işlenmedi');
     $r = req($c, '/siparis-takip.php', ['no' => 'T-CUST', 'email' => $cust_email, 'delivered' => '1']);
     check($st($o_cust) === 'Tamamlandı' && strpos($r['body'], 'teslim edildi olarak işaretlendi') !== false && strpos($r['body'], 'Teslim aldım</button>') === false, 'müşteri teslim aldı: Tamamlandı');
+    req($c, '/siparis-takip.php', ['no' => 'T-LEGACY-C', 'email' => $cust_email, 'delivered' => '1']);
+    $lc = db_fetch("SELECT status, shipped_at FROM orders WHERE id = ?", [$o_legacy_c]);
+    check($lc['status'] === 'Tamamlandı' && $lc['shipped_at'] !== null && strtotime($lc['shipped_at']) > time() - 600, 'kargo tarihi olmayan sipariş teslim alınınca kargo tarihi bugün yazıldı (hakediş vadesi bugünden)');
     $r = req($c, '/siparis-takip.php', ['no' => 'T-PREP', 'email' => $cust_email, 'delivered' => '1']);
     check($st($o_prep) === 'Hazırlanıyor' && strpos($r['body'], 'Teslim aldım</button>') === false, 'hazırlanan sipariş teslim edildi yapılamaz, düğme yok');
 } finally {
