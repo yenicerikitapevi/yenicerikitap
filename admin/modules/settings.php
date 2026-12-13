@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'company_legal_name', 'company_tax_office', 'company_tax_number', 'company_mersis',
         'payment_merchant_id', 'payment_api_key', 'payment_merchant_salt', 'paytr_test_mode',
         'nk_store_code', 'nk_api_key', 'nk_app_download_url', 'nk_hourly_limit', 'nk_request_interval_ms', 'store_import_hourly_limit',
-        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email'
+        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email', 'order_autocomplete_days'
     ];
     // Gizli anahtarlar sayfada gösterilmez; alan boş bırakılırsa kayıtlı değer korunur
     $secret_keys = ['payment_api_key', 'payment_merchant_salt', 'smtp_pass'];
@@ -48,6 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
             if ($key === 'nk_request_interval_ms') {
                 // Formda saniye girilir, milisaniye saklanır (en az 0,8 sn)
                 $val = (string)max(800, (int)round((float)str_replace(',', '.', $val) * 1000));
+            }
+            if ($key === 'order_autocomplete_days') {
+                $val = (string)min(60, max(0, (int)$val)); // 0 = kapalı
             }
             if (in_array($key, ['shipping_free_limit', 'flat_shipping_cost'], true)) {
                 $val = number_format(max(0, (float)str_replace(',', '.', $val)), 2, '.', '');
@@ -287,6 +290,15 @@ foreach ($setting_rows as $row) {
                                     </div>
                                 <?php endforeach; ?>
                             </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-7">Kargolanan sipariş kaç gün sonra "Tamamlandı" olsun?</label>
+                            <div class="input-group" style="max-width: 200px;">
+                                <input type="number" min="0" max="60" name="order_autocomplete_days" class="form-control" value="<?= e($s['order_autocomplete_days'] ?? (string)ORDER_AUTOCOMPLETE_DAYS_DEFAULT) ?>">
+                                <span class="input-group-text">gün</span>
+                            </div>
+                            <small class="text-muted">Siparişin bütün paketleri kargoya verildikten bu kadar gün sonra sipariş kendiliğinden "Tamamlandı" olur (müşteri "Teslim aldım" derse hemen olur). 0 yazarsanız kapanır.</small>
                         </div>
 
                         <div class="col-md-12 pt-2">

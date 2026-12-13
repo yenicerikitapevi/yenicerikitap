@@ -212,3 +212,46 @@ function so_notify_new_order($order_id) {
     }
     return $sent;
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Teslim edilen siparişin "Tamamlandı" olması
+ * Kargo firmalarının teslim bilgisi kurumsal API anlaşması ister; o yokken sipariş iki yoldan tamamlanır:
+ *  - müşteri Sipariş Takip sayfasında "Teslim aldım" der (hemen),
+ *  - siparişin bütün paketleri kargoya verildikten "order_autocomplete_days" gün sonra (Site Ayarları; 0 = kapalı).
+ * Hakediş ve puan kuralları Kargolandı/Tamamlandı ayrımına bakmaz (so_paid_statuses); bu yalnızca durum ilerletir.
+ * ------------------------------------------------------------------------------------------- */
+const ORDER_AUTOCOMPLETE_DAYS_DEFAULT = 10;
+
+/** Kargolandı siparişi Tamamlandı yapar (yalnızca hâlâ Kargolandı ise). Döner: değişti mi */
+function order_mark_delivered($order_id, $why) {
+    $order_id = (int)$order_id;
+    $changed = db_query("UPDATE orders SET status = 'Tamamlandı' WHERE id = ? AND status = 'Kargolandı'", [$order_id])->rowCount() > 0;
+    if ($changed) {
+        $no = db_fetch("SELECT order_number FROM orders WHERE id = ?", [$order_id])['order_number'] ?? ('#' . $order_id);
+        log_action('Sipariş Tamamlandı', 'Orders', $order_id, "{$no}: {$why}");
+    }
+    return $changed;
+}
+
+/**
+ * Bütün paketleri en az $days gün önce kargoya verilmiş Kargolandı siparişleri Tamamlandı yapar.
+ * Sahaf kitabı olan siparişte o sahafın gönderisi de kargolanmış ve süreyi doldurmuş olmalı (yönetici siparişi elle
+ * Kargolandı yapmış olsa bile gönderilmemiş paket varken tamamlanmaz). Döner: tamamlanan sipariş sayısı.
+ */
+function orders_autocomplete_delivered($limit = 200) {
+    $days = (int)setting('order_autocomplete_days', (string)ORDER_AUTOCOMPLETE_DAYS_DEFAULT);
+    if ($days <= 0) return 0;
+    $cutoff = date('Y-m-d H:i:s', time() - $days * 86400);
+    $rows = db_fetch_all("SELECT o.id FROM orders o
+                          WHERE o.status = 'Kargolandı' AND COALESCE(o.shipped_at, o.created_at) < ?
+                            AND NOT EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = o.id AND (sh.shipped_at IS NULL OR sh.shipped_at >= ?))
+                            AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN books b ON b.id = oi.book_id
+                                            LEFT JOIN order_shipments sh ON sh.order_id = oi.order_id AND sh.store_id = b.store_id
+                                            WHERE oi.order_id = o.id AND b.store_id IS NOT NULL AND sh.shipped_at IS NULL)
+                          ORDER BY o.id LIMIT " . max(1, (int)$limit), [$cutoff, $cutoff]);
+    $n = 0;
+    foreach ($rows as $r) {
+        if (order_mark_delivered($r['id'], "kargoya verildikten {$days} gün sonra otomatik tamamlandı")) $n++;
+    }
+    return $n;
+}

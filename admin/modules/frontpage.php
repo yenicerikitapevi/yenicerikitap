@@ -4,6 +4,9 @@
  */
 if (!defined('SITE_URL')) exit;
 
+// Teslim süresi dolan kargolanmış siparişler Tamamlandı olur (Siparişler sayfasında da çalışır)
+try { orders_autocomplete_delivered(); } catch (Throwable $e) { error_log('[Yeniceri] Otomatik tamamlama: ' . $e->getMessage()); }
+
 $total_books = db_fetch("SELECT COUNT(*) as cnt FROM books")['cnt'] ?? 0;
 $total_users = db_fetch("SELECT COUNT(*) as cnt FROM users WHERE role = 'customer'")['cnt'] ?? 0;
 $total_orders = db_fetch("SELECT COUNT(*) as cnt FROM orders")['cnt'] ?? 0;
