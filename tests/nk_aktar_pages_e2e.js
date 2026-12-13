@@ -4,9 +4,11 @@
  * Senaryolar:
  *   wrongpager — NadirKitap'ın sayfa seçicisi yanlış (50 sayfa), menüdeki "Listelediğim Ürünler (12)" doğru; 2. sayfanın
  *                satırları olağan yolla okunamıyor (yedek okuma). Beklenen: 3 sayfa okunur, eşitleme hatasız biter.
- *   emptymid   — "en yeni" sıralamasında 2. sayfa boş geliyor ama ada göre sıralamada dolu. Beklenen: "bitti" sayılmaz,
- *                hata bildirilir (eskiden "liste sona erdi" deyip eksik bitiyordu).
- *   realend    — menüdeki sayı satıştakilerden fazla (14); 4. sayfa iki sıralamada da boş. Beklenen: hatasız biter.
+ *   emptymid   — "en yeni" sıralamasında 2. sayfa boş geliyor ama ada göre sıralamada dolu. Beklenen: "bitti" sayılmaz
+ *                (eskiden "liste sona erdi" deyip eksik bitiyordu); 4 denemeden sonra o sayfa atlanır, 3. sayfa okunur.
+ *   bothempty  — 2. sayfa iki sıralamada da boş ama menüye göre daha 8 ürün var. Beklenen: son sayılmaz, atlanır, sürer.
+ *   realend    — menüdeki sayı satıştakilerden biraz fazla (14); 4. sayfa iki sıralamada da boş. Beklenen: hatasız biter.
+ *   nomenu     — menü sayısı yok, sayfa seçicisi doğru. Beklenen: eskisi gibi biter.
  */
 'use strict';
 const { chromium } = require('playwright');
@@ -23,7 +25,7 @@ function check(c, m) { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++
 
 function listHtml(sc, sort, page) {
   let rows = '';
-  const empty = page > PAGES || (sc === 'emptymid' && sort === 'newest' && page === 2);
+  const empty = page > PAGES || (sc === 'emptymid' && sort === 'newest' && page === 2) || (sc === 'bothempty' && page === 2);
   if (!empty) {
     for (let i = 0; i < PER; i++) {
       const c = codes[(page - 1) * PER + i];
@@ -32,9 +34,10 @@ function listHtml(sc, sort, page) {
     }
   }
   const listed = sc === 'realend' ? 14 : codes.length;
-  const pager = sc === 'wrongpager' ? 50 : Math.ceil(listed / PER);
+  const pager = sc === 'wrongpager' ? 50 : PAGES;
+  const menu = sc === 'nomenu' ? '' : `<a href="/banaozel_kitaplarim.php">Listelediğim Ürünler (${listed})</a>`;
   return `<html><head><meta charset="utf-8"><title>Kitaplarım</title></head><body><a href="?cikis=1">Çıkış</a>` +
-    `<a href="/banaozel_kitaplarim.php">Listelediğim Ürünler (${listed})</a><input id="sayfaGit" max="${pager}">` +
+    `${menu}<input id="sayfaGit" max="${pager}"><div class="oneri">Ürün Kodu: 999999</div>` +
     `<form name="kitaplistem"><table>${rows}</table></form></body></html>`;
 }
 
@@ -91,22 +94,29 @@ async function run(sc) {
 }
 
 (async () => {
+  const last = (a) => a[a.length - 1];
   let r = await run('wrongpager');
   const seen = Object.values(r.server.pages).flat();
   check(!!r.server.finished && !r.server.finished.error, 'wrongpager: eşitleme hatasız bitti');
-  check(codes.every(c => seen.includes(c)), 'wrongpager: 12 kodun hepsi sunucuya gitti (2. sayfa yedek yolla)');
-  check(r.server.totals.every(t => t === 3), 'wrongpager: sunucuya gerçek toplam sayfa (3) bildirildi (' + [...new Set(r.server.totals)].join(',') + ')');
-  check(!r.server.listCalls.some(c => /:([4-9]|\d\d)$/.test(c)), 'wrongpager: 3. sayfadan sonrası istenmedi');
+  check(codes.every(c => seen.includes(c)) && !seen.includes('999999'), 'wrongpager: 12 kodun hepsi gitti (2. sayfa yedek yolla), liste dışı kod yok');
+  check(last(r.server.totals) === 3 && last(r.server.listCalls) === 'newest:3', 'wrongpager: gerçek son sayfa (3) sunucuya en son bildirildi');
+  check(r.server.listCalls.includes('newest:4') && r.server.listCalls.includes('name_asc:4') && !r.server.listCalls.includes('newest:5'), 'wrongpager: 4. sayfa iki sıralamayla denetlendi, ötesi istenmedi');
   check(/yedek yolla/.test(r.text), 'wrongpager: yedek okuma günlükte');
 
   r = await run('emptymid');
-  check(!r.server.finished || !!r.server.finished.error, 'emptymid: boş orta sayfa eşitlemeyi "tamam" bitirmedi');
-  check(/boş gönderdi/.test(r.text) && /Tanı:/.test(r.text), 'emptymid: hata ve tanı günlükte');
-  check(!r.server.pages[3], 'emptymid: boş sayfanın ötesine "bitti" diye atlanmadı');
+  check(!r.server.pages[2], 'emptymid: boş gelen 2. sayfa "görüldü" sayılmadı');
+  check(r.server.listCalls.filter(c => c === 'newest:2').length === 4, 'emptymid: 4 kez denendi (kendiliğinden sürdürmeyle)');
+  check(/atlandı/.test(r.text) && /Tanı:/.test(r.text), 'emptymid: atlama ve tanı günlükte');
+  check(!!r.server.pages[3] && !!r.server.finished, 'emptymid: sonraki sayfalar okundu, eşitleme sürdü');
+
+  r = await run('bothempty');
+  check(!r.server.pages[2] && !!r.server.pages[3] && /mağazada 12 ürün/.test(r.text), 'bothempty: menü sayısına göre erken boş sayfa son sayılmadı');
 
   r = await run('realend');
-  check(!!r.server.finished && !r.server.finished.error, 'realend: menü sayısı fazla, son sayfa iki sıralamada boş: hatasız bitti');
-  check(r.server.listCalls.includes('name_asc:4'), 'realend: ikinci sıralamayla doğrulandı');
+  check(!!r.server.finished && !r.server.finished.error && last(r.server.totals) === 3, 'realend: menü sayısı biraz fazla, son sayfa iki sıralamada boş: hatasız bitti');
+
+  r = await run('nomenu');
+  check(!!r.server.finished && codes.every(c => Object.values(r.server.pages).flat().includes(c)), 'nomenu: menü sayısı olmadan eskisi gibi bitti');
 
   console.log(fails ? `\n${fails} denetim kaldı` : '\nTüm denetimler geçti');
   process.exit(fails ? 1 : 0);
