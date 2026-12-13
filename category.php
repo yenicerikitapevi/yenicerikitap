@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 
 $cat_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 $slug   = trim((string)($_GET['slug'] ?? ''));
-$query  = sanitize($_GET['q'] ?? '');
+$query  = (is_string($_GET['q'] ?? null) ? sanitize($_GET['q']) : '');
 $type   = sanitize($_GET['type'] ?? 'all');
 $category = null;
 

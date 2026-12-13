@@ -20,7 +20,7 @@ $categories = db_fetch_all("SELECT * FROM categories ORDER BY name ASC");
 if ($store) {
     $sid    = (int)$store['id'];
     $cat_id = isset($_GET['cat']) ? (int)$_GET['cat'] : 0;
-    $query  = sanitize($_GET['q'] ?? '');
+    $query  = (is_string($_GET['q'] ?? null) ? sanitize($_GET['q']) : '');
     $sort   = sanitize($_GET['sort'] ?? 'newest');
 
     $where  = ["b.is_active = 1", "b.store_id = ?"];

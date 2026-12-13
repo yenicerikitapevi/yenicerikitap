@@ -134,7 +134,7 @@ $items_by_order = [];
 $shipments_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
-    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, s.name AS store_name, s.phone AS store_phone
+    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, b.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
                            FROM order_items oi
                            LEFT JOIN books b ON b.id = oi.book_id
                            LEFT JOIN stores s ON s.id = b.store_id
@@ -215,6 +215,7 @@ if ($orders) {
                                     $o_stores = [];
                                     foreach ($items_by_order[(int)$o['id']] ?? [] as $it) {
                                         if (!empty($it['store_name'])) $o_stores[$it['store_name']] = 'sahaf';
+                                        elseif (!empty($it['book_store_id'])) $o_stores['Dükkân #' . (int)$it['book_store_id']] = 'sahaf'; // dükkân silinmiş
                                         elseif (!empty($it['title'])) $o_stores['Kitapların Efendisi'] = 'house';
                                     }
                                     foreach ($shipments_by_order[(int)$o['id']] ?? [] as $sh) {

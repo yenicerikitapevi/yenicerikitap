@@ -45,6 +45,8 @@ $b1 = $mkbook('Cuma Mektupları I', $s_umay, $ia);
 $b2 = $mkbook('Üç Mesele', null, $ia, $ip, '978-975-0001-11-1');
 $b3 = $mkbook('Kalın Türk', $s_kus, $ia);
 $b4 = $mkbook('Başka Kitap', $s_kus);
+$b5 = $mkbook('Преступление и наказание', null);
+$b6 = $mkbook('Gece &Ouml;yk&uuml;leri', null);
 $mkorder = function ($no, array $books) {
     db_query("INSERT INTO orders (order_number, user_id, total_amount, status, payment_method) VALUES (?, 2, 100, 'Hazırlanıyor', 'Kredi Kartı')", [$no]);
     $oid = (int)db_last_id();
@@ -109,6 +111,17 @@ try {
     $sl = db_fetch("SELECT slug FROM stores WHERE id = ?", [$s_kus])['slug'];
     $r = req($b, '/magaza.php?s=' . rawurlencode($sl) . '&q=' . rawurlencode('kalin turk'));
     check(strpos($r['body'], 'Kalın Türk') !== false && strpos($r['body'], 'Başka Kitap') === false, 'dükkân içi arama: Türkçe harf duyarsız');
+
+    $r = req($b, '/category.php?q=' . rawurlencode('наказание'));
+    check(strpos($r['body'], 'Преступление') !== false && strpos($r['body'], 'Kalın Türk') === false, 'arama: Kiril harfli kitap adı (bütün katalog değil)');
+    $r = req($b, '/category.php?q=' . rawurlencode('!!!'));
+    check($r['code'] === 200 && strpos($r['body'], 'Kalın Türk') === false && strpos($r['body'], 'Başka Kitap') === false, 'arama: yalnızca noktalama hiçbir kitap getirmiyor');
+    $r = req($b, '/category.php?q=' . rawurlencode('öykü'));
+    check(strpos($r['body'], 'Gece') !== false, 'arama: HTML varlıklı kayıt (&Ouml;) bulunuyor');
+    $r = req($b, '/category.php?q=' . rawurlencode('cuma mektupları i'));
+    check(strpos($r['body'], 'Cuma Mektupları I') !== false && strpos($r['body'], 'Kalın Türk') === false, 'arama: tek harfli kelime sonucu genişletmiyor');
+    $r = req($b, '/category.php?q[]=x');
+    check($r['code'] === 200, 'arama: dizi parametresi hata vermiyor');
 
     $r = req($b, '/yazar.php?slug=ismet-ozel');
     check($r['code'] === 200 && strpos($r['body'], 'name="q"') !== false && strpos($r['body'], 'action="category.php"') !== false, 'yazar sayfasında arama çubuğu var');
