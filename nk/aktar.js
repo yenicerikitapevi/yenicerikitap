@@ -354,7 +354,7 @@
       var doc = new DOMParser().parseFromString(text, 'text/html');
       var finalUrl = r.url || (NK_ROOT + path.replace(/^\//, ''));
       if (isLoginPage(doc, finalUrl)) throw new Fail(LOGIN_MSG, 'login');
-      return { doc: doc, url: finalUrl };
+      return { doc: doc, url: finalUrl, text: text };
     }
   }
 
@@ -419,6 +419,10 @@
     return rows;
   }
   function listTotalPages(doc, rowsOnPage) {
+    // Menüdeki "Listelediğim Ürünler (N)" en güvenilir sayı: NadirKitap'ın sayfa seçicisi (sayfaGit) farklı sayfa boyuyla
+    // hesaplanmış olabiliyor (4929 ürün, sayfada 25 → 198 sayfa iken seçici 822 diyordu).
+    var listed = listedCount(doc);
+    if (listed > 0 && rowsOnPage > 0) return Math.max(1, Math.ceil(listed / rowsOnPage));
     var go = doc.getElementById('sayfaGit');
     var n = go ? parseInt(go.getAttribute('max'), 10) : 0;
     if (n > 0) return n;
@@ -432,6 +436,35 @@
       if (p > max) max = p;
     }
     return max;
+  }
+  /* Yedek okuma: DOM'da satır bulunamazsa ham HTML'den ürün kodları (silme kutusu değeri ya da "Ürün Kodu: 123").
+     Yalnızca kod döner; fiyat/stok boş kalır (sunucu boş fiyat ve stoğa dokunmaz). */
+  function parseListLoose(text) {
+    var seen = {}, rows = [], m;
+    var re1 = /<input\b[^>]*delkits\[\][^>]*>/gi;
+    while ((m = re1.exec(text))) {
+      var v = /\bvalue\s*=\s*["']?(\d{4,12})/i.exec(m[0]);
+      if (v && !seen[v[1]]) { seen[v[1]] = 1; rows.push({ code: v[1], title: '', price: '', stock: null, shelf: '', image: '', url: '' }); }
+    }
+    if (!rows.length) {
+      var re2 = /[ÜU]r[üu]n\s+Kodu\s*:\s*(?:<[^>]*>\s*)*(\d{4,12})/gi;
+      while ((m = re2.exec(text))) {
+        if (!seen[m[1]]) { seen[m[1]] = 1; rows.push({ code: m[1], title: '', price: '', stock: null, shelf: '', image: '', url: '' }); }
+      }
+    }
+    return rows;
+  }
+  /* Satıcı menüsündeki ürün sayısı ("Listelediğim Ürünler (4929)"); okunamazsa 0 */
+  function listedCount(doc) {
+    var m = /Listeledi[ğg]im\s+[ÜU]r[üu]nler\s*\((\d[\d.]*)\)/i.exec(clean(doc.body ? doc.body.textContent : ''));
+    return m ? (parseInt(m[1].replace(/\D/g, ''), 10) || 0) : 0;
+  }
+  /* Boş gelen sayfa için kısa tanı (günlüğe): başlık, boyut, içerdiği işaretler */
+  function pageDiag(res) {
+    var t = res && res.text ? res.text : '';
+    var title = res && res.doc && res.doc.title ? clean(res.doc.title).slice(0, 60) : '-';
+    return 'başlık "' + title + '", ' + Math.round(t.length / 1024) + ' KB, delkits ' + (t.match(/delkits/g) || []).length +
+      ', "Ürün Kodu" ' + (t.match(/[ÜU]r[üu]n\s+Kodu/gi) || []).length + ', satır ' + (t.match(/<tr\b/gi) || []).length;
   }
   /* Listenin toplam ürün sayısı ("Toplam 19543 ürün bulundu"); okunamazsa 0 */
   function listTotalItems(doc) {
@@ -880,7 +913,8 @@
         return;
       }
       var rs = await api({ op: 'run_start', mode: 'full' });
-      st = { runId: String(rs.runId || ''), sort: sort, page: 1, totalPages: totalPages, total: 0, saved: 0, updated: 0, started: Date.now(), items: listTotalItems(res.doc) };
+      st = { runId: String(rs.runId || ''), sort: sort, page: 1, totalPages: totalPages, total: 0, saved: 0, updated: 0, started: Date.now(), items: listTotalItems(res.doc),
+        listed: listedCount(res.doc), perPage: rows.length };
       lsSet(key, st);
       first = { doc: res.doc, url: res.url, rows: rows };
       log('Eşitleme başladı: ' + totalPages + ' sayfa.');
@@ -925,15 +959,54 @@
     }
     async function fullPage(page) {
       progress((page - 1) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · aktarılan ' + (st.saved + stats.saved) + ' kitap');
-      var pr;
+      var pr, r2 = null;
       if (first) { pr = first; first = null; }
       else {
-        var r2 = await nkGet(listPath(st.sort, page));
+        r2 = await nkGet(listPath(st.sort, page));
         pr = { doc: r2.doc, url: r2.url, rows: parseList(r2.doc, r2.url) };
-        var tp = listTotalPages(r2.doc, pr.rows.length);
-        if (tp > 0 && tp !== st.totalPages && pr.rows.length) st.totalPages = Math.max(tp, page);
+        if (!pr.rows.length) {
+          var loose = parseListLoose(r2.text || '');
+          if (loose.length) { log('Sayfa ' + page + ' olağan yolla okunamadı; yedek yolla ' + loose.length + ' ürün kodu okundu.'); pr.rows = loose; }
+        }
+        var lc = listedCount(r2.doc);
+        if (lc > 0) st.listed = lc;
+        var tp = listTotalPages(r2.doc, Math.max(pr.rows.length, +st.perPage || 0));
+        if (tp > 0 && tp !== st.totalPages && pr.rows.length) {
+          if (tp < st.totalPages) log('Toplam sayfa ' + st.totalPages + ' → ' + Math.max(tp, page) + ' (mağazada ' + (st.listed || '?') + ' ürün).');
+          st.totalPages = Math.max(tp, page);
+        }
       }
-      if (!pr.rows.length) { log('Sayfa ' + page + ' boş; liste sona erdi.'); st.page = st.totalPages + 1; return; }
+      if (!pr.rows.length) {
+        // Boş sayfa ancak mağazadaki ürün sayısına göre liste bittiyse son sayılır; değilse (NadirKitap sayfayı boş
+        // gönderdi) eşitleme "bitti" sayılmaz: hata olarak bildirilir, 2 dakika sonra aynı sayfadan yeniden denenir.
+        // Eski sürümün kaydettiği yarım eşitlemede sayfa boyu yok: şimdiye kadar okunan ürün / sayfa sayısından bulunur
+        var per = +st.perPage || (page > 1 && +st.total > 0 ? Math.round(+st.total / (page - 1)) : 0), known = +st.listed || 0;
+        var shortPrev = per > 0 && +st.lastRows > 0 && +st.lastRows < per; // önceki sayfa yarımdı: liste gerçekten bitti
+        if (!shortPrev && known > 0 && per > 0 && (page - 1) * per < known) {
+          log('Sayfa ' + page + ' boş geldi ama mağazada ' + known + ' ürün var (son sayfa ' + Math.ceil(known / per) + ' olmalı). Tanı: ' + (r2 ? pageDiag(r2) : '-'));
+          // Başka sıralamada aynı sayfa: o da boşsa menüdeki sayı satıştaki ürünlerden fazladır (liste gerçekten bitti)
+          var alt = await nkGet(listPath(st.sort === 'name_asc' ? 'newest' : 'name_asc', page));
+          var altRows = parseList(alt.doc, alt.url);
+          if (!altRows.length) altRows = parseListLoose(alt.text || '');
+          if (!altRows.length) known = 0;
+        }
+        if (!shortPrev && known > 0 && per > 0 && (page - 1) * per < known) {
+          throw new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi (mağazada ' + known + ' ürün var). Biraz sonra "Kaldığı yerden devam et" ile yeniden deneyin; sürerse günlüğün ekran görüntüsünü yöneticiye gönderin.', 'server');
+        }
+        log('Sayfa ' + page + ' boş; liste sona erdi.');
+        if (page > 1 && page - 1 < st.totalPages) {
+          // Gerçek son sayfa sunucuya bildirilir (kapsam hesabı yanlış toplamla "eksik" kalmasın)
+          st.totalPages = page - 1;
+          var rl = await nkGet(listPath(st.sort, page - 1));
+          var lastRows = parseList(rl.doc, rl.url);
+          if (!lastRows.length) lastRows = parseListLoose(rl.text || '');
+          if (lastRows.length) await sendPage(page - 1, lastRows, true);
+        }
+        st.page = st.totalPages + 1;
+        return;
+      }
+      if (pr.rows.length > (+st.perPage || 0)) st.perPage = pr.rows.length;
+      st.lastRows = pr.rows.length;
       // Kayma denetimi: toplam ürün sayısı önceki okumadan bu yana azaldıysa önceki sayfalarda kitap satılmış/silinmiş
       // olabilir; bu sayfanın ilk kitapları önceki sayfaya kaymış ve hiç okunmamış olur. Önceki sayfa yeniden okunur ve
       // sunucuda o sayfanın daha önce görülen kodlarıyla birleştirilir (merge).
