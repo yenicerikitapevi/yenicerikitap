@@ -49,6 +49,12 @@ $mkbook('Koşulsuz Kitap', $sid, null);
 $mkbook('NK Sıfır Kitap', $sid, 'SIFIR');          // NadirKitap'tan gelmiş eski yazım da yeni sayılır
 $mkbook('Yeni Gibi Kitap', $sid, 'Yeni Gibi');
 $mkbook('Başka Dükkân Kitabı', $sid2, 'İyi');
+// Eski yazımlar: sunucu ilk açıldığında bir kerelik "Yeni"ye çevrilir
+$mkbook('Eski Yazım New', $sid2, 'New');
+$mkbook('Eski Yazım Sıfır Kitap', $sid2, 'SIFIR KİTAP');
+db_query("DELETE FROM settings WHERE setting_key = 'cond_new_normalized'");
+$cat2 = (int)db_fetch("SELECT id FROM categories WHERE id <> ? LIMIT 1", [$cat])['id'];
+db_query("UPDATE books SET category_id = ? WHERE title = 'Eski Basım Roman'", [$cat2]);
 
 $port = 18000 + random_int(6001, 8000);
 $env = ['DB_DRIVER' => 'sqlite', 'SQLITE_PATH' => $root . '/x.db', 'UPLOAD_DIR' => $root . '/up', 'PHP_CLI_SERVER_WORKERS' => '2', 'PATH' => getenv('PATH')];
@@ -129,8 +135,20 @@ try {
         && strpos($r['body'], 'Sıfır Roman') === false && strpos($r['body'], 'NK Sıfır Kitap') === false, 'İkinci El: kondisyonsuz ve Yeni Gibi dahil, yeniler hariç');
     $r = req($v, '/magaza.php?s=denemesahaf&tur=yeni&q=' . rawurlencode('roman'));
     check(strpos($r['body'], 'Sıfır Roman') !== false && strpos($r['body'], 'NK Sıfır Kitap') === false, 'Yeni Kitaplar içinde arama');
-    $r = req($v, '/magaza.php?s=eskisahaf');
+    check(db_fetch("SELECT condition_text FROM books WHERE title = 'Eski Yazım New'")['condition_text'] === 'Yeni'
+        && db_fetch("SELECT condition_text FROM books WHERE title = 'Eski Yazım Sıfır Kitap'")['condition_text'] === 'Yeni'
+        && db_fetch("SELECT condition_text FROM books WHERE title = 'Eski Basım Roman'")['condition_text'] === 'İyi', 'eski yeni-kitap yazımları bir kerelik "Yeni" yapıldı, diğerleri değişmedi');
+    $r = req($v, '/magaza.php?s=eskisahaf&tur=yeni');
+    check(strpos($r['body'], 'Eski Yazım New') !== false && strpos($r['body'], 'Başka Dükkân Kitabı') === false, 'düzeltilen eski yazımlar Yeni Kitaplar\'da');
+    $mk3 = $mkstore('Boş Sahaf', 'bossahaf');
+    $mkbook('Tek Kitap', $mk3, 'İyi');
+    $r = req($v, '/magaza.php?s=bossahaf');
     check(strpos($r['body'], 'Kitap Türü') === false, 'yeni kitabı olmayan dükkânda bölüm gösterilmiyor');
+    // Kategori seçiliyken sayılar o kategoriye göre; kategoride yeni yoksa dükkân geneli (kategorisiz bağlantı)
+    $r = req($v, '/magaza.php?s=denemesahaf&cat=' . $cat);
+    check(preg_match('/Yeni Kitaplar<\/span>\s*<span class="badge bg-success">2</', $r['body']) === 1 && preg_match('/tur=yeni&amp;cat=' . $cat . '/', $r['body']) === 1, 'kategori seçili: sayı ve bağlantı o kategoriye göre');
+    $r = req($v, '/magaza.php?s=denemesahaf&cat=' . $cat2 . '&q=roman&sort=price_asc');
+    check(preg_match('/href="magaza.php\?s=denemesahaf&amp;tur=yeni&amp;q=roman&amp;sort=price_asc"/', $r['body']) === 1, 'kategoride yeni yok: dükkân geneli bağlantı, arama ve sıralama korunuyor');
     $r = req($v, '/magaza.php?s=denemesahaf&tur=xyz');
     check($r['code'] === 200 && strpos($r['body'], 'Eski Basım Roman') !== false && strpos($r['body'], 'Sıfır Roman') !== false, 'geçersiz tür: bütün kitaplar');
 
@@ -138,9 +156,10 @@ try {
     $page_of = function ($id) use (&$v) { return req($v, '/detail.php?slug=' . rawurlencode(db_fetch("SELECT slug FROM books WHERE id = ?", [$id])['slug'])); };
     $r = $page_of($nid);
     check(strpos($r['body'], 'Yeni Kitap</span>') !== false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') === false, 'yeni kitap sayfası: "Yeni Kitap" etiketi, kondisyon rehberi yok');
+    check(strpos($r['body'], 'schema.org/NewCondition') !== false && strpos($r['body'], 'UsedCondition') === false, 'yeni sahaf kitabı yapısal veride NewCondition');
     $uid = (int)db_fetch("SELECT id FROM books WHERE title = 'Eski Basım Roman'")['id'];
     $r = $page_of($uid);
-    check(strpos($r['body'], 'Yeni Kitap</span>') === false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') !== false, 'ikinci el kitap sayfası eskisi gibi');
+    check(strpos($r['body'], 'Yeni Kitap</span>') === false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') !== false && strpos($r['body'], 'schema.org/UsedCondition') !== false, 'ikinci el kitap sayfası eskisi gibi (UsedCondition)');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');

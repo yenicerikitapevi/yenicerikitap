@@ -317,7 +317,8 @@ function jsonld_book($b) {
         'price' => number_format((float)$b['price'], 2, '.', ''),
         'priceCurrency' => 'TRY',
         'availability' => (int)$b['stock'] > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        'itemCondition' => !empty($b['store_id']) ? 'https://schema.org/UsedCondition' : 'https://schema.org/NewCondition',
+        // Kitapların Efendisi'nin kitapları ve sahafın "Yeni" işaretlediği kitaplar yeni; diğer sahaf kitapları ikinci el
+        'itemCondition' => (empty($b['store_id']) || book_is_new($b['condition_text'] ?? '')) ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition',
         'seller' => ['@type' => 'Organization', 'name' => !empty($b['store_name']) ? $b['store_name'] : SEO_BRAND],
     ];
     return array_filter($data, function ($v) { return $v !== null && $v !== ''; });

@@ -85,8 +85,17 @@ if ($store) {
                                       GROUP BY c.id, c.name 
                                       ORDER BY book_cnt DESC, c.name ASC", [$sid]);
     // Yeni / ikinci el kitap sayıları (yeni kitabı olan dükkânda kenar çubuğunda bölüm olarak gösterilir)
+    // Seçili kategori varsa sayılar o kategoriye göredir (bölüm bağlantısı kategoriyi korur)
     $kind_counts = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN " . book_new_sql('b') . " THEN 1 ELSE 0 END) AS yeni
-                             FROM books b WHERE b.store_id = ? AND b.is_active = 1", [$sid]);
+                             FROM books b WHERE b.store_id = ? AND b.is_active = 1" . ($cat_id > 0 ? " AND b.category_id = ?" : ''),
+                            $cat_id > 0 ? [$sid, $cat_id] : [$sid]);
+    // Kategoride yeni kitap yoksa bölüm yine dükkân geneline göre gösterilir (kategorisiz bağlantıyla)
+    $kind_cat = $cat_id;
+    if ($cat_id > 0 && (int)($kind_counts['yeni'] ?? 0) === 0) {
+        $kind_counts = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN " . book_new_sql('b') . " THEN 1 ELSE 0 END) AS yeni
+                                 FROM books b WHERE b.store_id = ? AND b.is_active = 1", [$sid]);
+        $kind_cat = 0;
+    }
     $new_count  = (int)($kind_counts['yeni'] ?? 0);
     $used_count = (int)($kind_counts['total'] ?? 0) - $new_count;
 } else {
@@ -249,7 +258,7 @@ track_view('store', null, $store['id'] ?? null);
                             <?php endif; ?>
                         </form>
 
-                        <?php if ($new_count > 0): $kind_url = function ($k) use ($store, $cat_id) { return 'magaza.php?' . http_build_query(array_filter(['s' => $store['slug'], 'tur' => $k, 'cat' => $cat_id ?: null])); }; ?>
+                        <?php if ($new_count > 0): $kind_url = function ($k) use ($store, $kind_cat, $query, $sort) { return 'magaza.php?' . http_build_query(array_filter(['s' => $store['slug'], 'tur' => $k, 'cat' => $kind_cat ?: null, 'q' => $query !== '' ? $query : null, 'sort' => $sort !== 'newest' ? $sort : null])); }; ?>
                             <div class="mb-4">
                                 <h6 class="fw-bold fs-7 text-uppercase text-secondary mb-2">Kitap Türü</h6>
                                 <div class="list-group list-group-flush fs-7">
