@@ -1053,6 +1053,26 @@ function condition_guide() {
     ];
 }
 
+/* Yeni (sıfır) kitap: kondisyon alanında "Yeni" olarak tutulur; ikinci el kondisyonlarından (condition_guide) ayrıdır.
+ * "Yeni Gibi" ikinci el kondisyonudur, yeni sayılmaz. */
+const BOOK_NEW_CONDITION = 'Yeni';
+
+/** Kondisyon metni yeni (sıfır) kitabı mı gösteriyor: "Yeni", "SIFIR", "sıfır kitap"… (ama "Yeni Gibi" değil) */
+function book_is_new($condition_text) {
+    $c = trim(preg_replace('/\s+/u', ' ', mb_strtolower(strtr((string)$condition_text, ['İ' => 'i', 'I' => 'ı']), 'UTF-8')));
+    return in_array($c, ['yeni', 'sıfır', 'sifir', 'yeni kitap', 'sıfır kitap', 'sifir kitap', 'new'], true);
+}
+
+/** Yeni kitap koşulu (SQL). Kayıtlar "Yeni" olarak yazılır; NadirKitap'tan gelmiş olası yazımlar da sayılır. */
+function book_new_sql($alias = 'b') {
+    return "{$alias}.condition_text IN ('Yeni', 'yeni', 'YENİ', 'YENI', 'Sıfır', 'sıfır', 'SIFIR', 'Sifir', 'sifir')";
+}
+
+/** Sahaf formlarında seçilebilen kondisyonlar: "Yeni" + ikinci el kondisyonları */
+function book_condition_choices() {
+    return array_values(array_unique(array_merge([BOOK_NEW_CONDITION], array_keys(condition_guide()))));
+}
+
 /** Kitabın kondisyon metnine uyan tanım (ör. "Çok İyi" / "cok iyi durumda") */
 function condition_description($condition_text) {
     $norm = function ($s) { return trim(preg_replace('/\s+/u', ' ', mb_strtolower(strtr((string)$s, ['İ' => 'i', 'I' => 'ı']), 'UTF-8'))); };
