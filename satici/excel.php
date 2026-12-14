@@ -35,7 +35,7 @@ if (isset($_GET['sablon'])) {
 }
 
 $categories = array_values(array_filter(db_fetch_all("SELECT id, name FROM categories ORDER BY name ASC"), function ($c) { return !is_numeric_category_name($c['name']); }));
-$conditions = array_keys(condition_guide());
+$conditions = book_condition_choices(); // "Yeni" (sıfır) + ikinci el kondisyonları
 $limit = si_hourly_limit();
 define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği fotoğraf klasörünü Toplu Görsel sekmesinden yükleyin.');
 ?>
@@ -83,7 +83,7 @@ define('IMG_HINT', 'Fotoğrafları eşlemek için NadirKitap\'ın gönderdiği f
             <ul class="text-muted fs-8 mb-0 ps-3">
                 <li><b>Zorunlu:</b> kitap adı ve fiyat. ISBN eski/ikinci el kitaplarda boş olabilir. Yazar, yayınevi ve diğer sütunlar isteğe bağlıdır.</li>
                 <li><b>Kategori</b> sütununda sitedeki kategori adı yazılıysa o kategoriye eklenir; yazılmamış ya da bulunamazsa seçtiğiniz varsayılan kategori kullanılır.</li>
-                <li><b>Durum</b> sütunu kondisyondur: <?= e(implode(', ', $conditions)) ?>.</li>
+                <li><b>Durum</b> sütunu kondisyondur: <?= e(implode(', ', $conditions)) ?>. Yeni (sıfır) kitaplar için <b>Yeni</b> yazın; dükkân sayfanızda "Yeni Kitaplar" bölümünde görünürler.</li>
                 <li>Aynı ISBN başka bir sahafta ya da Kitapların Efendisi'nde varsa kitap yine eklenir, ISBN açıklamaya yazılır. Aynı dükkânda aynı ISBN (ISBN yoksa aynı ad + yazar) varsa seçeneğinize göre atlanır ya da stoğu artırılır.</li>
                 <li><b>Görsel 1/2/3</b> (NadirKitap'ta <b>Resim-1/2/3</b>) sütunu: Görsel 1'deki adres (http/https) kapak olarak indirilir (en çok 5 MB, yalnızca genel internet adresleri). Sütunda adres değil <b>görsel dosya adı</b> varsa (ör. Kitap_2026….jpg) ad kitaba kaydedilir. <b><?= e(IMG_HINT) ?></b> <a href="index.php?tab=gorsel">Toplu Görsel sekmesi</a>. "CİHAZDAKİ RESİM ADI" sütunları kullanılmaz.</li>
                 <li><b>NadirKitap listesi:</b> Çevirmen/Hazırlayan, Yayın Yeri, Ebat, Dil, Cilt, Özellik ve Açıklama 1-4 sütunları da aktarılır. Yayın yılı 0 ve sayfa 0/1 boş sayılır.</li>

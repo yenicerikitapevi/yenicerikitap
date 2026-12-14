@@ -18,6 +18,9 @@ $img_src = cover_url($b['cover_image'] ?? '');
         <?php if ($discount_percent > 0): ?>
             <span class="discount-badge">-%<?= $discount_percent ?> İndirim</span>
         <?php endif; ?>
+        <?php if (!empty($b['store_id']) && book_is_new($b['condition_text'] ?? '')): // sahafın yeni (sıfır) kitabı ?>
+            <span class="badge bg-success position-absolute bottom-0 start-0 m-2 fs-8"><i class="bi bi-stars me-1"></i>Yeni</span>
+        <?php endif; ?>
     </div>
 
     <div class="book-card-body">

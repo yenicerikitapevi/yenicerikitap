@@ -1053,6 +1053,47 @@ function condition_guide() {
     ];
 }
 
+/* Yeni (sıfır) kitap: kondisyon alanında "Yeni" olarak tutulur; ikinci el kondisyonlarından (condition_guide) ayrıdır.
+ * "Yeni Gibi" ikinci el kondisyonudur, yeni sayılmaz. */
+const BOOK_NEW_CONDITION = 'Yeni';
+
+/** Kondisyon metni yeni (sıfır) kitabı mı gösteriyor: "Yeni", "SIFIR", "sıfır kitap"… (ama "Yeni Gibi" değil) */
+function book_is_new($condition_text) {
+    $c = trim(preg_replace('/\s+/u', ' ', mb_strtolower(strtr((string)$condition_text, ['İ' => 'i', 'I' => 'ı']), 'UTF-8')));
+    return in_array($c, ['yeni', 'sıfır', 'sifir', 'yeni kitap', 'sıfır kitap', 'sifir kitap', 'new'], true);
+}
+
+/** Yeni kitap koşulu (SQL). Kayıtlar "Yeni" olarak yazılır; NadirKitap'tan gelmiş olası yazımlar da sayılır. */
+function book_new_sql($alias = 'b') {
+    return "{$alias}.condition_text IN ('Yeni', 'yeni', 'YENİ', 'YENI', 'Sıfır', 'sıfır', 'SIFIR', 'Sifir', 'sifir')";
+}
+
+/** Sahaf formlarında seçilebilen kondisyonlar: "Yeni" + ikinci el kondisyonları */
+function book_condition_choices() {
+    return array_values(array_unique(array_merge([BOOK_NEW_CONDITION], array_keys(condition_guide()))));
+}
+
+// Bir kerelik: yeni (sıfır) kitap kondisyon yazımları ("SIFIR", "Sıfır Kitap", "New"…) tek biçime ("Yeni") çevrilir;
+// böylece dükkân sayfasındaki Yeni Kitaplar süzgeci (book_new_sql) kart etiketiyle (book_is_new) aynı kitapları bulur.
+// Yeni kayıtlar zaten "Yeni" yazılır (sahaf formu, Excel, NadirKitap aktarımı, yönetici formu).
+try {
+    if (setting('cond_new_normalized', '') !== '1') {
+        foreach (db_fetch_all("SELECT DISTINCT condition_text FROM books WHERE condition_text IS NOT NULL AND condition_text <> ?", [BOOK_NEW_CONDITION]) as $cn_row) {
+            if (book_is_new($cn_row['condition_text'])) {
+                db_query("UPDATE books SET condition_text = ? WHERE condition_text = ?", [BOOK_NEW_CONDITION, $cn_row['condition_text']]);
+            }
+        }
+        if (db_fetch("SELECT id FROM settings WHERE setting_key = 'cond_new_normalized'")) {
+            db_query("UPDATE settings SET setting_value = '1' WHERE setting_key = 'cond_new_normalized'");
+        } else {
+            db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('cond_new_normalized', '1')");
+        }
+        get_settings(true);
+    }
+} catch (Throwable $ignore_cn) {
+    error_log('[Yeniceri] Kondisyon düzeltme: ' . $ignore_cn->getMessage());
+}
+
 /** Kitabın kondisyon metnine uyan tanım (ör. "Çok İyi" / "cok iyi durumda") */
 function condition_description($condition_text) {
     $norm = function ($s) { return trim(preg_replace('/\s+/u', ' ', mb_strtolower(strtr((string)$s, ['İ' => 'i', 'I' => 'ı']), 'UTF-8'))); };

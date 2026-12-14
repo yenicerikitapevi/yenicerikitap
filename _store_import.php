@@ -271,10 +271,11 @@ function si_other_category_id() {
     }
 }
 
-/** Kondisyon metnini standart kondisyonlardan birine eşler ("cok iyi" → "Çok İyi"); tanınmazsa '' */
+/** Kondisyon metnini standart kondisyonlardan birine eşler ("cok iyi" → "Çok İyi", "sıfır" → "Yeni"); tanınmazsa '' */
 function si_condition($text) {
     $k = ih_norm($text);
     if ($k === '') return '';
+    if (book_is_new($text)) return BOOK_NEW_CONDITION; // yeni (sıfır) kitap; "Yeni Gibi" ikinci eldir, aşağıda eşlenir
     $guide = array_keys(condition_guide());
     foreach ($guide as $g) {
         if (ih_norm($g) === $k) return $g;
@@ -285,7 +286,7 @@ function si_condition($text) {
         if (strpos(' ' . $k . ' ', ' ' . ih_norm($g) . ' ') !== false) return $g;
     }
     // Yaygın kısaltmalar
-    $alias = ['yeni' => 'Yeni Gibi', 'sifir' => 'Yeni Gibi', 'orta' => 'İyi', 'kotu' => 'Zayıf', 'yipranmis' => 'Zayıf'];
+    $alias = ['orta' => 'İyi', 'kotu' => 'Zayıf', 'yipranmis' => 'Zayıf'];
     if (isset($alias[$k]) && in_array($alias[$k], $guide, true)) return $alias[$k];
     return '';
 }
@@ -514,7 +515,7 @@ function si_process_row($store_id, array $r, array $o) {
     $cond = si_condition($r['condition'] ?? '');
     $cond_note = '';
     if ($cond === '' && trim((string)($r['condition'] ?? '')) !== '') $cond_note = ' • kondisyon tanınmadı';
-    if ($cond === '') $cond = in_array($o['default_condition'] ?? '', array_keys(condition_guide()), true) ? $o['default_condition'] : '';
+    if ($cond === '') $cond = in_array($o['default_condition'] ?? '', book_condition_choices(), true) ? $o['default_condition'] : '';
 
     $pages = (int)si_parse_number($r['pages'] ?? '');
     $year = (int)si_parse_number($r['year'] ?? '');

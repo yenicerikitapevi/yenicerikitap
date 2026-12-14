@@ -159,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_book'])) {
     $meta_desc      = mb_substr(sanitize($_POST['meta_description'] ?? ''), 0, 300, 'UTF-8') ?: null;
     $shelf_code     = sanitize($_POST['shelf_code'] ?? '') ?: null;
     $condition_text = sanitize($_POST['condition_text'] ?? '') ?: null;
+    if ($condition_text !== null && book_is_new($condition_text)) $condition_text = BOOK_NEW_CONDITION; // "Sıfır" vb. → Yeni (dükkân sayfası Yeni Kitaplar)
     $cover_type     = sanitize($_POST['cover_type'] ?? '') ?: null;
     $dimensions     = sanitize($_POST['dimensions'] ?? '') ?: null;
     $language       = sanitize($_POST['language'] ?? '') ?: null;

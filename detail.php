@@ -122,6 +122,9 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                     <a href="<?= e(author_path(['slug' => $book['author_slug'], 'name' => $book['author_name']])) ?>" class="fw-bold text-danger text-decoration-none"><?= e($book['author_name']) ?></a>
                     <span class="text-muted mx-1">•</span><span class="text-secondary"><?= e($book['publisher_name']) ?></span>
                 </div>
+                <?php if ($is_sahaf && book_is_new($book['condition_text'] ?? '')): ?>
+                    <div class="mb-2"><span class="badge bg-success fs-7 px-3 py-2"><i class="bi bi-stars me-1"></i>Yeni Kitap</span></div>
+                <?php endif; ?>
                 <?php $badges = campaign_badges_html($book, 'fs-7 px-3 py-2'); if ($badges !== ''): ?>
                     <div class="mb-3"><?= $badges ?></div>
                 <?php endif; ?>
@@ -229,7 +232,7 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                             <?php endforeach; ?>
                         </tbody>
                     </table>
-                    <?php if ($is_sahaf): ?>
+                    <?php if ($is_sahaf && !book_is_new($book['condition_text'] ?? '')): // yeni kitapta ikinci el kondisyon rehberi gösterilmez ?>
                         <div class="mt-3" style="max-width: 760px;"><?= condition_guide_html((string)($book['condition_text'] ?? '')) ?></div>
                     <?php endif; ?>
                 </div>

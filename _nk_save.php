@@ -212,6 +212,7 @@ function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true)
 
             $shelf_code     = trim(html_entity_decode((string)($meta['sellerShelfCode'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: null;
             $condition_text = trim(html_entity_decode((string)($meta['condition'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: null;
+            if ($condition_text !== null && book_is_new($condition_text)) $condition_text = BOOK_NEW_CONDITION; // "Sıfır" vb. → dükkânın Yeni Kitaplar bölümü
             $cover_type     = trim(html_entity_decode((string)($meta['cover'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: null;
             $language       = trim(html_entity_decode((string)($meta['language'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: null;
             if (!empty($meta['languageSecond'])) {

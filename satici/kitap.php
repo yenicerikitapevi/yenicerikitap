@@ -47,6 +47,8 @@ $f = [
     'condition_text' => $book['condition_text'] ?? '', 'cover_type' => $book['cover_type'] ?? '', 'shelf_code' => $book['shelf_code'] ?? '',
     'language' => $book['language'] ?? '', 'translator' => $book['translator'] ?? '', 'publish_place' => $book['publish_place'] ?? '',
     'dimensions' => $book['dimensions'] ?? '', 'is_active' => $book ? (int)$book['is_active'] : 1,
+    // Kitap türü: 'yeni' (sıfır; kondisyon "Yeni" yazılır, dükkân sayfasında "Yeni Kitaplar"da görünür) ya da 'ikinci' (ikinci el)
+    'kind' => ($book && book_is_new($book['condition_text'] ?? '')) ? 'yeni' : 'ikinci',
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -69,7 +71,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($price <= 0) $errors[] = 'Geçerli bir satış fiyatı girin.';
     if ($old_price !== null && $old_price <= $price) $old_price = null; // eski fiyat yalnızca indirim göstermek içindir
     if (!$category_id || !db_fetch("SELECT id FROM categories WHERE id = ?", [$category_id])) $errors[] = 'Kategori seçin.';
-    if ($f['condition_text'] !== '' && !in_array($f['condition_text'], $conditions, true)) $f['condition_text'] = '';
+    if (!in_array($f['kind'], ['yeni', 'ikinci'], true)) $errors[] = 'Kitabın yeni mi ikinci el mi olduğunu seçin.';
+    if ($f['kind'] === 'yeni') {
+        $f['condition_text'] = BOOK_NEW_CONDITION; // yeni kitapta ikinci el kondisyonu olmaz
+    } elseif ($f['condition_text'] !== '' && !in_array($f['condition_text'], $conditions, true)) {
+        $f['condition_text'] = '';
+    }
     if ($isbn !== '') {
         $dup = db_fetch("SELECT id, store_id FROM books WHERE (isbn = ? OR REPLACE(isbn, '-', '') = ?) AND id != ?", [$isbn, str_replace('-', '', $isbn), $id]);
         if ($dup && (int)$dup['store_id'] === $store_id) {
@@ -115,12 +122,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $gallery_errors = book_save_gallery($book_id, $_FILES['extra_files'] ?? null, array_map('strval', (array)($_POST['remove_extra'] ?? [])));
         if ($gallery_errors) set_flash('warning', 'Kitap kaydedildi; bazı görseller eklenemedi: ' . implode(' ', $gallery_errors));
         // Yeni kitaptan sonra boş form açılır (kategori ve kondisyon korunur); düzenlemeden sonra listeye dönülür
-        redirect($book ? 'index.php' : 'kitap.php?kat=' . $category_id . '&kond=' . rawurlencode($f['condition_text']));
+        redirect($book ? 'index.php' : 'kitap.php?kat=' . $category_id . '&tur=' . $f['kind'] . ($f['kind'] === 'ikinci' ? '&kond=' . rawurlencode($f['condition_text']) : ''));
     }
 }
 if (!$book && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     $f['category_id'] = (int)($_GET['kat'] ?? 0);
     $f['condition_text'] = in_array($_GET['kond'] ?? '', $conditions, true) ? $_GET['kond'] : '';
+    $f['kind'] = ($_GET['tur'] ?? '') === 'yeni' ? 'yeni' : 'ikinci';
 }
 ?>
 <!DOCTYPE html>
@@ -178,10 +186,20 @@ if (!$book && $_SERVER['REQUEST_METHOD'] !== 'POST') {
                         <div class="col-md-6"><label class="form-label fw-semibold fs-7">ISBN</label><input type="text" name="isbn" class="form-control" value="<?= e($f['isbn']) ?>" maxlength="20" placeholder="Eski kitaplarda boş bırakılabilir"></div>
                     </div>
                 </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold fs-7 d-block mb-1">Kitap Türü *</label>
+                    <div class="btn-group" role="group" aria-label="Kitap türü">
+                        <input type="radio" class="btn-check" name="kind" id="kindUsed" value="ikinci" <?= $f['kind'] !== 'yeni' ? 'checked' : '' ?>>
+                        <label class="btn btn-outline-danger fw-semibold" for="kindUsed"><i class="bi bi-book-half me-1"></i>İkinci El</label>
+                        <input type="radio" class="btn-check" name="kind" id="kindNew" value="yeni" <?= $f['kind'] === 'yeni' ? 'checked' : '' ?>>
+                        <label class="btn btn-outline-success fw-semibold" for="kindNew"><i class="bi bi-stars me-1"></i>Yeni (sıfır)</label>
+                    </div>
+                    <div class="text-muted fs-8 mt-1">Yeni kitaplar dükkân sayfanızda <b>Yeni Kitaplar</b> bölümünde de görünür ve "Yeni" etiketiyle satılır.</div>
+                </div>
                 <div class="col-md-3"><label class="form-label fw-semibold fs-7">Satış Fiyatı (TL) *</label><input type="number" name="price" class="form-control" value="<?= e($f['price']) ?>" step="0.01" min="0.01" required></div>
                 <div class="col-md-3"><label class="form-label fw-semibold fs-7">Eski Fiyat (TL)</label><input type="number" name="old_price" class="form-control" value="<?= e($f['old_price']) ?>" step="0.01" min="0" placeholder="İndirim varsa"></div>
                 <div class="col-md-3"><label class="form-label fw-semibold fs-7">Stok *</label><input type="number" name="stock" class="form-control" value="<?= e($f['stock']) ?>" min="0" required></div>
-                <div class="col-md-3">
+                <div class="col-md-3" id="condBox" <?= $f['kind'] === 'yeni' ? 'hidden' : '' ?>>
                     <label class="form-label fw-semibold fs-7">Kondisyon</label>
                     <select name="condition_text" class="form-select">
                         <option value="">-- Seçiniz --</option>
@@ -209,13 +227,21 @@ if (!$book && $_SERVER['REQUEST_METHOD'] !== 'POST') {
                 </div>
             </div>
         </form>
-        <div class="mt-4"><?= condition_guide_html($f['condition_text']) ?></div>
+        <div class="mt-4" id="condGuide" <?= $f['kind'] === 'yeni' ? 'hidden' : '' ?>><?= condition_guide_html($f['condition_text']) ?></div>
     </main>
     <?php if (!$book): // ISBN yardımcısı yalnızca yeni kitap eklerken: barkod, ISBN ile doldurma, fotoğraftan tanıma ?>
     <script>window.ISBN_HELPER_CONFIG = { mode: 'store', textFields: { author: 'author', publisher: 'publisher' }, fillCover: true };</script>
     <script src="../admin/isbn_helper/isbn-helper.js?v=9" defer></script>
     <?php endif; ?>
     <script>
+        // Yeni kitapta kondisyon seçimi ve kondisyon rehberi gizlenir (sunucu "Yeni" yazar)
+        document.querySelectorAll('input[name="kind"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                var isNew = document.getElementById('kindNew').checked;
+                document.getElementById('condBox').hidden = isNew;
+                document.getElementById('condGuide').hidden = isNew;
+            });
+        });
         document.getElementById('coverFile').addEventListener('change', function () {
             if (this.files[0]) document.getElementById('coverPreview').src = URL.createObjectURL(this.files[0]);
         });

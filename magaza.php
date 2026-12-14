@@ -22,6 +22,8 @@ if ($store) {
     $cat_id = isset($_GET['cat']) ? (int)$_GET['cat'] : 0;
     $query  = (is_string($_GET['q'] ?? null) ? sanitize($_GET['q']) : '');
     $sort   = sanitize($_GET['sort'] ?? 'newest');
+    // Kitap türü bölümü: 'yeni' = yeni (sıfır) kitaplar, 'ikinci' = ikinci el; boş = hepsi
+    $kind   = in_array($_GET['tur'] ?? '', ['yeni', 'ikinci'], true) ? $_GET['tur'] : '';
 
     $where  = ["b.is_active = 1", "b.store_id = ?"];
     $params = [$sid];
@@ -29,6 +31,12 @@ if ($store) {
     if ($cat_id > 0) {
         $where[]  = "b.category_id = ?";
         $params[] = $cat_id;
+    }
+
+    if ($kind === 'yeni') {
+        $where[] = book_new_sql('b');
+    } elseif ($kind === 'ikinci') {
+        $where[] = "(b.condition_text IS NULL OR NOT " . book_new_sql('b') . ")";
     }
 
     if ($query !== '') {
@@ -76,6 +84,20 @@ if ($store) {
                                       WHERE b.store_id = ? AND b.is_active = 1 
                                       GROUP BY c.id, c.name 
                                       ORDER BY book_cnt DESC, c.name ASC", [$sid]);
+    // Yeni / ikinci el kitap sayıları (yeni kitabı olan dükkânda kenar çubuğunda bölüm olarak gösterilir)
+    // Seçili kategori varsa sayılar o kategoriye göredir (bölüm bağlantısı kategoriyi korur)
+    $kind_counts = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN " . book_new_sql('b') . " THEN 1 ELSE 0 END) AS yeni
+                             FROM books b WHERE b.store_id = ? AND b.is_active = 1" . ($cat_id > 0 ? " AND b.category_id = ?" : ''),
+                            $cat_id > 0 ? [$sid, $cat_id] : [$sid]);
+    // Kategoride yeni kitap yoksa bölüm yine dükkân geneline göre gösterilir (kategorisiz bağlantıyla)
+    $kind_cat = $cat_id;
+    if ($cat_id > 0 && (int)($kind_counts['yeni'] ?? 0) === 0) {
+        $kind_counts = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN " . book_new_sql('b') . " THEN 1 ELSE 0 END) AS yeni
+                                 FROM books b WHERE b.store_id = ? AND b.is_active = 1", [$sid]);
+        $kind_cat = 0;
+    }
+    $new_count  = (int)($kind_counts['yeni'] ?? 0);
+    $used_count = (int)($kind_counts['total'] ?? 0) - $new_count;
 } else {
     $all_stores = db_fetch_all("SELECT s.*, (SELECT COUNT(*) FROM books b WHERE b.store_id = s.id AND b.is_active = 1) as book_count 
                                 FROM stores s 
@@ -92,7 +114,7 @@ track_view('store', null, $store['id'] ?? null);
     <?php
     if ($store) {
         $m_head = ['title' => seo_title($store['name'] . ' - Sahaf'), 'description' => seo_description(trim(($store['description'] ?: $store['name'] . ' sahaf kitapları') . ($store['city'] ? ', ' . $store['city'] : '') . '. İkinci el ve nadir kitaplar Kitapların Efendisi\'nde.')), 'canonical' => 'magaza.php?s=' . rawurlencode($store['slug']) . ((int)($_GET['page'] ?? 1) > 1 ? '&page=' . (int)$_GET['page'] : '')];
-        if (($_GET['q'] ?? '') !== '' || !empty($_GET['cat']) || !empty($_GET['sort'])) $m_head['robots'] = 'noindex,follow';
+        if (($_GET['q'] ?? '') !== '' || !empty($_GET['cat']) || !empty($_GET['sort']) || !empty($_GET['tur'])) $m_head['robots'] = 'noindex,follow';
         $m_head['jsonld'] = [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', 'magaza.php'], [$store['name'], null]])];
     } else {
         $m_head = ['title' => seo_title('Alt Dükkanlar & Sahaflar'), 'description' => seo_description('Kitapların Efendisi\'ndeki sahaflar: ikinci el, nadir ve eski basım kitaplar tek adreste. Sahaf vitrinlerini keşfedin.'), 'canonical' => 'magaza.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', null]])]];
@@ -214,6 +236,9 @@ track_view('store', null, $store['id'] ?? null);
                             <?php if ($cat_id > 0): ?>
                                 <input type="hidden" name="cat" value="<?= $cat_id ?>">
                             <?php endif; ?>
+                            <?php if ($kind !== ''): ?>
+                                <input type="hidden" name="tur" value="<?= e($kind) ?>">
+                            <?php endif; ?>
                             <div class="mb-2">
                                 <label class="form-label fs-7 fw-semibold">Bu Dükkanda Ara</label>
                                 <input type="text" name="q" class="form-control" value="<?= e($query) ?>" placeholder="Kitap, yazar, yayınevi...">
@@ -228,16 +253,34 @@ track_view('store', null, $store['id'] ?? null);
                                 </select>
                             </div>
                             <button type="submit" class="btn btn-danger w-100 btn-sm font-semibold">Uygula</button>
-                            <?php if ($query !== '' || $cat_id > 0 || $sort !== 'newest'): ?>
+                            <?php if ($query !== '' || $cat_id > 0 || $sort !== 'newest' || $kind !== ''): ?>
                                 <a href="magaza.php?s=<?= urlencode($store['slug']) ?>" class="btn btn-outline-secondary w-100 btn-sm mt-2">Filtreyi Temizle</a>
                             <?php endif; ?>
                         </form>
+
+                        <?php if ($new_count > 0): $kind_url = function ($k) use ($store, $kind_cat, $query, $sort) { return 'magaza.php?' . http_build_query(array_filter(['s' => $store['slug'], 'tur' => $k, 'cat' => $kind_cat ?: null, 'q' => $query !== '' ? $query : null, 'sort' => $sort !== 'newest' ? $sort : null])); }; ?>
+                            <div class="mb-4">
+                                <h6 class="fw-bold fs-7 text-uppercase text-secondary mb-2">Kitap Türü</h6>
+                                <div class="list-group list-group-flush fs-7">
+                                    <a href="<?= e($kind_url('yeni')) ?>" class="list-group-item px-0 py-1.5 border-0 d-flex justify-content-between align-items-center text-decoration-none <?= $kind === 'yeni' ? 'fw-bold text-success' : 'text-dark' ?>">
+                                        <span><i class="bi bi-stars text-success me-1"></i>Yeni Kitaplar</span>
+                                        <span class="badge bg-success"><?= $new_count ?></span>
+                                    </a>
+                                    <?php if ($used_count > 0): ?>
+                                        <a href="<?= e($kind_url('ikinci')) ?>" class="list-group-item px-0 py-1.5 border-0 d-flex justify-content-between align-items-center text-decoration-none <?= $kind === 'ikinci' ? 'fw-bold text-danger' : 'text-secondary' ?>">
+                                            <span><i class="bi bi-book-half me-1"></i>İkinci El Kitaplar</span>
+                                            <span class="badge bg-light text-dark border"><?= $used_count ?></span>
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
 
                         <?php if (!empty($store_categories)): ?>
                             <div>
                                 <h6 class="fw-bold fs-7 text-uppercase text-secondary mb-2">Dükkan Kategorileri</h6>
                                 <div class="list-group list-group-flush fs-7" style="max-height: 360px; overflow-y: auto;">
-                                    <a href="magaza.php?s=<?= urlencode($store['slug']) ?>" class="list-group-item px-0 py-1.5 border-0 d-flex justify-content-between align-items-center text-decoration-none <?= $cat_id === 0 ? 'fw-bold text-danger' : 'text-dark' ?>">
+                                    <a href="magaza.php?s=<?= urlencode($store['slug']) ?>" class="list-group-item px-0 py-1.5 border-0 d-flex justify-content-between align-items-center text-decoration-none <?= $cat_id === 0 && $kind === '' ? 'fw-bold text-danger' : 'text-dark' ?>">
                                         <span>Tüm Eserler</span>
                                     </a>
                                     <?php foreach ($store_categories as $sc_cat): ?>
@@ -255,7 +298,7 @@ track_view('store', null, $store['id'] ?? null);
                 <div class="col-lg-9 col-xl-10">
                     <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
                         <h4 class="fw-extrabold text-dark mb-0">
-                            <?= e($store['name']) ?> Vitrin Ürünleri
+                            <?= e($store['name']) ?> <?= $kind === 'yeni' ? 'Yeni Kitaplar' : ($kind === 'ikinci' ? 'İkinci El Kitaplar' : 'Vitrin Ürünleri') ?>
                             <?php if ($query !== ''): ?>
                                 <small class="text-muted fs-6">("<?= e($query) ?>" araması)</small>
                             <?php endif; ?>
