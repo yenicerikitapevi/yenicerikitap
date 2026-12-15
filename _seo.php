@@ -161,7 +161,13 @@ function seo_title($main, $secondary = '') {
     if (mb_strlen($main . $suffix, 'UTF-8') <= $max) {
         return $main . $suffix;
     }
-    return rtrim(mb_substr($main, 0, $max - mb_strlen($suffix, 'UTF-8') - 1, 'UTF-8')) . '…' . $suffix;
+    $cut = mb_substr($main, 0, $max - mb_strlen($suffix, 'UTF-8') - 1, 'UTF-8');
+    // Kelimenin ortasında kesme: son boşluğa kadar geri git (çok kısa kalmayacaksa)
+    if (mb_substr($main, mb_strlen($cut, 'UTF-8'), 1, 'UTF-8') !== ' ') {
+        $sp = mb_strrpos($cut, ' ', 0, 'UTF-8');
+        if ($sp !== false && $sp >= 20) $cut = mb_substr($cut, 0, $sp, 'UTF-8');
+    }
+    return rtrim($cut, " -–—,:;|") . '…' . $suffix;
 }
 
 /** Açıklamayı 140–160 karaktere getir: uzunsa kelime sınırında kesilir, kısaysa sığan tamamlayıcı cümleler eklenir */

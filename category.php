@@ -46,6 +46,25 @@ $seller = in_array($_GET['satici'] ?? '', ['yeniceri', 'sahaf'], true) ? $_GET['
 if ($seller === 'yeniceri') $where[] = "b.store_id IS NULL";
 if ($seller === 'sahaf') $where[] = "b.store_id IS NOT NULL";
 
+// Sıralama: boş = önerilen (önce Kitapların Efendisi, sonra sahaflar; en yeni önce)
+$sort_options = [
+    ''             => 'Önerilen',
+    'yeni'         => 'En yeni eklenen',
+    'fiyat-artan'  => 'Fiyat (artan)',
+    'fiyat-azalan' => 'Fiyat (azalan)',
+    'indirim'      => 'İndirim oranı',
+    'ad'           => 'Kitap adı (A-Z)',
+];
+$sort = is_string($_GET['sirala'] ?? null) && isset($sort_options[$_GET['sirala']]) ? $_GET['sirala'] : '';
+$order_sql = [
+    ''             => ($seller === '' ? "(b.store_id IS NULL) DESC, " : '') . "b.id DESC",
+    'yeni'         => "b.id DESC",
+    'fiyat-artan'  => "b.price ASC, b.id DESC",
+    'fiyat-azalan' => "b.price DESC, b.id DESC",
+    'indirim'      => "CASE WHEN b.old_price > b.price AND b.old_price > 0 THEN (b.old_price - b.price) * 1.0 / b.old_price ELSE 0 END DESC, b.id DESC",
+    'ad'           => "b.title ASC, b.id DESC",
+][$sort];
+
 if ($cat_id > 0) {
     // Alt kategorilerin kitapları da listelenir (ör. Edebiyat sayfasında Roman, Şiir...)
     $cat_ids = category_with_children_ids($cat_id);
@@ -82,7 +101,7 @@ $books = db_fetch_all("SELECT b.*, a.name as author_name, p.name as publisher_na
                        LEFT JOIN categories c ON b.category_id = c.id 
                        LEFT JOIN stores s ON b.store_id = s.id 
                        WHERE {$where_sql} 
-                       ORDER BY " . ($seller === '' ? "(b.store_id IS NULL) DESC, " : '') . "b.id DESC 
+                       ORDER BY {$order_sql}
                        LIMIT {$per_page} OFFSET {$offset}", $params);
 // Satıcı düğmelerinde sonuç sayıları; 'Tümü'nde önce Kitapların Efendisi kitapları, sonra sahaflar (ayrı başlıkla)
 $seller_counts = ['' => $total_books];
@@ -116,6 +135,7 @@ track_view('category');
         $crumbs = [['Ana Sayfa', ''], ['Tüm Kitaplar', null]];
     }
     if ($category && $page > 1) $head['title'] = seo_title($category['name'] . ' Kitapları - Sayfa ' . $page);
+    if ($sort !== '') $head['robots'] = 'noindex,follow'; // sıralanmış kopyalar dizine girmez (kanonik sırasız sayfa)
     $page_base = $query !== '' ? null : ($category ? category_path($category) : 'category.php');
     if ($page_base !== null) {
         if ($page > 1) $head['prev'] = $page_base . ($page > 2 ? '?page=' . ($page - 1) : '');
@@ -177,6 +197,8 @@ track_view('category');
                 $seller_params = $_GET;
                 unset($seller_params['page'], $seller_params['slug'], $seller_params['id'], $seller_params['satici']);
                 $seller_path = $category && $query === '' ? category_path($category) : 'category.php';
+                // Kategori içinde arama: category.php?id=..&q=.. — kategori kimliği korunmalı
+                if ($category && $query !== '') $seller_params = ['id' => (string)(int)$category['id']] + $seller_params;
                 $seller_url = function ($v) use ($seller_params, $seller_path) {
                     if ($v !== '') $seller_params['satici'] = $v;
                     return $seller_path . ($seller_params ? '?' . http_build_query($seller_params) : '');
@@ -190,10 +212,24 @@ track_view('category');
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
-                <div class="d-flex flex-wrap gap-2 mb-4 fs-7" role="group" aria-label="Satıcı">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                <div class="d-flex flex-wrap gap-2 fs-7" role="group" aria-label="Satıcı">
                     <?php foreach (['' => ['Tümü', 'bi-grid'], 'yeniceri' => ['Kitapların Efendisi', 'bi-book'], 'sahaf' => ['Sahaflar (İkinci El)', 'bi-shop']] as $sv => [$sl, $si]): ?>
                         <a href="<?= e($seller_url($sv)) ?>" rel="nofollow" class="btn btn-sm rounded-pill px-3 <?= $seller === $sv ? 'btn-danger' : 'btn-outline-secondary' ?>"><i class="bi <?= $si ?> me-1"></i><?= $sl ?><?= isset($seller_counts[$sv]) ? ' <span class="opacity-75">(' . $seller_counts[$sv] . ')</span>' : '' ?></a>
                     <?php endforeach; ?>
+                </div>
+                <?php // Sıralama: seçilince form gönderilir; arama, satıcı ve tür korunur, sayfa başa döner ?>
+                <form method="GET" action="<?= e($seller_path) ?>" class="d-flex align-items-center gap-2">
+                    <?php foreach ($seller_params as $sk => $sv) { if ($sk === 'sirala' || !is_string($sv)) continue; echo '<input type="hidden" name="' . e($sk) . '" value="' . e($sv) . '">'; } ?>
+                    <?php if ($seller !== ''): ?><input type="hidden" name="satici" value="<?= e($seller) ?>"><?php endif; ?>
+                    <label for="catSort" class="fs-7 text-secondary text-nowrap mb-0"><i class="bi bi-sort-down me-1"></i>Sırala:</label>
+                    <select id="catSort" name="sirala" class="form-select form-select-sm" style="min-width: 170px;" onchange="this.form.submit()">
+                        <?php foreach ($sort_options as $sk => $sl): ?>
+                            <option value="<?= e($sk) ?>" <?= $sort === $sk ? 'selected' : '' ?>><?= e($sl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <noscript><button class="btn btn-sm btn-outline-secondary">Uygula</button></noscript>
+                </form>
                 </div>
                 <?php if ($category && trim((string)$category['description']) !== '' && $page === 1 && $query === ''): ?>
                     <div class="bg-white border rounded-4 p-4 mb-4 fs-7 text-secondary category-intro">
@@ -214,7 +250,7 @@ track_view('category');
                     <div class="row g-3 row-cols-2 row-cols-sm-3 row-cols-lg-4 row-cols-xl-6">
                         <?php $grp_prev = null; foreach ($books as $b): ?>
                             <?php $grp = empty($b['store_id']) ? 'y' : 's';
-                            if ($seller === '' && $grp !== $grp_prev && ($grp_prev !== null || ($seller_counts['yeniceri'] ?? 0) > 0) && ($seller_counts['sahaf'] ?? 0) > 0): ?>
+                            if ($seller === '' && $sort === '' && $grp !== $grp_prev && ($grp_prev !== null || ($seller_counts['yeniceri'] ?? 0) > 0) && ($seller_counts['sahaf'] ?? 0) > 0): ?>
                                 <div class="w-100 pt-2"><div class="fw-bold fs-7 text-secondary border-bottom pb-1"><i class="bi <?= $grp === 'y' ? 'bi-book' : 'bi-shop' ?> text-danger me-1"></i><?= $grp === 'y' ? 'Kitapların Efendisi' : 'Sahaflar (İkinci El)' ?></div></div>
                             <?php endif; $grp_prev = $grp; ?>
                             <div class="col">
@@ -228,6 +264,7 @@ track_view('category');
                         $base_params = $_GET;
                         unset($base_params['page'], $base_params['slug'], $base_params['id']);
                         $page_path = $category && $query === '' ? category_path($category) : 'category.php';
+                        if ($category && $query !== '') $base_params = ['id' => (string)(int)$category['id']] + $base_params;
                         $build_page_url = function($p_num) use ($base_params, $page_path) {
                             if ($p_num > 1) $base_params['page'] = $p_num;
                             return $page_path . ($base_params ? '?' . http_build_query($base_params) : '');
@@ -235,9 +272,12 @@ track_view('category');
                         ?>
                         <nav aria-label="Sayfalama" class="mt-4 pt-3">
                             <ul class="pagination justify-content-center flex-wrap gap-1">
-                                <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                                    <a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page - 1)) ?>">&laquo; Önceki</a>
-                                </li>
+                                <?php // İlk sayfada "Önceki", son sayfada "Sonraki" bağlantı değil (aynı sayfaya giden bağlantı olmasın) ?>
+                                <?php if ($page > 1): ?>
+                                    <li class="page-item"><a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page - 1)) ?>" rel="prev">&laquo; Önceki</a></li>
+                                <?php else: ?>
+                                    <li class="page-item disabled"><span class="page-link rounded-3">&laquo; Önceki</span></li>
+                                <?php endif; ?>
                                 <?php
                                 $start_p = max(1, $page - 3);
                                 $end_p = min($total_pages, $page + 3);
@@ -256,9 +296,11 @@ track_view('category');
                                     echo '<li class="page-item"><a class="page-link rounded-3 text-dark" href="' . e($build_page_url($total_pages)) . '">' . $total_pages . '</a></li>';
                                 }
                                 ?>
-                                <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                                    <a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page + 1)) ?>">Sonraki &raquo;</a>
-                                </li>
+                                <?php if ($page < $total_pages): ?>
+                                    <li class="page-item"><a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page + 1)) ?>" rel="next">Sonraki &raquo;</a></li>
+                                <?php else: ?>
+                                    <li class="page-item disabled"><span class="page-link rounded-3">Sonraki &raquo;</span></li>
+                                <?php endif; ?>
                             </ul>
                         </nav>
                     <?php endif; ?>

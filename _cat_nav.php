@@ -46,7 +46,7 @@ $nav_active = isset($nav_active) ? (string)$nav_active : '';
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <div class="text-muted fs-7 cat-mega-empty d-none">Eşleşen kategori yok.</div>
+                    <div class="text-muted fs-7 cat-mega-empty d-none" aria-live="polite"></div>
                 </div>
             </div>
             <script>
@@ -63,6 +63,8 @@ $nav_active = isset($nav_active) ? (string)$nav_active : '';
                         a.classList.toggle('d-none', !ok);
                         if (ok) shown++;
                     });
+                    // Metin yalnızca gerçekten sonuç yokken eklenir; sayfa kaynağında görünmez
+                    empty.textContent = shown > 0 ? '' : 'Eşleşen kategori yok.';
                     empty.classList.toggle('d-none', shown > 0);
                 });
                 box.addEventListener('shown.bs.dropdown', function () { input.focus(); });

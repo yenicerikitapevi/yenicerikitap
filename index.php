@@ -356,8 +356,9 @@ track_view('home');
                 </div>
             </div>
 
-            <div class="pt-4 text-center fs-7 opacity-50">
-                &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır. Uçtan uca saf PHP e-ticaret platformu.
+            <?php include __DIR__ . '/_pay_badges.php'; ?>
+            <div class="pt-3 text-center fs-7 opacity-50">
+                &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır.
             </div>
         </div>
     </footer>
