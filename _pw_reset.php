@@ -29,27 +29,40 @@ function pw_reset_rate_ok(int $max = 5): bool {
     return true;
 }
 
-/** Kullanıcı adı ya da e-postayla hesabı bulur, uygunsa bağlantı gönderir. Sonuç dışarıya söylenmez. */
+/**
+ * Kullanıcı adı ya da e-postayla hesabı bulur, uygunsa bağlantı gönderir. Sonuç dışarıya söylenmez.
+ * Bir firma aynı e-postayla birden çok dükkân açabilir: e-posta birden çok dükkânla eşleşirse her dükkâna ayrı
+ * bağlantı gider (e-postada dükkân adı ve kullanıcı adı yazar). Kullanıcı adı yazılırsa yalnızca o dükkân.
+ */
 function pw_reset_request(string $kind, string $ident): void {
     $k = PW_RESET_KINDS[$kind];
     $ident = mb_strtolower(trim($ident), 'UTF-8');
     if ($ident === '') return;
-    $acct = $kind === 'store'
-        ? db_fetch("SELECT * FROM stores WHERE (LOWER(username) = ? OR LOWER(email) = ?) AND {$k['where']} ORDER BY id LIMIT 1", [$ident, $ident])
-        : db_fetch("SELECT * FROM users WHERE LOWER(email) = ? AND {$k['where']} LIMIT 1", [$ident]);
-    if (!$acct || !filter_var((string)($acct['email'] ?? ''), FILTER_VALIDATE_EMAIL)) return;
+    if ($kind === 'store') {
+        $by_user = db_fetch("SELECT * FROM stores WHERE LOWER(username) = ? AND {$k['where']} LIMIT 1", [$ident]);
+        $accts = $by_user ? [$by_user] : db_fetch_all("SELECT * FROM stores WHERE LOWER(email) = ? AND {$k['where']} ORDER BY id LIMIT 5", [$ident]);
+    } else {
+        $accts = db_fetch_all("SELECT * FROM users WHERE LOWER(email) = ? AND {$k['where']} LIMIT 1", [$ident]);
+    }
+    foreach ($accts as $acct) pw_reset_send($kind, $acct);
+}
+
+/** Tek hesaba şifre yenileme bağlantısı gönderir (10 dakikada en çok bir kez) */
+function pw_reset_send(string $kind, array $acct): void {
+    $k = PW_RESET_KINDS[$kind];
+    if (!filter_var((string)($acct['email'] ?? ''), FILTER_VALIDATE_EMAIL)) return;
     // Aynı hesaba 10 dakikada bir: önceki bağlantı 50 dakikadan fazla geçerliyse yeni e-posta gönderilmez
     if (!empty($acct['reset_expires']) && strtotime((string)$acct['reset_expires']) > time() + 3600 - 600) return;
     $raw = bin2hex(random_bytes(24));
     db_query("UPDATE {$k['table']} SET reset_token_hash = ?, reset_expires = ? WHERE id = ?", [hash('sha256', $raw), date('Y-m-d H:i:s', time() + 3600), (int)$acct['id']]);
     $url = abs_url($k['page'] . '?t=' . $raw);
     $name = (string)($acct['contact_name'] ?? '') ?: (string)$acct['name'];
-    $who = $kind === 'store' ? ' (kullanıcı adınız: <b>' . e($acct['username']) . '</b>)' : '';
+    $who = $kind === 'store' ? ' (dükkân: <b>' . e($acct['name']) . '</b>, kullanıcı adınız: <b>' . e($acct['username']) . '</b>)' : '';
     $html = mail_layout('Şifre yenileme', '<p>Merhaba ' . e($name) . ',</p><p>Kitapların Efendisi ' . e($k['label']) . ' şifrenizi yenilemek için aşağıdaki düğmeye tıklayın' . $who . '. Bağlantı 1 saat geçerlidir ve bir kez kullanılabilir.</p>'
         . mail_button($url, 'Yeni Şifre Belirle') . '<p style="color:#888;font-size:13px">Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.</p>');
     $text = "Merhaba {$name},\n\n{$k['label']} şifrenizi yenilemek için (1 saat geçerli): {$url}\n"
-        . ($kind === 'store' ? "Kullanıcı adınız: {$acct['username']}\n" : '') . "\nBu isteği siz yapmadıysanız dikkate almayın.";
-    send_mail($acct['email'], 'Kitapların Efendisi - Şifre yenileme', $html, $text, 'hesap');
+        . ($kind === 'store' ? "Dükkân: {$acct['name']}\nKullanıcı adınız: {$acct['username']}\n" : '') . "\nBu isteği siz yapmadıysanız dikkate almayın.";
+    send_mail($acct['email'], 'Kitapların Efendisi - Şifre yenileme' . ($kind === 'store' ? ' (' . $acct['name'] . ')' : ''), $html, $text, 'hesap');
     log_action('Şifre Yenileme İstendi', $kind === 'store' ? 'Stores' : 'Auth', $acct['id'], $k['label'] . ' şifre yenileme bağlantısı e-postayla gönderildi.');
 }
 
