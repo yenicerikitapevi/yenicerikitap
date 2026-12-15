@@ -27,6 +27,10 @@ $t = seo_title('Osmanlı İmparatorluğunda Gündelik Hayat ve Kültürel Dönü
 $main = mb_substr($t, 0, mb_strpos($t, '…'));
 check(mb_strlen($t) <= 60 && str_ends_with($t, '| ' . SEO_BRAND), 'seo_title 60 karakteri aşmaz: ' . $t);
 check(str_contains('Osmanlı İmparatorluğunda Gündelik Hayat ve Kültürel Dönüşümler Üzerine ', $main . ' '), 'seo_title kelime sınırında keser: "' . $main . '"');
+$ru = seo_title('Толковый словарь и новый мир: Энциклопедический справочник');
+$fr = seo_title('Dictionnaire de la langue française À Ó Encyclopédique complète');
+check(mb_check_encoding($ru, 'UTF-8') && mb_check_encoding($fr, 'UTF-8'), 'seo_title çok baytlı harfleri bozmaz');
+check(str_starts_with(seo_title(str_repeat('—', 70)), '—'), 'seo_title yalnızca tirelerden oluşan başlıkta boş kalmaz');
 check(seo_title('Kısa Başlık') === 'Kısa Başlık | ' . SEO_BRAND, 'kısa başlık olduğu gibi');
 
 // Veri: bir kategori, fiyat ve indirimleri farklı kitaplar
@@ -40,7 +44,11 @@ $mk = function ($title, $price, $old) use ($cat) {
 $mk('Bravo Kitap', 50, null);
 $mk('Alfa Kitap', 200, 250);    // %20 indirim
 $mk('Charlie Kitap', 120, 240); // %50 indirim
-for ($i = 0; $i < 40; $i++) $mk('Dolgu ' . $i, 300 + $i, null);
+$mk('Şeker Portakalı', 60, null);
+$mk('Zaman Kitap', 61, null);
+$mk('çiçek Kitap', 62, null);
+$mk('Cem Kitap', 63, null);
+for ($i = 0; $i < 40; $i++) $mk('Zz Dolgu ' . $i, 300 + $i, null);
 db_query("INSERT OR REPLACE INTO settings (setting_key, setting_value) VALUES ('shipping_options', ?)", [json_encode([['carrier' => 'ptt', 'price' => 100]])]);
 db_query("INSERT OR REPLACE INTO settings (setting_key, setting_value) VALUES ('shipping_free_limit', '750')");
 
@@ -87,6 +95,10 @@ try {
     check(preg_match('/<span class="page-link[^"]*">&laquo; Önceki<\/span>/', $r['body']) && str_contains($r['body'], 'sirala=fiyat-artan&amp;page=2" rel="next"'), 'ilk sayfada Önceki bağlantı değil; Sonraki sıralamayı korur');
     $r = req($j, '/category.php?slug=test-siralama&sirala=indirim');
     check(str_starts_with($order($r['body']), 'Charlie,Alfa'), 'indirim oranı: Charlie (%50), Alfa (%20)');
+    $r = req($j, '/category.php?slug=test-siralama&sirala=ad');
+    preg_match_all('/(Şeker Portakalı|Zaman Kitap|çiçek Kitap|Cem Kitap)/u', $r['body'], $m);
+    $tro = implode(',', array_values(array_unique($m[1])));
+    check($tro === 'Cem Kitap,çiçek Kitap,Şeker Portakalı,Zaman Kitap', 'A-Z Türkçe alfabeye göre: ' . $tro);
     $r = req($j, '/category.php?slug=test-siralama&sirala=ad&page=2');
     check(preg_match('/<span class="page-link[^"]*">Sonraki &raquo;<\/span>/', $r['body']) && str_contains($r['body'], 'rel="prev"'), 'son sayfada Sonraki bağlantı değil');
     $r = req($j, '/category.php?slug=test-siralama&sirala=gecersiz');

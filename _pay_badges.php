@@ -5,7 +5,7 @@
  */
 $pb_card = function_exists('paytr_enabled') && paytr_enabled();
 ?>
-<div class="pay-badges d-flex flex-wrap justify-content-center align-items-center gap-2 pt-4" aria-label="Ödeme yöntemleri">
+<div class="pay-badges d-flex flex-wrap justify-content-center align-items-center gap-2 pt-4" role="group" aria-label="Ödeme yöntemleri">
     <span class="pay-badge"><i class="bi bi-shield-lock-fill me-1"></i>256-bit SSL</span>
     <?php if ($pb_card): ?>
         <span class="pay-badge pay-visa" title="Visa">VISA</span>

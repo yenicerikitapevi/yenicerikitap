@@ -47,6 +47,13 @@ if ($seller === 'yeniceri') $where[] = "b.store_id IS NULL";
 if ($seller === 'sahaf') $where[] = "b.store_id IS NOT NULL";
 
 // Sıralama: boş = önerilen (önce Kitapların Efendisi, sonra sahaflar; en yeni önce)
+/** Türkçe alfabeye göre sıralama anahtarı (ç c'den, ğ g'den, ı h'den, ö o'dan, ş s'den, ü u'dan sonra; büyük/küçük harf ayrımsız) */
+function tr_sort_sql($col) {
+    $map = ['İ' => 'i', 'I' => 'h~', 'ı' => 'h~', 'Ç' => 'c~', 'ç' => 'c~', 'Ğ' => 'g~', 'ğ' => 'g~', 'Ö' => 'o~', 'ö' => 'o~', 'Ş' => 's~', 'ş' => 's~', 'Ü' => 'u~', 'ü' => 'u~'];
+    $sql = $col;
+    foreach ($map as $from => $to) $sql = "REPLACE({$sql}, '{$from}', '{$to}')";
+    return "LOWER({$sql})";
+}
 $sort_options = [
     ''             => 'Önerilen',
     'yeni'         => 'En yeni eklenen',
@@ -62,7 +69,7 @@ $order_sql = [
     'fiyat-artan'  => "b.price ASC, b.id DESC",
     'fiyat-azalan' => "b.price DESC, b.id DESC",
     'indirim'      => "CASE WHEN b.old_price > b.price AND b.old_price > 0 THEN (b.old_price - b.price) * 1.0 / b.old_price ELSE 0 END DESC, b.id DESC",
-    'ad'           => "b.title ASC, b.id DESC",
+    'ad'           => tr_sort_sql('b.title') . " ASC, b.id DESC",
 ][$sort];
 
 if ($cat_id > 0) {

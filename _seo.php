@@ -167,7 +167,10 @@ function seo_title($main, $secondary = '') {
         $sp = mb_strrpos($cut, ' ', 0, 'UTF-8');
         if ($sp !== false && $sp >= 20) $cut = mb_substr($cut, 0, $sp, 'UTF-8');
     }
-    return rtrim($cut, " -–—,:;|") . '…' . $suffix;
+    // Karakter (bayt değil) bazında kırp: rtrim çok baytlı harfleri bozabiliyordu
+    $trimmed = preg_replace('/[\s\-–—,:;|]+$/u', '', $cut);
+    if ($trimmed === null || $trimmed === '') $trimmed = $cut;
+    return $trimmed . '…' . $suffix;
 }
 
 /** Açıklamayı 140–160 karaktere getir: uzunsa kelime sınırında kesilir, kısaysa sığan tamamlayıcı cümleler eklenir */
