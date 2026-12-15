@@ -393,7 +393,13 @@ if ($pw_notice_stores): ?>
                         </div>
                         <div class="row g-2 fs-7">
                             <div class="col-md-4"><span class="text-muted">Firma türü:</span> <?= e($company_type_labels[$a['company_type'] ?? ''] ?? '-') ?></div>
-                            <div class="col-md-4"><span class="text-muted">Vergi dairesi / no:</span> <?= e($a['tax_office'] ?? '-') ?> / <code><?= e($a['tax_number'] ?? '-') ?></code></div>
+                            <div class="col-md-4"><span class="text-muted">Vergi dairesi / no:</span> <?= e($a['tax_office'] ?? '-') ?> / <code><?= e($a['tax_number'] ?? '-') ?></code>
+                                <?php // Aynı vergi / TC numarasıyla başka dükkân varsa bilgi (aynı firmanın ikinci dükkânı olabilir)
+                                $same_tax = trim((string)($a['tax_number'] ?? '')) !== '' ? array_values(array_filter($stores_list, fn($o) => (int)$o['id'] !== (int)$a['id'] && (string)($o['tax_number'] ?? '') === (string)$a['tax_number'])) : [];
+                                if ($same_tax): ?>
+                                    <div class="text-warning-emphasis fs-8 mt-1"><i class="bi bi-info-circle me-1"></i>Bu numarayla başka dükkân da var: <?= e(implode(', ', array_map(fn($o) => $o['name'] . (($o['approval_status'] ?? 'approved') === 'pending' ? ' (bekliyor)' : ''), $same_tax))) ?></div>
+                                <?php endif; ?>
+                            </div>
                             <div class="col-md-4"><span class="text-muted">Yetkili:</span> <?= e($a['contact_name'] ?? '-') ?></div>
                             <div class="col-md-4"><span class="text-muted">Telefon:</span> <?= e($a['phone'] ?? '-') ?></div>
                             <div class="col-md-4"><span class="text-muted">E-posta:</span> <?= e($a['email'] ?? '-') ?></div>

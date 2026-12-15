@@ -112,8 +112,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($password !== $password2)                      $errors[] = 'Şifreler birbiriyle aynı değil.';
     if (empty($_POST['accept_terms']))                 $errors[] = 'KVKK aydınlatma metnini ve bilgilerin doğruluğu beyanını onaylayın.';
 
-    if (empty($errors) && db_fetch("SELECT id FROM stores WHERE tax_number = ? AND approval_status IN ('pending', 'approved')", [$f['tax_number']])) {
-        $errors[] = 'Bu vergi / TC kimlik numarasıyla kayıtlı bir dükkân veya bekleyen bir başvuru zaten var.';
+    // Aynı vergi / TC kimlik numarasıyla birden çok dükkân açılabilir (bir firmanın birkaç sahafı olabilir).
+    // Yalnızca aynı numara + aynı dükkân adıyla bekleyen başvuru (formun iki kez gönderilmesi) engellenir;
+    // yönetici onay ekranında aynı numaralı diğer dükkânları görür.
+    $same_name = function ($a, $b) { return tr_lower(preg_replace('/\s+/u', ' ', trim((string)$a))) === tr_lower(preg_replace('/\s+/u', ' ', trim((string)$b))); };
+    $dup_pending = empty($errors) ? array_filter(db_fetch_all("SELECT name FROM stores WHERE tax_number = ? AND approval_status = 'pending'", [$f['tax_number']]),
+        function ($row) use ($same_name, $f) { return $same_name($row['name'], $f['name']); }) : [];
+    if ($dup_pending) {
+        $errors[] = 'Bu dükkân adıyla ve bu vergi / TC kimlik numarasıyla bekleyen bir başvurunuz zaten var; onaylanınca e-postayla bilgilendirileceksiniz.';
     }
 
     if (empty($errors)) {
