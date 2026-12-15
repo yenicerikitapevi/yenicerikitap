@@ -102,6 +102,23 @@ try {
     req($a, '/admin/login.php', ['email' => 'admin@yeniceri.com', 'password' => 'yonetici-sifre']);
     $r = req($a, '/admin/index.php?p=Stores');
     check(strpos($r['body'], 'Bu numarayla başka dükkân da var: Üçüncü Sahaf (bekliyor), Birinci Sahaf') !== false, 'yönetici onay ekranında aynı numaralı diğer dükkânlar gösteriliyor');
+    db_query("UPDATE stores SET approval_status = 'rejected' WHERE username = 'ucuncusahaf'");
+    $r = req($a, '/admin/index.php?p=Stores');
+    check(strpos($r['body'], 'Üçüncü Sahaf (REDDEDİLDİ)') !== false, 'reddedilmiş aynı numaralı dükkân "REDDEDİLDİ" diye gösteriliyor');
+
+    // Aynı e-postalı iki onaylı dükkân: e-postayla şifre yenileme ikisine de ayrı bağlantı gönderir; kullanıcı adıyla yalnızca biri
+    db_query("UPDATE stores SET approval_status = 'approved', is_active = 1, email = 'firma@example.com' WHERE username IN ('birincisahaf', 'ikincisahaf')");
+    $tokens = function () { return array_column(db_fetch_all("SELECT username, reset_token_hash FROM stores WHERE username IN ('birincisahaf', 'ikincisahaf')"), 'reset_token_hash', 'username'); };
+    $p = [];
+    $r = req($p, '/satici/sifre.php');
+    $c = preg_match('/name="csrf" value="([^"]+)"/', $r['body'], $m) ? $m[1] : '';
+    req($p, '/satici/sifre.php', ['csrf' => $c, 'ident' => 'ikincisahaf']);
+    $t = $tokens();
+    check(!empty($t['ikincisahaf']) && empty($t['birincisahaf']), 'kullanıcı adıyla şifre yenileme: yalnızca o dükkân');
+    db_query("UPDATE stores SET reset_token_hash = NULL, reset_expires = NULL");
+    req($p, '/satici/sifre.php', ['csrf' => $c, 'ident' => 'FIRMA@example.com']);
+    $t = $tokens();
+    check(!empty($t['ikincisahaf']) && !empty($t['birincisahaf']) && $t['ikincisahaf'] !== $t['birincisahaf'], 'ortak e-postayla şifre yenileme: iki dükkâna ayrı bağlantı');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');
