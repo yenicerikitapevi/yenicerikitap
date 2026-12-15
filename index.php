@@ -13,7 +13,7 @@ foreach ($settings_rows as $row) {
 
 // Ana sayfa yalnızca Kitapların Efendisi'nin kendi kitaplarını gösterir; sahaf kitapları kendi vitrin sayfalarında
 // (Site Ayarları → "Ana sayfada sahaf kitaplarını da göster" ile değiştirilebilir)
-$home_scope = setting('home_show_store_books', '0') === '1' ? '' : ' AND b.store_id IS NULL';
+$home_scope = showcase_home_scope(); // yalnızca ana mağaza (+ ana dükkân) kitapları; ayarla tüm dükkânlar
 // Bölümler sıra numarasına göre; her biri elle eklenenler + kurala göre otomatik kitaplarla dolar (boş bölüm gösterilmez)
 $showcases = db_fetch_all("SELECT * FROM showcases WHERE is_active = 1 ORDER BY sort_order ASC, id ASC");
 $showcase_books = [];
