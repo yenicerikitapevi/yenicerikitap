@@ -42,9 +42,13 @@ function is_house_book_store($store_id): bool {
     return empty($store_id) || (home_store_active_id() > 0 && (int)$store_id === home_store_active_id());
 }
 
-/** Yönetici bu dükkânın kitaplarını kendi kitabı gibi yönetebilir mi? (fiyat/stok kilidi yok: kendi kitabı ya da ana dükkân) */
-function is_admin_managed_store($store_id): bool {
-    return empty($store_id) || (home_store_id() > 0 && (int)$store_id === home_store_id());
+/**
+ * Yönetici bu kitabın fiyat/stoğunu kendi kitabı gibi yönetebilir mi? Kendi kitabı ya da buradan taşınıp hâlâ o dükkânda duran kitap.
+ * Dükkânın kendi eklediği (sahaf) kitapları kilitli kalır: karar dükkâna göre değil kitaba göre verilir.
+ */
+function is_admin_managed_book($book_id, $store_id): bool {
+    if (empty($store_id)) return true;
+    return (bool)db_fetch("SELECT 1 AS x FROM book_transfers WHERE book_id = ? AND to_store_id = ? AND undone_at IS NULL LIMIT 1", [(int)$book_id, (int)$store_id]);
 }
 
 /** SQL: kitap ana mağazanın mı (kendi kitabı ya da aktif ana dükkânın kitabı)? $alias: books tablosunun takma adı */

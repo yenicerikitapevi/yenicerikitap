@@ -69,6 +69,11 @@ if ($action === 'delete' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST
         } else {
             db_query("UPDATE books SET store_id = NULL WHERE store_id = ?", [$edit_id]);
         }
+        // Siparişler satan dükkâna göre izlenir (order_items.store_id): silinen dükkânın kargolanmamış siparişleri
+        // sahipsiz kalmasın, Kitapların Efendisi'ne geçsin (yönetimden gönderilir)
+        db_query("UPDATE order_items SET store_id = NULL WHERE store_id = ? AND order_id IN (SELECT id FROM orders WHERE status IN ('Ödeme Bekliyor', 'Hazırlanıyor'))
+                  AND NOT EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = order_items.order_id AND sh.store_id = order_items.store_id AND sh.shipped_at IS NOT NULL)", [$edit_id]);
+        if (home_store_id() === $edit_id) store_transfer_set_setting('home_store_id', '0');
         db_query("DELETE FROM stores WHERE id = ?", [$edit_id]);
         log_action('Alt Dükkan Silindi', 'Stores', $edit_id, "Alt dükkan silindi: " . $store['name']);
         set_flash('success', '"' . $store['name'] . '" alt dükkanı silindi.');

@@ -137,6 +137,9 @@ try {
     check($r['code'] === 200 && str_contains($r['body'], 'name="price"') && !str_contains($r['body'], 'fiyatı satıcı belirler'), 'ürün düzenlemede fiyat kilitli değil');
     $r = req($a, '/admin/index.php?p=Products&action=edit&id=' . $u1);
     check(str_contains($r['body'], 'fiyatı satıcı belirler'), 'başka sahafın kitabında fiyat kilidi sürüyor');
+    $own = $mk('Dükkânın Kendi Kitabı', $yen, 1, 'İyi');
+    $r = req($a, '/admin/index.php?p=Products&action=edit&id=' . $own);
+    check(str_contains($r['body'], 'fiyatı satıcı belirler'), 'ana dükkânın kendi eklediği kitapta fiyat kilidi sürüyor (yalnızca taşınanlar açık)');
 
     // Ana dükkân tek: kitaplar oradayken başka dükkâna taşınamaz
     $h4 = $mk('Ev Kitabı Dört', null, 1, null);
