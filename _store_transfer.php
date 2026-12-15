@@ -17,15 +17,34 @@
         ? "CREATE TABLE IF NOT EXISTS book_transfers (id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL, book_id INTEGER NOT NULL, to_store_id INTEGER NOT NULL,
             old_condition TEXT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, undone_at DATETIME NULL)"
         : "CREATE TABLE IF NOT EXISTS book_transfers (id INT AUTO_INCREMENT PRIMARY KEY, batch VARCHAR(40) NOT NULL, book_id INT NOT NULL, to_store_id INT NOT NULL,
-            old_condition VARCHAR(120) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, undone_at TIMESTAMP NULL, INDEX (batch), INDEX (book_id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            old_condition VARCHAR(120) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, undone_at TIMESTAMP NULL, INDEX (batch, book_id), INDEX (book_id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     if ($sqlite) {
-        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_book_transfers_batch ON book_transfers (batch)");
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_book_transfers_batch ON book_transfers (batch, book_id)");
     }
 })();
 
 /** Ana dükkân: Kitapların Efendisi'nin kitaplarının taşındığı dükkân (0 = yok) */
 function home_store_id(): int {
     return max(0, (int)setting('home_store_id', '0'));
+}
+
+/** Ana dükkân açıksa kimliği, değilse 0 (vitrin, kampanya ve kategori gruplaması house_books_sql ile aynı kuralı kullansın) */
+function home_store_active_id(): int {
+    static $cache = [];
+    $hs = home_store_id();
+    if ($hs <= 0) return 0;
+    if (!isset($cache[$hs])) $cache[$hs] = (int)(db_fetch("SELECT is_active FROM stores WHERE id = ?", [$hs])['is_active'] ?? 0) === 1 ? $hs : 0;
+    return $cache[$hs];
+}
+
+/** Bu dükkân kimliğindeki kitap müşteriye ana mağaza kitabı gibi mi gösterilir? (kendi kitabı ya da açık ana dükkân) */
+function is_house_book_store($store_id): bool {
+    return empty($store_id) || (home_store_active_id() > 0 && (int)$store_id === home_store_active_id());
+}
+
+/** Yönetici bu dükkânın kitaplarını kendi kitabı gibi yönetebilir mi? (fiyat/stok kilidi yok: kendi kitabı ya da ana dükkân) */
+function is_admin_managed_store($store_id): bool {
+    return empty($store_id) || (home_store_id() > 0 && (int)$store_id === home_store_id());
 }
 
 /** SQL: kitap ana mağazanın mı (kendi kitabı ya da aktif ana dükkânın kitabı)? $alias: books tablosunun takma adı */
@@ -53,7 +72,11 @@ function store_transfer_preview(bool $include_inactive = false): array {
     $all = db_fetch("SELECT COUNT(*) AS n, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active FROM books WHERE store_id IS NULL") ?: [];
     $q = db_fetch("SELECT COUNT(*) AS n FROM book_questions q JOIN books b ON b.id = q.book_id
                    WHERE q.store_id IS NULL AND q.reply IS NULL AND b.store_id IS NULL{$act}") ?: [];
+    // Bu kitapları içeren açık Kitapların Efendisi siparişleri: satıcısı sipariş anında yazıldığı için yönetimde kalır
+    $oo = db_fetch("SELECT COUNT(DISTINCT o.id) AS n FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN books b ON b.id = oi.book_id
+                    WHERE oi.store_id IS NULL AND b.store_id IS NULL{$act} AND o.status IN ('Ödeme Bekliyor', 'Hazırlanıyor')") ?: [];
     return [
+        'open_orders' => (int)($oo['n'] ?? 0),
         'books'      => (int)($r['n'] ?? 0),
         'no_cond'    => (int)($r['no_cond'] ?? 0),
         'all'        => (int)($all['n'] ?? 0),
@@ -73,6 +96,12 @@ function store_transfer_house_books(int $store_id, bool $include_inactive = fals
     if ((int)$store['is_active'] !== 1 || ($store['approval_status'] ?? 'approved') !== 'approved') {
         throw new RuntimeException('Önce başvuruyu onaylayın: kitaplar yalnızca onaylı ve aktif dükkâna taşınabilir (aksi hâlde sitede görünmezler).');
     }
+    // Ana dükkân tektir: kitapları başka bir dükkânda duruyorken ikinci bir dükkâna taşınırsa ilkinin kitapları ana sayfadan düşerdi
+    $hs = home_store_id();
+    if ($hs > 0 && $hs !== $store_id && store_transfer_store_has_moved_books($hs)) {
+        $hs_name = (string)(db_fetch("SELECT name FROM stores WHERE id = ?", [$hs])['name'] ?? ('#' . $hs));
+        throw new RuntimeException("Kitaplar daha önce \"{$hs_name}\" dükkânına taşındı. Başka bir dükkâna taşımak için önce o taşımayı geri alın.");
+    }
     $act = $include_inactive ? '' : ' AND is_active = 1';
     $batch = date('YmdHis') . '-' . bin2hex(random_bytes(4));
     $now = date('Y-m-d H:i:s');
@@ -91,17 +120,21 @@ function store_transfer_house_books(int $store_id, bool $include_inactive = fals
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    if ($books > 0) {
-        store_transfer_set_setting('home_store_id', (string)$store_id);
-        store_transfer_set_setting('store_transfer_last', $batch);
-    }
+    if ($books > 0) store_transfer_set_setting('home_store_id', (string)$store_id);
     return ['batch' => $batch, 'books' => $books, 'questions' => $questions, 'cond_set' => $cond_set];
 }
 
-/** Son taşıma (geri alınmamışsa): ['batch', 'store_id', 'store_name', 'books', 'created_at'] ya da null */
+/** Dükkânda, geri alınmamış bir taşımayla gelmiş ve hâlâ orada duran kitap var mı? */
+function store_transfer_store_has_moved_books(int $store_id): bool {
+    return (bool)db_fetch("SELECT 1 AS x FROM book_transfers t JOIN books b ON b.id = t.book_id AND b.store_id = t.to_store_id
+                           WHERE t.to_store_id = ? AND t.undone_at IS NULL LIMIT 1", [$store_id]);
+}
+
+/** En son (geri alınmamış) taşıma: ['batch', 'store_id', 'store_name', 'books', 'created_at'] ya da null. Geri alındıkça bir öncekine iner. */
 function store_transfer_last(): ?array {
-    $batch = (string)setting('store_transfer_last', '');
-    if ($batch === '') return null;
+    $last = db_fetch("SELECT batch FROM book_transfers WHERE undone_at IS NULL ORDER BY id DESC LIMIT 1");
+    if (!$last) return null;
+    $batch = (string)$last['batch'];
     $r = db_fetch("SELECT t.to_store_id, MIN(t.created_at) AS created_at, COUNT(*) AS n, s.name
                    FROM book_transfers t LEFT JOIN stores s ON s.id = t.to_store_id
                    WHERE t.batch = ? AND t.undone_at IS NULL GROUP BY t.to_store_id, s.name", [$batch]);
@@ -133,7 +166,7 @@ function store_transfer_undo(string $batch): array {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    store_transfer_set_setting('store_transfer_last', '');
-    if (home_store_id() === $store_id) store_transfer_set_setting('home_store_id', '0');
+    // Ana dükkân, ancak oraya taşınmış başka (geri alınmamış) kitap kalmadıysa kaldırılır
+    if (home_store_id() === $store_id && !store_transfer_store_has_moved_books($store_id)) store_transfer_set_setting('home_store_id', '0');
     return ['books' => $books, 'store_id' => $store_id];
 }

@@ -50,7 +50,7 @@ $b6 = $mkbook('Gece &Ouml;yk&uuml;leri', null);
 $mkorder = function ($no, array $books) {
     db_query("INSERT INTO orders (order_number, user_id, total_amount, status, payment_method) VALUES (?, 2, 100, 'Hazırlanıyor', 'Kredi Kartı')", [$no]);
     $oid = (int)db_last_id();
-    foreach ($books as $b) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total) VALUES (?, ?, 1, 100, 100)", [$oid, $b]);
+    foreach ($books as $b) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, (SELECT store_id FROM books WHERE id = ?))", [$oid, $b, $b]); // satıcı sipariş anında yazılır (checkout.php)
     return $oid;
 };
 $mkorder('YNC-TEST-UMAY', [$b1]);

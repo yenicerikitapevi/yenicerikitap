@@ -258,7 +258,7 @@ track_view('category');
                 <?php else: ?>
                     <div class="row g-3 row-cols-2 row-cols-sm-3 row-cols-lg-4 row-cols-xl-6">
                         <?php $grp_prev = null; foreach ($books as $b): ?>
-                            <?php $grp = (empty($b['store_id']) || (home_store_id() > 0 && (int)$b['store_id'] === home_store_id())) ? 'y' : 's';
+                            <?php $grp = is_house_book_store($b['store_id'] ?? null) ? 'y' : 's';
                             if ($seller === '' && $sort === '' && $grp !== $grp_prev && ($grp_prev !== null || ($seller_counts['yeniceri'] ?? 0) > 0) && ($seller_counts['sahaf'] ?? 0) > 0): ?>
                                 <div class="w-100 pt-2"><div class="fw-bold fs-7 text-secondary border-bottom pb-1"><i class="bi <?= $grp === 'y' ? 'bi-book' : 'bi-shop' ?> text-danger me-1"></i><?= $grp === 'y' ? 'Kitapların Efendisi' : 'Sahaflar (İkinci El)' ?></div></div>
                             <?php endif; $grp_prev = $grp; ?>

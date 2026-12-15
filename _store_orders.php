@@ -35,23 +35,23 @@ function so_row_ensure($order_id, $store_id) {
 /** Siparişteki bu dükkânın kalemleri (raf kodu, kapak ile) */
 function so_store_items($order_id, $store_id) {
     return db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code FROM order_items oi JOIN books b ON b.id = oi.book_id
-                         WHERE oi.order_id = ? AND b.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
+                         WHERE oi.order_id = ? AND oi.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
 }
 
 /** Siparişte kitabı olan sahaf dükkânları (store_id listesi) */
 function so_order_store_ids($order_id) {
-    return array_map('intval', array_column(db_fetch_all("SELECT DISTINCT b.store_id FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ? AND b.store_id IS NOT NULL", [(int)$order_id]), 'store_id'));
+    return array_map('intval', array_column(db_fetch_all("SELECT DISTINCT oi.store_id FROM order_items oi WHERE oi.order_id = ? AND oi.store_id IS NOT NULL", [(int)$order_id]), 'store_id'));
 }
 
 /** Siparişin bütün kalemleri bu dükkânın mı? (Yeniçeri'nin ya da başka sahafın kitabı yoksa) */
 function so_order_is_single_store($order_id, $store_id) {
-    $r = db_fetch("SELECT COUNT(*) AS n, SUM(CASE WHEN b.store_id = ? THEN 1 ELSE 0 END) AS mine FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ?", [(int)$store_id, (int)$order_id]);
+    $r = db_fetch("SELECT COUNT(*) AS n, SUM(CASE WHEN oi.store_id = ? THEN 1 ELSE 0 END) AS mine FROM order_items oi WHERE oi.order_id = ?", [(int)$store_id, (int)$order_id]);
     return $r && (int)$r['n'] > 0 && (int)$r['n'] === (int)$r['mine'];
 }
 
 /** Dükkânın siparişleri: $filter = 'gonderilecek' | 'gonderildi' | 'bekleyen' | '' (iptaller hariç hepsi) | 'iptal' */
 function so_store_orders($store_id, $filter = '', $limit = 100) {
-    $where = "o.id IN (SELECT oi.order_id FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE b.store_id = ?)";
+    $where = "o.id IN (SELECT oi.order_id FROM order_items oi WHERE oi.store_id = ?)";
     if ($filter === 'gonderilecek') $where .= " AND o.status = 'Hazırlanıyor' AND (sh.shipped_at IS NULL)";
     elseif ($filter === 'gonderildi') $where .= " AND sh.shipped_at IS NOT NULL";
     elseif ($filter === 'bekleyen') $where .= " AND o.status = 'Ödeme Bekliyor'";
@@ -68,7 +68,7 @@ function so_store_orders($store_id, $filter = '', $limit = 100) {
 function so_to_ship_count($store_id) {
     $r = db_fetch("SELECT COUNT(*) AS c FROM orders o LEFT JOIN order_shipments sh ON sh.order_id = o.id AND sh.store_id = ?
                    WHERE o.status = 'Hazırlanıyor' AND sh.shipped_at IS NULL
-                     AND o.id IN (SELECT oi.order_id FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE b.store_id = ?)", [(int)$store_id, (int)$store_id]);
+                     AND o.id IN (SELECT oi.order_id FROM order_items oi WHERE oi.store_id = ?)", [(int)$store_id, (int)$store_id]);
     return (int)($r['c'] ?? 0);
 }
 
@@ -112,8 +112,8 @@ function so_ship($order_id, $store_id, $carrier, $tracking_number) {
     } else {
         if ($changed) $mail_ok = so_send_partial_shipped($order_id, $store_id);
         // Bütün kalemler sahaflarınsa ve hepsi gönderildiyse sipariş Kargolandı olur
-        $all = db_fetch("SELECT COUNT(*) AS n, SUM(CASE WHEN b.store_id IS NOT NULL AND sh.shipped_at IS NOT NULL THEN 1 ELSE 0 END) AS done
-                         FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id LEFT JOIN order_shipments sh ON sh.order_id = oi.order_id AND sh.store_id = b.store_id
+        $all = db_fetch("SELECT COUNT(*) AS n, SUM(CASE WHEN oi.store_id IS NOT NULL AND sh.shipped_at IS NOT NULL THEN 1 ELSE 0 END) AS done
+                         FROM order_items oi LEFT JOIN order_shipments sh ON sh.order_id = oi.order_id AND sh.store_id = oi.store_id
                          WHERE oi.order_id = ?", [$order_id]);
         if ($all && (int)$all['n'] > 0 && (int)$all['n'] === (int)$all['done']) {
             db_query("UPDATE orders SET status = 'Kargolandı', shipped_at = COALESCE(shipped_at, ?) WHERE id = ? AND status = 'Hazırlanıyor'", [$now, $order_id]);
@@ -250,9 +250,9 @@ function orders_autocomplete_delivered($limit = 200) {
     $rows = db_fetch_all("SELECT o.id FROM orders o
                           WHERE o.status = 'Kargolandı' AND o.shipped_at IS NOT NULL AND o.shipped_at < ?
                             AND NOT EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = o.id AND sh.shipped_at >= ?)
-                            AND NOT EXISTS (SELECT 1 FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id
-                                            LEFT JOIN order_shipments sh ON sh.order_id = oi.order_id AND sh.store_id = COALESCE(oi.store_id, b.store_id)
-                                            WHERE oi.order_id = o.id AND COALESCE(oi.store_id, b.store_id) IS NOT NULL AND sh.shipped_at IS NULL)
+                            AND NOT EXISTS (SELECT 1 FROM order_items oi
+                                            LEFT JOIN order_shipments sh ON sh.order_id = oi.order_id AND sh.store_id = oi.store_id
+                                            WHERE oi.order_id = o.id AND oi.store_id IS NOT NULL AND sh.shipped_at IS NULL)
                           ORDER BY o.id LIMIT " . max(1, (int)$limit), [$cutoff, $cutoff]);
     $n = 0;
     foreach ($rows as $r) {

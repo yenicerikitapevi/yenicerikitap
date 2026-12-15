@@ -46,6 +46,10 @@ db_query("INSERT INTO book_questions (store_id, book_id, name, email, message) V
 $qid = (int)db_last_id();
 db_query("INSERT INTO book_questions (store_id, book_id, name, email, message, reply) VALUES (NULL, ?, 'B', 'b@x.com', 'Eski soru', 'Var')", [$h1]);
 $qold = (int)db_last_id();
+// Taşımadan önce verilmiş, henüz kargolanmamış bir Kitapların Efendisi siparişi (satıcı sipariş anında yazılır: NULL)
+db_query("INSERT INTO orders (order_number, user_id, total_amount, status, payment_method) VALUES ('KE-ESKI-1', 2, 100, 'Hazırlanıyor', 'Kredi Kartı')");
+$old_order = (int)db_last_id();
+db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, NULL)", [$old_order, $h1]);
 db_query("INSERT INTO campaigns (name, type, scope_type, value, is_active) VALUES ('Ana mağaza %10', 'percent', 'main_store', 10, 1)");
 get_settings(true);
 
@@ -117,6 +121,35 @@ try {
     check((int)db_fetch("SELECT store_id FROM book_questions WHERE id = ?", [$qid])['store_id'] === $yen
         && db_fetch("SELECT store_id FROM book_questions WHERE id = ?", [$qold])['store_id'] === null, 'yanıt bekleyen soru dükkâna geçti, yanıtlanmış soru yerinde');
     check(home_store_id() === $yen, 'dükkân ana dükkân oldu');
+
+    // Eski sipariş Kitapların Efendisi'nde kalır; dükkânın paneline düşmez
+    check(so_to_ship_count($yen) === 0 && !so_store_orders($yen) && !so_store_items($old_order, $yen), 'taşımadan önceki sipariş dükkânın paneline düşmedi');
+    [$ok] = so_ship($old_order, $yen, 'ptt', 'SAHTE1');
+    check(!$ok && db_fetch("SELECT tracking_number FROM orders WHERE id = ?", [$old_order])['tracking_number'] === null, 'dükkân eski siparişe kargo bilgisi giremez');
+    check(label_data($old_order, null) !== null && label_data($old_order, $yen) === null, 'eski siparişin etiketi Kitapların Efendisi adına');
+    $r = req($a, '/admin/index.php?p=Orders&store=house');
+    check(str_contains($r['body'], 'KE-ESKI-1'), 'yönetimde "Kitapların Efendisi" sipariş filtresinde duruyor');
+    $r = req($a, '/admin/index.php?p=Orders&store=' . $yen);
+    check(!str_contains($r['body'], 'KE-ESKI-1'), 'dükkân filtresinde görünmüyor');
+
+    // Yönetici taşınan kitabın fiyatını değiştirebilir (sahaf kilidi ana dükkâna uygulanmaz)
+    $r = req($a, '/admin/index.php?p=Products&action=edit&id=' . $h1);
+    check($r['code'] === 200 && str_contains($r['body'], 'name="price"') && !str_contains($r['body'], 'fiyatı satıcı belirler'), 'ürün düzenlemede fiyat kilitli değil');
+    $r = req($a, '/admin/index.php?p=Products&action=edit&id=' . $u1);
+    check(str_contains($r['body'], 'fiyatı satıcı belirler'), 'başka sahafın kitabında fiyat kilidi sürüyor');
+
+    // Ana dükkân tek: kitaplar oradayken başka dükkâna taşınamaz
+    $h4 = $mk('Ev Kitabı Dört', null, 1, null);
+    req($a, '/admin/index.php?p=Stores&action=transfer&id=' . $umay, ['confirm' => 'TAŞI']);
+    check($book($h4)['store_id'] === null && home_store_id() === $yen, 'kitaplar başka dükkândayken ikinci bir dükkâna taşıma reddedildi');
+    // Aynı dükkâna ikinci taşıma, sonra yalnızca onu geri al: ilk taşımanın kitapları ana sayfada kalır
+    req($a, '/admin/index.php?p=Stores&action=transfer&id=' . $yen, ['confirm' => 'TAŞI']);
+    get_settings(true);
+    check((int)$book($h4)['store_id'] === $yen, 'ikinci taşıma yapıldı');
+    $r = req($a, '/admin/index.php?p=Stores');
+    req($a, '/admin/index.php?p=Stores&action=transfer_undo', ['batch' => $field($r['body'], 'batch')]);
+    get_settings(true);
+    check($book($h4)['store_id'] === null && (int)$book($h1)['store_id'] === $yen && home_store_id() === $yen, 'son taşıma geri alındı, ilk taşıma ve ana dükkân yerinde');
 
     $home = req($v, '/index.php')['body'];
     check($card($home, 'Ev Kitabı Bir') && !$card($home, 'Umay Kitabı'), 'taşımadan sonra ana sayfa aynı kitapları gösteriyor, diğer sahaflar yok');

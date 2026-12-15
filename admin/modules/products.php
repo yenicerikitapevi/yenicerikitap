@@ -170,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_book'])) {
 
     // Alt dükkan (sahaf) kitaplarının fiyatını satıcı belirler; panelden düzenlenirken mevcut fiyat korunur
     $locked_book = $edit_id > 0 ? db_fetch("SELECT price, old_price, store_id FROM books WHERE id = ?", [$edit_id]) : null;
-    if ($locked_book && !empty($locked_book['store_id'])) {
+    if ($locked_book && !is_admin_managed_store($locked_book['store_id'])) {
         $price     = (float)$locked_book['price'];
         $old_price = $locked_book['old_price'] !== null ? (float)$locked_book['old_price'] : null;
     }
@@ -258,7 +258,7 @@ $current_collections = [];
 if (($action === 'add' || $action === 'edit') && $edit_id > 0) {
     $book_data = db_fetch("SELECT * FROM books WHERE id = ?", [$edit_id]);
     if ($book_data) {
-        $price_locked = !empty($book_data['store_id']);
+        $price_locked = !is_admin_managed_store($book_data['store_id']);
         $sc_rows = db_fetch_all("SELECT showcase_id FROM book_showcase WHERE book_id = ?", [$edit_id]);
         $current_showcases = array_column($sc_rows, 'showcase_id');
 
@@ -567,7 +567,7 @@ if (($action === 'add' || $action === 'edit') && $edit_id > 0) {
         $where[] = "b.store_id = ?";
         $params[] = $store_filter;
     } elseif ($store_filter === -1) {
-        $where[] = "b.store_id IS NULL"; // yalnızca Kitapların Efendisi'nin kendi kitapları
+        $where[] = house_books_sql('b'); // yalnızca Kitapların Efendisi'nin kitapları (taşındıkları ana dükkân dahil)
     }
 
     $where_sql = implode(' AND ', $where);

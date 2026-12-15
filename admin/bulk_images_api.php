@@ -174,7 +174,7 @@ function bimg_index($scope) {
     $where = '1=1';
     $params = [];
     if ($scope === 'yeniceri') {
-        $where = 'store_id IS NULL';
+        $where = home_store_id() > 0 ? '(store_id IS NULL OR store_id = ' . home_store_id() . ')' : 'store_id IS NULL'; // ana dükkâna taşınanlar dahil
     } elseif (preg_match('/^store:(\d+)$/', $scope, $m)) {
         $where = 'store_id = ?';
         $params[] = (int)$m[1];

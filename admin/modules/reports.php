@@ -57,10 +57,10 @@ if ($scope_store > 0) {
 $sale_where  = "o.created_at >= ? AND o.created_at < ? AND o.status NOT IN ('İptal', 'Ödeme Bekliyor')";
 $sale_params = [$from_utc, $to_utc];
 if ($scope_store > 0) {
-    $sale_where .= " AND b.store_id = ?";
+    $sale_where .= " AND oi.store_id = ?"; // satan dükkân sipariş anında yazılır (kitap sonradan taşınsa da)
     $sale_params[] = $scope_store;
 } elseif ($scope_store === -1) {
-    $sale_where .= " AND b.store_id IS NULL";
+    $sale_where .= " AND oi.store_id IS NULL";
 }
 
 $page_labels = ['home' => 'Ana Sayfa', 'category' => 'Kategori / Arama', 'detail' => 'Kitap Detay', 'store' => 'Alt Dükkan Vitrini', 'checkout' => 'Sepet / Ödeme', 'blog' => 'Blog', 'contact' => 'İletişim', 'legal' => 'Yasal Sayfalar', 'author' => 'Yazar Sayfası'];
@@ -249,7 +249,7 @@ if (!$is_seller && $scope_store === 0) {
             $stores_report[$r['sid']] = array_merge($stores_report[$r['sid']], ['views' => (int)$r['views'], 'visitors' => (int)$r['visitors'], 'cart' => (int)$r['cart']]);
         }
     }
-    foreach (db_fetch_all("SELECT COALESCE(b.store_id, 0) as sid, SUM(oi.quantity) as qty, SUM(oi.total) as revenue, SUM(oi.commission_amount) as commission
+    foreach (db_fetch_all("SELECT COALESCE(oi.store_id, 0) as sid, SUM(oi.quantity) as qty, SUM(oi.total) as revenue, SUM(oi.commission_amount) as commission
         FROM order_items oi JOIN orders o ON oi.order_id = o.id JOIN books b ON oi.book_id = b.id
         WHERE {$sale_where} GROUP BY sid", $sale_params) as $r) {
         if (isset($stores_report[$r['sid']])) {

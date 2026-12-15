@@ -317,6 +317,10 @@ if ($pw_notice_stores): ?>
                 <?php endif; ?>
                 <li>Ana sayfa, vitrinler ve "Yalnızca Kitapların Efendisi" kampanyaları bu kitapları göstermeye / kapsamaya <b>devam eder</b>.</li>
                 <li>Bundan sonra bu kitapların siparişleri dükkânın <b>Satıcı Paneli</b>'ne düşer, dükkân kargolar ve hakedişe (komisyon: <?= $transfer_store['commission_rate'] !== null && $transfer_store['commission_rate'] !== '' ? '%' . e($transfer_store['commission_rate']) : 'varsayılan %' . e(setting('default_commission_rate', '0')) ?>) yazılır. Önceki siparişler değişmez.</li>
+                <?php if ($transfer_preview['open_orders']): ?>
+                    <li>Bu kitapları içeren, henüz kargolanmamış <b><?= (int)$transfer_preview['open_orders'] ?></b> sipariş var: bunlar <b>Kitapların Efendisi'nin siparişi olarak kalır</b> (Siparişler sayfasından siz gönderirsiniz), dükkâna geçmez.</li>
+                <?php endif; ?>
+                <li>Kitaplar sitede <b><?= e($transfer_store['name']) ?></b> adıyla görünür. Yönetim panelinden fiyat ve stoklarını eskisi gibi düzenleyebilirsiniz.</li>
                 <li>Yanlışlık olursa Alt Dükkanlar sayfasından <b>geri alınabilir</b>.</li>
             </ul>
             <form method="POST" action="index.php?p=Stores&action=transfer&id=<?= (int)$transfer_store['id'] ?>" onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Taşınıyor...';">

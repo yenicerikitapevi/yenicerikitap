@@ -126,9 +126,9 @@ $store_filter = is_string($_GET['store'] ?? null) ? $_GET['store'] : '';
 $store_where = '';
 $store_params = [];
 if ($store_filter === 'house') {
-    $store_where = " AND EXISTS (SELECT 1 FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE oi.order_id = o.id AND b.store_id IS NULL)";
+    $store_where = " AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id IS NULL)";
 } elseif (ctype_digit($store_filter) && (int)$store_filter > 0) {
-    $store_where = " AND (EXISTS (SELECT 1 FROM order_items oi JOIN books b ON b.id = oi.book_id WHERE oi.order_id = o.id AND b.store_id = ?)
+    $store_where = " AND (EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?)
                      OR EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = o.id AND sh.store_id = ?))";
     $store_params = [(int)$store_filter, (int)$store_filter];
 } else {
@@ -156,10 +156,10 @@ $items_by_order = [];
 $shipments_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
-    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, b.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
+    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, oi.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
                            FROM order_items oi
                            LEFT JOIN books b ON b.id = oi.book_id
-                           LEFT JOIN stores s ON s.id = b.store_id
+                           LEFT JOIN stores s ON s.id = oi.store_id
                            WHERE oi.order_id IN (" . implode(',', $oids) . ") ORDER BY oi.id") as $it) {
         $items_by_order[(int)$it['order_id']][] = $it;
     }
