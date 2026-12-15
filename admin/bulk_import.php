@@ -42,7 +42,7 @@ if ($ex && !empty($_POST['add_stock'])) {
     // Kayıtlıysa Excel'deki adet stoğa EKLENİR (yalnızca Kitapların Efendisi'nin kendi kitabı; sahaf kitabına dokunulmaz)
     $cur = db_fetch("SELECT id, title, stock, price, is_active, store_id FROM books WHERE id = ?", [(int)$ex['id']]);
     $add = max(0, (int)($_POST['stock'] ?? 0));
-    if ($cur && !empty($cur['store_id'])) {
+    if ($cur && !is_admin_managed_book($cur['id'], $cur['store_id'])) {
         bi_out(['ok' => true, 'status' => 'exists', 'id' => (int)$cur['id'], 'title' => $cur['title'], 'message' => 'Bu ISBN bir sahafın kitabı olarak kayıtlı; stoğuna dokunulmadı']);
     }
     if ($cur && $add > 0) {
@@ -62,7 +62,7 @@ if ($ex) {
     $new_price = (float)str_replace(',', '.', preg_replace('/[^\d,.]/', '', (string)($_POST['price'] ?? '0')));
     if (!empty($_POST['update_price']) && $new_price > 0) {
         $cur = db_fetch("SELECT price, store_id FROM books WHERE id = ?", [(int)$ex['id']]);
-        if ($cur && empty($cur['store_id']) && abs((float)$cur['price'] - $new_price) >= 0.01) {
+        if ($cur && is_admin_managed_book($ex['id'], $cur['store_id']) && abs((float)$cur['price'] - $new_price) >= 0.01) {
             db_query("UPDATE books SET price = ? WHERE id = ?", [$new_price, (int)$ex['id']]);
             log_action('Excel ile Fiyat Güncellendi', 'Products', (int)$ex['id'], $ex['title'] . ': ' . $cur['price'] . ' → ' . $new_price);
             bi_out(['ok' => true, 'status' => 'exists', 'id' => (int)$ex['id'], 'title' => $ex['title'], 'message' => 'Zaten kayıtlı — fiyat güncellendi (' . format_price($cur['price']) . ' → ' . format_price($new_price) . ')']);

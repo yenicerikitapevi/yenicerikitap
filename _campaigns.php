@@ -93,7 +93,7 @@ function campaign_matches($c, $book) {
     $ids = array_filter(array_map('intval', explode(',', (string)$c['scope_ids'])));
     switch ($c['scope_type']) {
         case 'store':      return in_array((int)$book['store_id'], $ids, true);
-        case 'main_store': return empty($book['store_id']);
+        case 'main_store': return is_house_book_store($book['store_id'] ?? null);
         case 'category':   return in_array((int)$book['category_id'], $ids, true);
         case 'publisher':  return in_array((int)$book['publisher_id'], $ids, true);
         case 'author':     return in_array((int)$book['author_id'], $ids, true);

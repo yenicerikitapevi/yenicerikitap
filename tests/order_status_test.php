@@ -38,7 +38,7 @@ $mkorder = function ($no, $status, array $books, $shipped_days_ago = null) {
     db_query("INSERT INTO orders (order_number, user_id, total_amount, status, payment_method, shipped_at) VALUES (?, 2, 100, ?, 'Kredi Kartı', ?)",
         [$no, $status, $shipped_days_ago === null ? null : date('Y-m-d H:i:s', time() - $shipped_days_ago * 86400)]);
     $oid = (int)db_last_id();
-    foreach ($books as $b) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total) VALUES (?, ?, 1, 100, 100)", [$oid, $b]);
+    foreach ($books as $b) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, (SELECT store_id FROM books WHERE id = ?))", [$oid, $b, $b]); // satıcı sipariş anında yazılır (checkout.php)
     return $oid;
 };
 $st = function ($oid) { return db_fetch("SELECT status FROM orders WHERE id = ?", [$oid])['status']; };

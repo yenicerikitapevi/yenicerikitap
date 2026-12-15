@@ -69,6 +69,11 @@ if ($action === 'delete' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST
         } else {
             db_query("UPDATE books SET store_id = NULL WHERE store_id = ?", [$edit_id]);
         }
+        // Siparişler satan dükkâna göre izlenir (order_items.store_id): silinen dükkânın kargolanmamış siparişleri
+        // sahipsiz kalmasın, Kitapların Efendisi'ne geçsin (yönetimden gönderilir)
+        db_query("UPDATE order_items SET store_id = NULL WHERE store_id = ? AND order_id IN (SELECT id FROM orders WHERE status IN ('Ödeme Bekliyor', 'Hazırlanıyor'))
+                  AND NOT EXISTS (SELECT 1 FROM order_shipments sh WHERE sh.order_id = order_items.order_id AND sh.store_id = order_items.store_id AND sh.shipped_at IS NOT NULL)", [$edit_id]);
+        if (home_store_id() === $edit_id) store_transfer_set_setting('home_store_id', '0');
         db_query("DELETE FROM stores WHERE id = ?", [$edit_id]);
         log_action('Alt Dükkan Silindi', 'Stores', $edit_id, "Alt dükkan silindi: " . $store['name']);
         set_flash('success', '"' . $store['name'] . '" alt dükkanı silindi.');
@@ -189,6 +194,51 @@ if ($action === 'dedupe' && $edit_id > 0) {
         SUM(CASE WHEN nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '' THEN 1 ELSE 0 END) AS uncoded FROM books WHERE store_id = ?", [$edit_id]);
 }
 
+// Kitapların Efendisi'nin kendi kitaplarını bu dükkâna taşı (önizleme + onay) / son taşımayı geri al
+if ($action === 'transfer' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (tr_lower(trim((string)($_POST['confirm'] ?? ''))) !== 'taşı') {
+        set_flash('warning', 'Onay için kutuya büyük harflerle TAŞI yazın.');
+        redirect('index.php?p=Stores&action=transfer&id=' . $edit_id);
+    }
+    @set_time_limit(300);
+    try {
+        $r = store_transfer_house_books($edit_id, !empty($_POST['include_inactive']));
+        $sname = (string)(db_fetch("SELECT name FROM stores WHERE id = ?", [$edit_id])['name'] ?? '');
+        $msg = "{$r['books']} kitap \"{$sname}\" dükkânına taşındı"
+            . ($r['cond_set'] ? ", kondisyonu boş {$r['cond_set']} kitaba \"" . BOOK_NEW_CONDITION . "\" yazıldı" : '')
+            . ($r['questions'] ? ", yanıt bekleyen {$r['questions']} soru dükkâna geçti" : '') . '.';
+        log_action('Kitaplar Dükkâna Taşındı', 'Stores', $edit_id, $msg . ' Toplu işlem: ' . $r['batch']);
+        set_flash($r['books'] > 0 ? 'success' : 'warning', $r['books'] > 0 ? $msg : 'Taşınacak kitap bulunamadı.');
+    } catch (Throwable $e) {
+        set_flash('danger', 'Taşıma yapılamadı, hiçbir kayıt değişmedi: ' . $e->getMessage());
+        redirect('index.php?p=Stores&action=transfer&id=' . $edit_id);
+    }
+    redirect('index.php?p=Stores');
+}
+if ($action === 'transfer_undo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $last = store_transfer_last();
+    if ($last && hash_equals($last['batch'], (string)($_POST['batch'] ?? ''))) {
+        try {
+            $r = store_transfer_undo($last['batch']);
+            $msg = "Taşıma geri alındı: {$r['books']} kitap yeniden Kitapların Efendisi'nin.";
+            log_action('Kitap Taşıma Geri Alındı', 'Stores', $r['store_id'], $msg . ' Toplu işlem: ' . $last['batch']);
+            set_flash('success', $msg);
+        } catch (Throwable $e) {
+            set_flash('danger', 'Geri alınamadı, hiçbir kayıt değişmedi: ' . $e->getMessage());
+        }
+    } else {
+        set_flash('warning', 'Geri alınacak taşıma bulunamadı (zaten geri alınmış olabilir).');
+    }
+    redirect('index.php?p=Stores');
+}
+$transfer_store = null;
+if ($action === 'transfer' && $edit_id > 0) {
+    $transfer_store = db_fetch("SELECT * FROM stores WHERE id = ?", [$edit_id]);
+    if (!$transfer_store) redirect('index.php?p=Stores');
+    $transfer_preview = store_transfer_preview(false);
+}
+$last_transfer = store_transfer_last();
+
 $store_data = null;
 if ($action === 'edit' && $edit_id > 0) {
     $store_data = db_fetch("SELECT * FROM stores WHERE id = ?", [$edit_id]);
@@ -230,6 +280,65 @@ if ($pw_notice_stores): ?>
         Eski sürümün herkesçe bilinen ilk şifresi güvenlik için kapatıldı ve yer imi anahtarları iptal edildi.
         Aşağıdaki dükkân(lar) için Alt Dükkanlar'da yeni şifre belirleyin (masaüstü uygulaması ve Satıcı Paneli girişi yeni şifreyle çalışır):
         <?php foreach ($pw_notice_stores as $i => $pws): ?><?= $i ? ', ' : ' ' ?><a href="index.php?p=Stores&action=edit&id=<?= (int)$pws['id'] ?>" class="alert-link"><?= e($pws['name']) ?></a><?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
+<?php if ($last_transfer && $action === 'list'): ?>
+    <div class="alert alert-info rounded-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <i class="bi bi-box-arrow-in-right me-1"></i>
+            <?= date('d.m.Y H:i', strtotime($last_transfer['created_at'])) ?> tarihinde <b><?= (int)$last_transfer['books'] ?></b> kitap
+            Kitapların Efendisi'nden <b><?= e($last_transfer['store_name']) ?></b> dükkânına taşındı. Ana sayfa bu dükkânın kitaplarını göstermeye devam ediyor.
+        </div>
+        <form method="POST" action="index.php?p=Stores&action=transfer_undo" onsubmit="return confirm('Taşıma geri alınsın mı? Hâlâ bu dükkânda duran kitaplar Kitapların Efendisi\'ne döner.');">
+            <input type="hidden" name="batch" value="<?= e($last_transfer['batch']) ?>">
+            <button type="submit" class="btn btn-sm btn-outline-dark"><i class="bi bi-arrow-counterclockwise me-1"></i>Taşımayı geri al</button>
+        </form>
+    </div>
+<?php endif; ?>
+
+<?php if ($action === 'transfer' && $transfer_store): ?>
+    <?php $ts_ok = (int)$transfer_store['is_active'] === 1 && ($transfer_store['approval_status'] ?? 'approved') === 'approved'; ?>
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-bottom p-4">
+            <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-box-arrow-in-right text-danger me-2"></i>Kitapların Efendisi kitaplarını "<?= e($transfer_store['name']) ?>" dükkânına taşı</h5>
+        </div>
+        <div class="card-body p-4">
+            <?php if (!$ts_ok): ?>
+                <div class="alert alert-warning rounded-3">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    Bu dükkân henüz <b>onaylı ve aktif değil</b>. Kitaplar yalnızca açık bir dükkâna taşınabilir; aksi hâlde sitede görünmezler.
+                    Önce <a href="index.php?p=Stores" class="alert-link">Alt Dükkanlar</a> listesindeki başvuruyu onaylayın.
+                </div>
+            <?php endif; ?>
+            <ul class="mb-3">
+                <li><b><?= number_format($transfer_preview['books'], 0, ',', '.') ?></b> satıştaki kitap taşınacak
+                    (Kitapların Efendisi'nde toplam <?= number_format($transfer_preview['all'], 0, ',', '.') ?> kayıt; satışta olmayan <?= number_format($transfer_preview['all'] - $transfer_preview['active'], 0, ',', '.') ?> kitap yerinde kalır).</li>
+                <?php if ($transfer_preview['no_cond']): ?>
+                    <li>Kondisyonu boş <b><?= number_format($transfer_preview['no_cond'], 0, ',', '.') ?></b> kitap şimdiye kadar yeni kitap olarak gösteriliyordu; dükkânda da öyle kalsınlar diye kondisyonlarına <b>"<?= e(BOOK_NEW_CONDITION) ?>"</b> yazılır.</li>
+                <?php endif; ?>
+                <?php if ($transfer_preview['questions']): ?>
+                    <li>Bu kitaplara gelmiş, yanıt bekleyen <b><?= (int)$transfer_preview['questions'] ?></b> soru dükkânın paneline geçer.</li>
+                <?php endif; ?>
+                <li>Ana sayfa, vitrinler ve "Yalnızca Kitapların Efendisi" kampanyaları bu kitapları göstermeye / kapsamaya <b>devam eder</b>.</li>
+                <li>Bundan sonra bu kitapların siparişleri dükkânın <b>Satıcı Paneli</b>'ne düşer, dükkân kargolar ve hakedişe (komisyon: <?= $transfer_store['commission_rate'] !== null && $transfer_store['commission_rate'] !== '' ? '%' . e($transfer_store['commission_rate']) : 'varsayılan %' . e(setting('default_commission_rate', '0')) ?>) yazılır. Önceki siparişler değişmez.</li>
+                <?php if ($transfer_preview['open_orders']): ?>
+                    <li>Bu kitapları içeren, henüz kargolanmamış <b><?= (int)$transfer_preview['open_orders'] ?></b> sipariş var: bunlar <b>Kitapların Efendisi'nin siparişi olarak kalır</b> (Siparişler sayfasından siz gönderirsiniz), dükkâna geçmez.</li>
+                <?php endif; ?>
+                <li>Kitaplar sitede <b><?= e($transfer_store['name']) ?></b> adıyla görünür. Yönetim panelinden fiyat ve stoklarını eskisi gibi düzenleyebilirsiniz.</li>
+                <li>Yanlışlık olursa Alt Dükkanlar sayfasından <b>geri alınabilir</b>.</li>
+            </ul>
+            <form method="POST" action="index.php?p=Stores&action=transfer&id=<?= (int)$transfer_store['id'] ?>" onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Taşınıyor...';">
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="include_inactive" value="1" id="tInactive">
+                    <label class="form-check-label fs-7" for="tInactive">Satışta olmayan (pasif) kitapları da taşı</label>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input type="text" name="confirm" class="form-control" style="max-width: 200px;" placeholder="Onay için TAŞI yazın" autocomplete="off" <?= $ts_ok ? '' : 'disabled' ?>>
+                    <button type="submit" class="btn btn-danger fw-bold" <?= $ts_ok && $transfer_preview['all'] > 0 ? '' : 'disabled' ?>><i class="bi bi-box-arrow-in-right me-1"></i>Kitapları Taşı</button>
+                </div>
+            </form>
+        </div>
     </div>
 <?php endif; ?>
 
@@ -497,6 +606,9 @@ if ($pw_notice_stores): ?>
                                         </a>
                                         <a href="index.php?p=Products&store_id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-secondary me-1" title="Kitapları Görüntüle / Düzenle">
                                             <i class="bi bi-book"></i>
+                                        </a>
+                                        <a href="index.php?p=Stores&action=transfer&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-danger me-1" title="Kitapların Efendisi'nin kitaplarını bu dükkâna taşı">
+                                            <i class="bi bi-box-arrow-in-right"></i>
                                         </a>
                                         <a href="index.php?p=Stores&action=dedupe&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-secondary me-1" title="Mükerrer kitapları bul ve birleştir">
                                             <i class="bi bi-files"></i>

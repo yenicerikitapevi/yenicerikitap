@@ -78,10 +78,10 @@ function label_data($order_id, $store_id = null) {
     if (!$o) return null;
     $sql = "SELECT oi.book_id, oi.quantity, b.title, b.shelf_code, b.isbn FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ?";
     if ($store_id) {
-        $items = db_fetch_all($sql . " AND b.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
+        $items = db_fetch_all($sql . " AND oi.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
         if (!$items) return null;
     } else {
-        $items = db_fetch_all($sql . " AND (b.id IS NULL OR b.store_id IS NULL) ORDER BY oi.id", [(int)$order_id]);
+        $items = db_fetch_all($sql . " AND oi.store_id IS NULL ORDER BY oi.id", [(int)$order_id]);
         if (!$items) return null; // Yeniçeri'nin kitabı yok: her sahafın paketi ayrı etikettir (?store=ID)
     }
     $total_items = (int)(db_fetch("SELECT COUNT(*) AS c FROM order_items WHERE order_id = ?", [(int)$order_id])['c'] ?? 0);

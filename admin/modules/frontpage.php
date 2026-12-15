@@ -15,7 +15,7 @@ $total_revenue = db_fetch("SELECT SUM(total_amount) as total FROM orders WHERE s
 
 // Kritik stok yalnızca Kitapların Efendisi'nin kendi satıştaki kitapları (sahaf kitapları genelde tek nüsha; hepsi listelenince
 // sayfa onlarca MB olup paneli kilitliyordu). En fazla 30 satır gösterilir, toplam sayı ayrıca verilir.
-$critical_where = "b.store_id IS NULL AND b.is_active = 1 AND b.stock < 10";
+$critical_where = house_books_sql('b') . " AND b.is_active = 1 AND b.stock < 10"; // ana dükkâna taşınanlar dahil
 $critical_total = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b WHERE {$critical_where}")['cnt'] ?? 0);
 $critical_stock_books = db_fetch_all("SELECT b.id, b.title, b.isbn, b.price, b.stock, a.name as author_name, p.name as publisher_name
                                       FROM books b

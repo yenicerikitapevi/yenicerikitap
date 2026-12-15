@@ -165,7 +165,7 @@ if ($tab === 'dukkan') {
     // Son 30 gün: ödemesi alınmış siparişlerdeki kendi kitapları
     $sales30 = db_fetch("SELECT COALESCE(SUM(oi.quantity), 0) as qty, COALESCE(SUM(oi.total), 0) as revenue, COALESCE(SUM(oi.commission_amount), 0) as commission
                          FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN books b ON b.id = oi.book_id
-                         WHERE b.store_id = ? AND o.status NOT IN ('İptal', 'Ödeme Bekliyor') AND o.created_at >= ?", [$report_store_id, gmdate('Y-m-d H:i:s', strtotime('-30 days'))]);
+                         WHERE oi.store_id = ? AND o.status NOT IN ('İptal', 'Ödeme Bekliyor') AND o.created_at >= ?", [$report_store_id, gmdate('Y-m-d H:i:s', strtotime('-30 days'))]);
 
     $q = trim(sanitize($_GET['q'] ?? ''));
     $status = in_array($_GET['durum'] ?? '', ['aktif', 'pasif', 'tukendi'], true) ? $_GET['durum'] : '';

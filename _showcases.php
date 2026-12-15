@@ -85,9 +85,9 @@ function showcase_rules() {
     ];
 }
 
-/** Ana sayfada gösterilecek kitapların kapsamı (varsayılan: yalnızca Yeniçeri'nin kendi kitapları) */
+/** Ana sayfada gösterilecek kitapların kapsamı (varsayılan: yalnızca ana mağazanın kitapları; ana dükkân tanımlıysa onunkiler de) */
 function showcase_home_scope() {
-    return setting('home_show_store_books', '0') === '1' ? '' : ' AND b.store_id IS NULL';
+    return setting('home_show_store_books', '0') === '1' ? '' : ' AND ' . house_books_sql('b');
 }
 
 /** Kural değeri için okunur ad (kategori/yazar/yayınevi adı) */

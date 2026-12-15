@@ -43,8 +43,10 @@ $params = [];
 
 // Satıcı filtresi: yalnızca Kitapların Efendisi'nin kendi kitapları ya da yalnızca sahaf (ikinci el) kitapları
 $seller = in_array($_GET['satici'] ?? '', ['yeniceri', 'sahaf'], true) ? $_GET['satici'] : '';
-if ($seller === 'yeniceri') $where[] = "b.store_id IS NULL";
-if ($seller === 'sahaf') $where[] = "b.store_id IS NOT NULL";
+// Ana dükkân (Kitapların Efendisi kitaplarının taşındığı dükkân) ana mağazadan sayılır
+$house_sql = house_books_sql('b');
+if ($seller === 'yeniceri') $where[] = $house_sql;
+if ($seller === 'sahaf') $where[] = "NOT {$house_sql}";
 
 // Sıralama: boş = önerilen (önce Kitapların Efendisi, sonra sahaflar; en yeni önce)
 /** Türkçe alfabeye göre sıralama anahtarı (ç c'den, ğ g'den, ı h'den, ö o'dan, ş s'den, ü u'dan sonra; büyük/küçük harf ayrımsız) */
@@ -64,7 +66,7 @@ $sort_options = [
 ];
 $sort = is_string($_GET['sirala'] ?? null) && isset($sort_options[$_GET['sirala']]) ? $_GET['sirala'] : '';
 $order_sql = [
-    ''             => ($seller === '' ? "(b.store_id IS NULL) DESC, " : '') . "b.id DESC",
+    ''             => ($seller === '' ? "(CASE WHEN {$house_sql} THEN 1 ELSE 0 END) DESC, " : '') . "b.id DESC",
     'yeni'         => "b.id DESC",
     'fiyat-artan'  => "b.price ASC, b.id DESC",
     'fiyat-azalan' => "b.price DESC, b.id DESC",
@@ -91,7 +93,7 @@ $where_sql = implode(' AND ', $where);
 $page = max(1, (int)($_GET['page'] ?? 1));
 $per_page = 36;
 // Toplam ve Kitapların Efendisi kitapları tek taramada sayılır (arama her satırda metin sadeleştirdiği için)
-$cnt_row = db_fetch("SELECT COUNT(*) as cnt, SUM(CASE WHEN b.store_id IS NULL THEN 1 ELSE 0 END) as yc
+$cnt_row = db_fetch("SELECT COUNT(*) as cnt, SUM(CASE WHEN {$house_sql} THEN 1 ELSE 0 END) as yc
                                FROM books b 
                                LEFT JOIN authors a ON b.author_id = a.id 
                                LEFT JOIN publishers p ON b.publisher_id = p.id 
@@ -256,7 +258,7 @@ track_view('category');
                 <?php else: ?>
                     <div class="row g-3 row-cols-2 row-cols-sm-3 row-cols-lg-4 row-cols-xl-6">
                         <?php $grp_prev = null; foreach ($books as $b): ?>
-                            <?php $grp = empty($b['store_id']) ? 'y' : 's';
+                            <?php $grp = is_house_book_store($b['store_id'] ?? null) ? 'y' : 's';
                             if ($seller === '' && $sort === '' && $grp !== $grp_prev && ($grp_prev !== null || ($seller_counts['yeniceri'] ?? 0) > 0) && ($seller_counts['sahaf'] ?? 0) > 0): ?>
                                 <div class="w-100 pt-2"><div class="fw-bold fs-7 text-secondary border-bottom pb-1"><i class="bi <?= $grp === 'y' ? 'bi-book' : 'bi-shop' ?> text-danger me-1"></i><?= $grp === 'y' ? 'Kitapların Efendisi' : 'Sahaflar (İkinci El)' ?></div></div>
                             <?php endif; $grp_prev = $grp; ?>
