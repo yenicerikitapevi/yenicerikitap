@@ -89,7 +89,12 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
         $in_stock = (int)$book['stock'] > 0;
         $disc_pct = (!empty($book['old_price']) && $book['old_price'] > $book['price']) ? (int)round(($book['old_price'] - $book['price']) / $book['old_price'] * 100) : 0;
         $free_limit = (float)setting('shipping_free_limit', '350');
-        $ship_min = min(array_column(shipping_options(), 'price'));
+        $ship_opts = shipping_options();
+        $ship_min = min(array_column($ship_opts, 'price'));
+        $ship_prices = array_unique(array_map(fn($o) => round($o['price'], 2), $ship_opts));
+        $ship_line = count($ship_prices) === 1
+            ? 'Kargo ' . format_price($ship_min) . ' (' . implode(', ', array_column($ship_opts, 'name')) . ')'
+            : 'Kargo ' . format_price($ship_min) . '\'den başlayan (' . implode(', ', array_column($ship_opts, 'name')) . ')';
         $is_sahaf = !empty($book['store_name']);
         $seller_books = $is_sahaf ? (int)(db_fetch("SELECT COUNT(*) as cnt FROM books WHERE store_id = ? AND is_active = 1", [$book['store_id']])['cnt'] ?? 0) : 0;
         $specs = array_filter([
@@ -182,7 +187,7 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                             <button class="btn btn-secondary w-100 fw-bold" disabled>Stokta Yok</button>
                         <?php endif; ?>
                         <ul class="list-unstyled fs-8 text-secondary mt-3 mb-0">
-                            <li class="mb-1"><i class="bi bi-truck text-danger me-1"></i><?= $book['price'] >= $free_limit ? '<b class="text-success">Kargo bedava</b>' : format_price($free_limit) . ' ve üzeri kargo bedava' . ($ship_min > 0 ? ' (kargo ' . format_price($ship_min) . '\'den başlayan)' : '') ?></li>
+                            <li class="mb-1"><i class="bi bi-truck text-danger me-1"></i><?php if ($book['price'] >= $free_limit || $ship_min <= 0): ?><b class="text-success">Kargo bedava</b><?php else: ?><?= e($ship_line) ?> · <b><?= format_price($free_limit) ?> ve üzeri ücretsiz</b><?php endif; ?></li>
                             <li class="mb-1"><i class="bi bi-box-seam text-danger me-1"></i><?= $is_sahaf ? 'Sahaf tarafından hazırlanıp kargolanır' : '1-3 iş günü içinde kargoda' ?></li>
                             <li><i class="bi bi-shield-check text-danger me-1"></i>Güvenli ödeme • 14 gün içinde iade</li>
                         </ul>

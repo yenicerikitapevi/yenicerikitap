@@ -51,7 +51,8 @@ if (!defined('SITE_URL')) exit;
                 </div>
             </div>
 
-            <div class="pt-4 text-center fs-7 opacity-50">
+            <?php include __DIR__ . '/_pay_badges.php'; ?>
+            <div class="pt-3 text-center fs-7 opacity-50">
                 &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır.
             </div>
         </div>

@@ -333,9 +333,12 @@ track_view('store', null, $store['id'] ?? null);
                             ?>
                             <nav aria-label="Sayfalama" class="mt-4 pt-3">
                                 <ul class="pagination justify-content-center flex-wrap gap-1">
-                                    <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                                        <a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page - 1)) ?>">&laquo; Önceki</a>
-                                    </li>
+                                    <?php // İlk sayfada "Önceki", son sayfada "Sonraki" bağlantı değil (aynı sayfaya giden bağlantı olmasın) ?>
+                                    <?php if ($page > 1): ?>
+                                        <li class="page-item"><a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page - 1)) ?>" rel="prev">&laquo; Önceki</a></li>
+                                    <?php else: ?>
+                                        <li class="page-item disabled"><span class="page-link rounded-3">&laquo; Önceki</span></li>
+                                    <?php endif; ?>
                                     <?php
                                     $start_p = max(1, $page - 3);
                                     $end_p = min($total_pages, $page + 3);
@@ -354,9 +357,11 @@ track_view('store', null, $store['id'] ?? null);
                                         echo '<li class="page-item"><a class="page-link rounded-3 text-dark" href="' . e($build_page_url($total_pages)) . '">' . $total_pages . '</a></li>';
                                     }
                                     ?>
-                                    <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                                        <a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page + 1)) ?>">Sonraki &raquo;</a>
-                                    </li>
+                                    <?php if ($page < $total_pages): ?>
+                                        <li class="page-item"><a class="page-link rounded-3 text-dark" href="<?= e($build_page_url($page + 1)) ?>" rel="next">Sonraki &raquo;</a></li>
+                                    <?php else: ?>
+                                        <li class="page-item disabled"><span class="page-link rounded-3">Sonraki &raquo;</span></li>
+                                    <?php endif; ?>
                                 </ul>
                             </nav>
                         <?php endif; ?>
@@ -371,6 +376,7 @@ track_view('store', null, $store['id'] ?? null);
                 <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-2 font-bold mb-2"><i class="bi bi-shop me-1"></i> Sahaf & Satıcı Mağazaları</span>
                 <h1 class="fw-extrabold text-dark">Alt Dükkanlar & Sahaflar</h1>
                 <p class="text-muted">Kitapların Efendisi bünyesinde satış yapan anlaşmalı sahaflar ve özel koleksiyon dükkanları.</p>
+                <a href="satici/kayit.php" class="btn btn-outline-danger rounded-pill px-4 fw-bold"><i class="bi bi-shop-window me-1"></i> Siz de sahaf olun — Dükkân açın</a>
             </div>
 
             <div class="row g-4">
@@ -400,6 +406,11 @@ track_view('store', null, $store['id'] ?? null);
                         </div>
                     </div>
                 <?php endforeach; ?>
+            </div>
+            <div class="card border-0 bg-danger bg-opacity-10 rounded-4 p-4 mt-5 text-center">
+                <h2 class="h5 fw-bold text-dark mb-2">Sahafınızı Kitapların Efendisi'ne taşıyın</h2>
+                <p class="text-secondary fs-7 mb-3">Başvurunuzu yapın; onaylandığında kendi dükkân sayfanız açılır, kitaplarınızı tek tek, Excel ile veya NadirKitap'tan aktararak ekleyebilirsiniz.</p>
+                <div><a href="satici/kayit.php" class="btn btn-danger rounded-pill px-4 fw-bold">Sahaf Başvurusu Yap <i class="bi bi-arrow-right ms-1"></i></a></div>
             </div>
         </div>
     <?php endif; ?>
