@@ -143,10 +143,23 @@ try {
         ],
     );
 } catch (\Anthropic\Core\Exceptions\APIStatusException $e) {
-    $why = (int)$e->status === 401 ? 'API anahtarı geçersiz' : ((int)$e->status === 429 ? 'istek sınırı doldu, biraz sonra deneyin' : 'Claude hizmeti hata verdi');
-    ih_json(['ok' => false, 'ai' => true, 'cover_data' => ih_photo_cover($im, null), 'error' => 'Fotoğraf okunamadı: ' . $why . '. ISBN\'i elle yazabilirsiniz.' . (!empty($cfg['debug']) ? ' ' . $e->getMessage() : '')]);
+    $st = (int)$e->status;
+    $raw = (string)$e->getMessage();
+    if ($st === 401) $why = 'API anahtarı geçersiz (Render → Environment → ANTHROPIC_API_KEY)';
+    elseif ($st === 403) $why = 'API anahtarının bu işleme izni yok';
+    elseif ($st === 429) $why = 'istek sınırı doldu, biraz sonra deneyin';
+    elseif (stripos($raw, 'credit') !== false || stripos($raw, 'billing') !== false) $why = 'Anthropic hesabında kredi bitti (console.anthropic.com → Billing)';
+    elseif ($st === 404 || stripos($raw, 'model') !== false) $why = 'yapay zekâ modeli bulunamadı';
+    elseif ($st === 529 || $st >= 500) $why = 'Claude hizmeti şu an yoğun, biraz sonra deneyin';
+    else $why = 'Claude hizmeti hata verdi';
+    error_log('[ISBN foto] Claude HTTP ' . $st . ': ' . mb_substr($raw, 0, 300));
+    // Hata kodu her zaman, ayrıntı yalnızca yöneticiye gösterilir (sorunu ekrandan teşhis edebilmek için)
+    $detail = ' [HTTP ' . $st . ($ih_actor['role'] === 'admin' ? ': ' . mb_substr(preg_replace('/\s+/', ' ', $raw), 0, 200) : '') . ']';
+    ih_json(['ok' => false, 'ai' => true, 'cover_data' => ih_photo_cover($im, null), 'error' => 'Fotoğraf okunamadı: ' . $why . '. ISBN\'i elle yazabilirsiniz.' . $detail]);
 } catch (Throwable $e) {
-    ih_json(['ok' => false, 'ai' => true, 'cover_data' => ih_photo_cover($im, null), 'error' => 'Fotoğraf okunamadı (bağlantı/zaman aşımı). ISBN\'i elle yazabilirsiniz.' . (!empty($cfg['debug']) ? ' ' . $e->getMessage() : '')]);
+    error_log('[ISBN foto] ' . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 300));
+    $detail = $ih_actor['role'] === 'admin' ? ' [' . (new ReflectionClass($e))->getShortName() . ': ' . mb_substr(preg_replace('/\s+/', ' ', $e->getMessage()), 0, 200) . ']' : '';
+    ih_json(['ok' => false, 'ai' => true, 'cover_data' => ih_photo_cover($im, null), 'error' => 'Fotoğraf okunamadı (bağlantı/zaman aşımı). ISBN\'i elle yazabilirsiniz.' . $detail]);
 }
 
 if ($message->stopReason === 'refusal') {

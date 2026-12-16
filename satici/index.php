@@ -228,6 +228,12 @@ if ($tab === 'dukkan') {
             return in_array($c['scope_type'], ['all', 'store'], true) && campaign_matches($c, ['id' => 0, 'store_id' => $report_store_id, 'category_id' => 0, 'author_id' => 0, 'publisher_id' => 0]);
         });
         ?>
+        <?php if ($bq_unread && $tab !== 'mesaj'): ?>
+            <div class="alert alert-danger border rounded-4 fs-7 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="bi bi-chat-dots-fill me-1"></i> <b><?= (int)$bq_unread ?> müşteri sorusu</b> yanıtınızı bekliyor.</span>
+                <a href="index.php?tab=mesaj" class="btn btn-sm btn-danger">Soruları yanıtla</a>
+            </div>
+        <?php endif; ?>
         <?php if ($my_campaigns): ?>
             <div class="alert alert-warning border rounded-4 fs-7 mb-4">
                 <div class="fw-bold mb-1"><i class="bi bi-gift-fill me-1"></i> Dükkânınızda geçerli kampanyalar <a href="kampanya.php" class="ms-2 fw-normal">Kampanyalarımı yönet</a></div>
@@ -440,7 +446,8 @@ if ($tab === 'dukkan') {
             </div>
         <?php elseif ($tab === 'mesaj'): ?>
             <div class="card border-0 shadow-sm rounded-4">
-                <div class="card-header bg-white p-3"><b>Müşteri Soruları</b> <span class="text-muted fs-8">— kitap sayfalarındaki “Satıcıya soru sor” ile gelir. Yanıtınız müşteriye e-postayla gider; müşterinin e-posta adresi gizlidir.</span></div>
+                <div class="card-header bg-white p-3"><b>Müşteri Soruları</b> <span class="text-muted fs-8">— kitap sayfalarındaki “Satıcıya soru sor” ile gelir. Yanıtınız müşteriye e-postayla gider; müşterinin e-posta adresi gizlidir.</span>
+                    <div class="fs-8 mt-1"><?= trim((string)($store['email'] ?? '')) !== '' ? '<i class="bi bi-envelope-check text-success me-1"></i>Yeni sorular <b>' . e($store['email']) . '</b> adresine de bildirilir.' : '<span class="text-danger"><i class="bi bi-envelope-exclamation me-1"></i>Dükkânınızın e-posta adresi kayıtlı değil; yeni sorular e-postayla bildirilemez. Kitapların Efendisi\'ne bildirin.</span>' ?></div></div>
                 <?php $bq_rows = bq_list($report_store_id); bq_mark_seller_read($report_store_id); // listede "Yeni" görünür, sonra okundu sayılır ?>
                 <?= bq_list_html($bq_rows, 'index.php?tab=mesaj', $store_token) ?>
             </div>

@@ -42,14 +42,22 @@ db_query("INSERT INTO book_questions (store_id, book_id, customer_id, name, emai
     [$book['store_id'] ?: null, (int)$book['id'], $customer['id'] ?? null, $name, $email, $message, $ip, date('Y-m-d H:i:s', $now)]);
 $_SESSION['bq_times'][] = $now;
 
-// Kitapların Efendisi'ne gelen soru yöneticiye e-postayla bildirilir (sahaf soruları Satıcı Paneli'nde görünür)
-if (empty($book['store_id']) && function_exists('send_mail')) {
-    $to = setting('order_notify_email', '') ?: setting('site_email', '');
+// Yeni soru satıcıya e-postayla bildirilir: Kitapların Efendisi'ne gelen yöneticiye, sahafa gelen dükkânın e-postasına
+// (müşterinin e-posta adresi satıcıya gönderilmez; yanıt panelden verilir)
+if (function_exists('send_mail')) {
+    if (empty($book['store_id'])) {
+        $to = setting('order_notify_email', '') ?: setting('site_email', '');
+        $panel = rtrim(SITE_URL, '/') . '/admin/index.php?p=Messages';
+    } else {
+        $to = trim((string)(db_fetch("SELECT email FROM stores WHERE id = ? AND is_active = 1", [(int)$book['store_id']])['email'] ?? ''));
+        $panel = rtrim(SITE_URL, '/') . '/satici/index.php?tab=mesaj';
+    }
     if (filter_var($to, FILTER_VALIDATE_EMAIL)) {
         $html = mail_layout('Yeni müşteri sorusu', '<p><b>' . e($name) . '</b>, “' . e($book['title']) . '” hakkında soru sordu:</p>'
             . '<p style="border-left:3px solid #c1121f;padding-left:10px">' . nl2br(e($message)) . '</p>'
-            . mail_button(rtrim(SITE_URL, '/') . '/admin/index.php?p=Messages', 'Panelde yanıtla'));
-        send_mail($to, 'Yeni soru: ' . $book['title'], $html, "{$name} sordu ({$book['title']}):\n\n{$message}", 'soru');
+            . '<p style="color:#666;font-size:13px">Müşteri yanıtınızı bekliyor. Yanıtınız müşteriye e-postayla iletilir.</p>'
+            . mail_button($panel, 'Panelde yanıtla'));
+        send_mail($to, 'Yeni soru: ' . $book['title'], $html, "{$name} sordu ({$book['title']}):\n\n{$message}\n\nYanıtlamak için: {$panel}", 'soru');
     }
 }
 soru_out(true, 'Sorunuz satıcıya iletildi. Yanıt ' . $email . ' adresine e-postayla gönderilecek' . ($customer ? ' ve Hesabım sayfasında da görünecek.' : '.'));
