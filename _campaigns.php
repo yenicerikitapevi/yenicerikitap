@@ -90,6 +90,10 @@ function campaigns_active($coupon = '') {
 
 /** Kitap kampanyanın kapsamında mı? $book: store_id, category_id, author_id, publisher_id, id */
 function campaign_matches($c, $book) {
+    // Satıcının kendi kampanyası yalnızca o satıcının kitaplarına uygulanır (kapsam ne olursa olsun)
+    if (!empty($c['store_id']) && (int)($book['store_id'] ?? 0) !== (int)$c['store_id']) {
+        return false;
+    }
     $ids = array_filter(array_map('intval', explode(',', (string)$c['scope_ids'])));
     switch ($c['scope_type']) {
         case 'store':      return in_array((int)$book['store_id'], $ids, true);
@@ -230,40 +234,71 @@ function campaign_apply(array &$lines, $coupon = '', $shipping_key = '') {
     unset($l);
     $net = round($subtotal - $discount, 2);
 
-    // Kargo: önce normal limit (indirimli tutara göre), sonra ücretsiz kargo kampanyaları
+    // Kargo satıcı (paket) başına: her paket kendi kuralıyla (site / ücretsiz / alıcı öder), sonra ücretsiz kargo kampanyaları
     $ship_opt = function_exists('shipping_option') ? shipping_option($shipping_key) : ['key' => '', 'name' => 'Kargo', 'price' => (float)setting('flat_shipping_cost', '29.90')];
-    $shipping = $lines ? shipping_cost($net, $ship_opt['key']) : 0.0;
-    $free_by = null;
-    if ($shipping > 0) {
-        foreach ($campaigns as $c) {
-            if ($c['type'] !== 'free_shipping') {
+    $carrier_price = (float)$ship_opt['price'];
+    $groups = [];
+    foreach ($lines as $l) {
+        $g = (int)($l['store_id'] ?? 0);
+        if (!isset($groups[$g])) {
+            $rule = store_ship_rule($g);
+            $groups[$g] = ['store_id' => $g, 'name' => $rule['name'], 'mode' => $rule['mode'], 'free_min' => $rule['free_min'], 'net' => 0.0, 'qty' => 0, 'fee' => 0.0, 'waived_by' => null];
+        }
+        $groups[$g]['net'] += $l['net'];
+        $groups[$g]['qty'] += $l['qty'];
+    }
+    foreach ($groups as $g => $gr) {
+        $groups[$g]['net'] = round($gr['net'], 2);
+        $groups[$g]['fee'] = ship_group_fee(['mode' => $gr['mode'], 'free_min' => $gr['free_min']], $groups[$g]['net'], $carrier_price);
+    }
+    $waived = 0.0;
+    $free_names = [];
+    $free_first = null;
+    $free_ids = [];
+    foreach ($campaigns as $c) {
+        if ($c['type'] !== 'free_shipping') {
+            continue;
+        }
+        // Satıcı kampanyası ya da sahaf kapsamlı kampanya: şart her paket için ayrı aranır ("aynı sahaftan 3 kitap").
+        // Diğerleri (site kampanyası): şart kapsamdaki tüm kitaplarda aranır; tutarsa kapsamdaki kitabı olan her paket ücretsiz olur.
+        $per_group = !empty($c['store_id']) || $c['scope_type'] === 'store';
+        $acc = [];
+        foreach ($lines as $l) {
+            if (campaign_matches($c, $l)) {
+                $k = $per_group ? (int)($l['store_id'] ?? 0) : -1;
+                $acc[$k]['total'] = ($acc[$k]['total'] ?? 0) + $l['net'];
+                $acc[$k]['qty'] = ($acc[$k]['qty'] ?? 0) + $l['qty'];
+                $acc[$k]['groups'][(int)($l['store_id'] ?? 0)] = true;
+            }
+        }
+        $hit = false;
+        foreach ($acc as $a) {
+            if ($a['total'] < (float)$c['min_amount'] || $a['qty'] < max(1, (int)$c['min_qty'])) {
                 continue;
             }
-            // Sahaf kapsamlı kampanyada şart her sahaf için ayrı aranır ("aynı sahaftan 3 kitap")
-            $groups = [];
-            foreach ($lines as $l) {
-                if (campaign_matches($c, $l)) {
-                    $g = $c['scope_type'] === 'store' ? (int)$l['store_id'] : 0;
-                    $groups[$g]['total'] = ($groups[$g]['total'] ?? 0) + $l['net'];
-                    $groups[$g]['qty'] = ($groups[$g]['qty'] ?? 0) + $l['qty'];
+            foreach (array_keys($a['groups']) as $g) {
+                if ($groups[$g]['fee'] > 0) {
+                    $waived += $groups[$g]['fee'];
+                    $groups[$g]['fee'] = 0.0;
+                    $groups[$g]['waived_by'] = $c['name'];
+                    $hit = true;
                 }
             }
-            $ok = false;
-            foreach ($groups as $g) {
-                if ($g['total'] >= (float)$c['min_amount'] && $g['qty'] >= max(1, (int)$c['min_qty'])) {
-                    $ok = true;
-                }
-            }
-            if ($ok) {
-                $free_by = ['id' => (int)$c['id'], 'name' => $c['name'], 'amount' => $shipping, 'shipping' => true];
-                $shipping = 0.0;
-                if (trim((string)$c['coupon_code']) !== '') {
-                    $coupon_used = true;
-                }
-                break;
+        }
+        if ($hit) {
+            $free_names[] = $c['name'];
+            $free_ids[] = (int)$c['id'];
+            $free_first = $free_first ?? (int)$c['id'];
+            if (trim((string)$c['coupon_code']) !== '') {
+                $coupon_used = true;
             }
         }
     }
+    $shipping = 0.0;
+    foreach ($groups as $gr) {
+        $shipping += $gr['fee'];
+    }
+    $free_by = $free_first !== null ? ['id' => $free_first, 'name' => implode(', ', $free_names), 'amount' => round($waived, 2), 'shipping' => true, 'ids' => $free_ids] : null;
 
     $coupon_status = '';
     if ($coupon !== '') {
@@ -281,6 +316,8 @@ function campaign_apply(array &$lines, $coupon = '', $shipping_key = '') {
         'applied'       => $applied,
         'free_shipping' => $free_by,
         'coupon_status' => $coupon_status,
+        // Paket dökümü: [store_id (0 = Kitapların Efendisi) => store_id, name, mode, free_min, net, qty, fee, waived_by]
+        'shipping_groups' => array_values(array_map(function ($g) { $g['fee'] = round($g['fee'], 2); return $g; }, $groups)),
     ];
 }
 
@@ -334,6 +371,13 @@ function campaign_badges($book) {
             default:              $label = $c['name'];
         }
         $out[] = ['label' => $label, 'title' => $c['name'] . ($c['description'] ? ' — ' . $c['description'] : '')];
+    }
+    // Satıcı her siparişte ücretsiz kargo veriyorsa (kargo ayarı)
+    if (!empty($book['store_id']) && function_exists('store_ship_rule')) {
+        $r = store_ship_rule($book['store_id']);
+        if ($r['mode'] === 'free' && $r['free_min'] <= 0 && !in_array('Kargo Bedava', array_column($out, 'label'), true)) {
+            $out[] = ['label' => 'Kargo Bedava', 'title' => $r['name'] . ' kargoyu ücretsiz gönderir'];
+        }
     }
     return $out;
 }

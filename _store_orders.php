@@ -188,7 +188,16 @@ function so_notify_new_order($order_id) {
         }
         $single = so_order_is_single_store($order_id, $sid);
         $ship_carrier = shipping_carriers()[$o['shipping_carrier'] ?? '']['name'] ?? '';
-        $ship_text = (float)$o['shipping_amount'] > 0 ? format_price($o['shipping_amount']) : 'Ücretsiz kargo';
+        // Paket dökümü varsa satıcının kendi paketi için alınan ücret (ücretsiz kargo verdiyse: ücretsiz, kargoyu satıcı öder)
+        $bd = order_shipping_breakdown($o);
+        $own = null;
+        foreach ((array)$bd as $g) if ((int)($g['store_id'] ?? 0) === $sid) $own = $g;
+        if ($own !== null) {
+            $ship_text = (float)$own['fee'] > 0 ? format_price($own['fee']) : 'Ücretsiz kargo (kargoyu siz ödersiniz)';
+            $single = true; // tutar zaten yalnızca bu paketin
+        } else {
+            $ship_text = (float)$o['shipping_amount'] > 0 ? format_price($o['shipping_amount']) : 'Ücretsiz kargo';
+        }
         $panel = abs_url('satici/index.php?tab=siparis');
         $subject = 'Yeni sipariş: ' . $o['order_number'] . ' - kargolamanız bekleniyor';
         $html = mail_layout($subject,

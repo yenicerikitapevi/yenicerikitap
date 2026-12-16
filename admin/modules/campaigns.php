@@ -147,6 +147,7 @@ if ($action === 'edit' && $edit_id > 0) {
 }
 
 $campaign_list = db_fetch_all("SELECT * FROM campaigns ORDER BY is_active DESC, priority DESC, id DESC");
+$store_names = array_column($stores_l, 'name', 'id');
 $now = campaign_now();
 $status_of = function ($c) use ($now) {
     if (!$c['is_active']) return ['Durduruldu', 'secondary'];
@@ -379,7 +380,7 @@ $dt_local = function ($v) {
                                 <?php foreach ($campaign_list as $c): [$st, $stc] = $status_of($c); ?>
                                     <tr>
                                         <td class="ps-3">
-                                            <div class="fw-bold"><?= e($c['name']) ?></div>
+                                            <div class="fw-bold"><?= e($c['name']) ?><?php if (!empty($c['store_id'])): ?> <span class="badge bg-info text-dark fw-normal" title="Sahafın kendi panelinden açtığı kampanya; yalnızca o dükkânın kitaplarına uygulanır">Sahaf: <?= e($store_names[(int)$c['store_id']] ?? ('#' . (int)$c['store_id'])) ?></span><?php endif; ?></div>
                                             <div class="text-muted fs-8"><?= e($types[$c['type']] ?? $c['type']) ?><?php if ($c['coupon_code']): ?> • <span class="badge bg-dark">Kupon: <?= e($c['coupon_code']) ?></span><?php endif; ?></div>
                                         </td>
                                         <td><?= e($describe($c)) ?></td>

@@ -203,6 +203,8 @@ track_view('store', null, $store['id'] ?? null);
                                     <?php if (!empty($store['city'])): ?>
                                         <span class="badge bg-secondary bg-opacity-50 text-light rounded-pill px-3 py-1"><i class="bi bi-geo-alt-fill text-danger me-1"></i><?= e($store['city']) ?></span>
                                     <?php endif; ?>
+                                    <?php $m_rule = store_ship_rule($store['id']); $m_ship = shipping_options(); $m_ship_min = $m_ship ? min(array_map('floatval', array_column($m_ship, 'price'))) : (float)shipping_cost(0); ?>
+                                    <span class="badge <?= $m_rule['mode'] === 'free' ? 'bg-success' : 'bg-secondary bg-opacity-50' ?> text-light rounded-pill px-3 py-1"><i class="bi bi-truck me-1"></i><?= e(ship_rule_text($m_rule, $m_ship_min)) ?></span>
                                 </div>
                                 <h1 class="h2 fw-extrabold text-white mt-2 mb-1"><?= e($store['name']) ?></h1>
                                 <?php if (!empty($store['description'])): ?>

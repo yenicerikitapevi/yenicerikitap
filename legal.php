@@ -106,7 +106,7 @@ track_view('legal');
                     <p>Satın alınan ürünlerin adı, adedi, birim fiyatı ve toplam fiyatı ile kargo ücreti, sipariş onayından önce ödeme sayfasındaki "Sipariş Özeti" bölümünde gösterilir. Tüm fiyatlara KDV dahildir. Ürün fiyatları, sipariş onaylanana kadar Satıcı tarafından değiştirilebilir; onaylanan siparişin fiyatı değiştirilemez.</p>
 
                     <h2>3. Kargo Ücreti</h2>
-                    <p><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir. Bu tutarın altındaki siparişlerde <?= $flat_cost ?> kargo ücreti uygulanır ve sipariş özetinde ayrıca gösterilir.</p>
+                    <p><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir. Bu tutarın altındaki siparişlerde <?= $flat_cost ?> kargo ücreti uygulanır ve sipariş özetinde ayrıca gösterilir. Farklı satıcılardan (sahaflardan) alınan kitaplar ayrı paketlerle gönderilir; kargo ücreti her paket için o satıcının kargo koşuluna göre (ücretsiz kargo, tutar sınırı ya da kargo ücretinin Alıcı'ca ödenmesi) ayrı hesaplanır ve sipariş özetinde gösterilir.</p>
 
                     <h2>4. Ödeme Şekli</h2>
                     <?php if ($card_enabled): ?>
@@ -136,7 +136,7 @@ track_view('legal');
 
                     <h2>Madde 3 – Sözleşme Konusu Ürün, Fiyat ve Ödeme</h2>
                     <p>3.1. Ürünlerin cinsi, adedi, KDV dahil satış fiyatı ve kargo ücreti sipariş özetinde ve sipariş sonrasında Alıcı'ya gösterilen sipariş bilgilerinde yer alır. Sipariş özeti bu sözleşmenin ayrılmaz parçasıdır.</p>
-                    <p>3.2. <?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde <?= $flat_cost ?> kargo ücreti Alıcı tarafından ödenir.</p>
+                    <p>3.2. <?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde <?= $flat_cost ?> kargo ücreti Alıcı tarafından ödenir. Farklı satıcılardan (sahaflardan) alınan kitaplar ayrı paketlerle gönderilir; kargo ücreti her paket için o satıcının kargo koşuluna göre (ücretsiz kargo, tutar sınırı ya da kargo ücretinin Alıcı'ca ödenmesi) ayrı hesaplanır ve sipariş özetinde gösterilir.</p>
                     <?php if ($card_enabled): ?>
                     <p>3.3. Ödeme, kredi kartı / banka kartı (PayTR ödeme altyapısı) ile veya Havale/EFT yoluyla yapılır. Kartlı ödemede sipariş, ödemenin onaylanmasıyla işleme alınır. Havale/EFT ile verilen sipariş, ödemenin Satıcı'nın banka hesabına geçmesiyle işleme alınır; ödemesi 3 iş günü içinde yapılmayan siparişleri Satıcı iptal edebilir.</p>
                     <?php else: ?>
@@ -176,7 +176,7 @@ track_view('legal');
                     <ul>
                         <li>Siparişler, <?= $card_enabled ? 'kartla ödemenin onaylanmasının veya ' : '' ?>Havale/EFT ödemesinin hesabımıza geçmesinin ardından genellikle <strong>1-3 iş günü</strong> içinde kargoya verilir.</li>
                         <li>Teslimat süresi yasal azami süre olan 30 günü geçmez.</li>
-                        <li><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti <?= $flat_cost ?>'dir.</li>
+                        <li><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti <?= $flat_cost ?>'dir. Sahaf kitapları her sahafın kendi paketiyle ve kendi kargo koşuluyla gönderilir; ücret ödeme sayfasında paket paket gösterilir.</li>
                         <li>Kargoya verilen siparişlerin takip numarası talep hâlinde tarafınıza iletilir.</li>
                         <li>Paketi teslim alırken lütfen kontrol edin; hasarlı paketleri teslim almadan kargo görevlisine tutanak tutturun.</li>
                     </ul>
