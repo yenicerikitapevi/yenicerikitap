@@ -29,7 +29,39 @@ if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             if ($c === 'seller_read_at') $pdo->exec("UPDATE book_questions SET seller_read_at = replied_at WHERE reply IS NOT NULL");
         }
     }
+    // İletişim formu mesajına panelden yanıt
+    $have = $sqlite ? array_column($pdo->query("PRAGMA table_info(contact_messages)")->fetchAll(), 'name')
+                    : array_column($pdo->query("SHOW COLUMNS FROM contact_messages")->fetchAll(), 'Field');
+    foreach (['reply' => $sqlite ? 'TEXT' : 'TEXT NULL', 'replied_at' => $sqlite ? 'DATETIME' : 'DATETIME NULL'] as $c => $t) {
+        if (!in_array($c, $have, true)) {
+            try { $pdo->exec("ALTER TABLE contact_messages ADD COLUMN {$c} {$t}"); } catch (Throwable $e) {} // eşzamanlı ilk istek
+        }
+    }
 })();
+
+/**
+ * İletişim formu mesajına yönetim panelinden yanıt: müşteriye e-postayla gider (yanıtla → site e-postası).
+ * E-posta gönderilemezse yanıt kaydedilmez (müşteriye ulaşmamış yanıt "yanıtlandı" görünmesin). Dönüş: [başarılı mı, mesaj]
+ */
+function cm_reply($message_id, $reply) {
+    $reply = trim(str_replace("\r", '', (string)$reply));
+    if ($reply === '' || mb_strlen($reply, 'UTF-8') > 5000) return [false, 'Yanıt boş olamaz (en fazla 5000 karakter).'];
+    $m = db_fetch("SELECT * FROM contact_messages WHERE id = ?", [(int)$message_id]);
+    if (!$m) return [false, 'Mesaj bulunamadı.'];
+    if (!filter_var($m['email'], FILTER_VALIDATE_EMAIL)) return [false, 'Gönderenin e-posta adresi geçersiz, yanıt gönderilemez.'];
+    $subject = 'Re: ' . trim(preg_replace('/^(re:\s*)+/iu', '', (string)$m['subject']));
+    $html = mail_layout($subject, '<p>Merhaba ' . e($m['name']) . ',</p>'
+        . '<p style="border-left:3px solid #c1121f;padding-left:10px">' . nl2br(e($reply)) . '</p>'
+        . '<p style="color:#888;font-size:13px;margin-top:24px">' . e(date('d.m.Y H:i', strtotime($m['created_at']))) . ' tarihli mesajınız:</p>'
+        . '<p style="color:#666;border-left:3px solid #ddd;padding-left:10px;font-size:13px">' . nl2br(e($m['message'])) . '</p>');
+    $text = "Merhaba {$m['name']},\n\n{$reply}\n\n---\nMesajınız:\n{$m['message']}";
+    if (!send_mail($m['email'], $subject, $html, $text, 'iletisim')) {
+        $err = db_fetch("SELECT error FROM mail_log WHERE to_email = ? ORDER BY id DESC LIMIT 1", [$m['email']]);
+        return [false, 'E-posta gönderilemedi, yanıt kaydedilmedi.' . (!empty($err['error']) ? ' (' . $err['error'] . ')' : '') . ' Site Ayarları → E-posta bölümünü kontrol edin.'];
+    }
+    db_query("UPDATE contact_messages SET reply = ?, replied_at = ?, is_read = 1 WHERE id = ?", [$reply, date('Y-m-d H:i:s'), (int)$m['id']]);
+    return [true, 'Yanıt ' . $m['email'] . ' adresine e-postayla gönderildi.'];
+}
 
 /** Satıcı soruları görüntüledi: okunmamışları okundu yapar ($store_id null → Yeniçeri'ye gelenler) */
 function bq_mark_seller_read($store_id) {
