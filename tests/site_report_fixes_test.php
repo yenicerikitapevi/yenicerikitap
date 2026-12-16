@@ -33,6 +33,7 @@ $mk = function ($title, $store, $cond) use ($cat) {
 $house = $mk('Ev Kitabı', null, null);
 $used = $mk('Sahaf İkinci El', $dolu, 'Çok İyi');
 $new = $mk('Sahaf Sıfır', $dolu, 'Yeni');
+$house_used = $mk('Ev İkinci El', null, 'Çok İyi');
 get_settings(true);
 
 $port = 18000 + random_int(14001, 15500);
@@ -73,6 +74,8 @@ try {
     check(strpos($r['body'], 'İkinci El · Çok İyi</span>') !== false && strpos($r['body'], 'Yeni / Sıfır</span>') === false, 'Sahafın ikinci el kitabında "İkinci El · kondisyon" rozeti');
     $r = req($j, '/detail.php?slug=' . rawurlencode($new));
     check(strpos($r['body'], 'Yeni / Sıfır</span>') !== false, 'Sahafın yeni kitabında "Yeni / Sıfır" rozeti');
+    $r = req($j, '/detail.php?slug=' . rawurlencode($house_used));
+    check(strpos($r['body'], 'İkinci El · Çok İyi</span>') !== false && strpos($r['body'], 'Yeni / Sıfır</span>') === false, 'Kondisyonu "Çok İyi" girilmiş ev kitabı "Yeni" görünmez');
     $r = req($j, '/magaza.php');
     check(strpos($r['body'], 'Dolu Sahaf') !== false && strpos($r['body'], 'Boş Test Dükkânı') === false, 'Kitabı olmayan dükkân sahaflar listesinde görünmez');
     $r = req($j, '/magaza.php?s=bos');

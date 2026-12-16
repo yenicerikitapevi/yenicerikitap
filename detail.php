@@ -158,11 +158,13 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                         <?php endif; ?>
                         <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
                             <div class="display-6 fw-extrabold text-danger"><?= format_price($book['price']) ?></div>
-                            <?php // Kitapların Efendisi'nin kendi (ya da ana dükkâna taşınmış) kitabı ve "Yeni" kayıtlı sahaf kitabı sıfırdır
-                            if (empty($book['store_id']) || book_is_new($book['condition_text'] ?? '') || is_admin_managed_book($book['id'], $book['store_id'])): ?>
+                            <?php // Önce kondisyona bakılır: "Yeni" kayıtlı kitap sıfırdır; kondisyonu girilmemiş Kitapların Efendisi kitabı
+                            // (ya da ana dükkâna taşınmış kitap) da sıfır sayılır. "Çok İyi" gibi bir kondisyon varsa ikinci eldir.
+                            $cond_txt = trim((string)($book['condition_text'] ?? ''));
+                            if (book_is_new($cond_txt) || ($cond_txt === '' && (empty($book['store_id']) || is_admin_managed_book($book['id'], $book['store_id'])))): ?>
                                 <span class="badge bg-success fs-7 px-3 py-2" title="Kullanılmamış, sıfır kitap"><i class="bi bi-stars me-1"></i>Yeni / Sıfır</span>
                             <?php else: ?>
-                                <span class="badge bg-secondary fs-7 px-3 py-2" title="Sahaftan ikinci el kitap; durumu kondisyon bilgisinde"><i class="bi bi-recycle me-1"></i>İkinci El<?= trim((string)($book['condition_text'] ?? '')) !== '' ? ' · ' . e(trim($book['condition_text'])) : '' ?></span>
+                                <span class="badge bg-secondary fs-7 px-3 py-2" title="İkinci el kitap; durumu kondisyon bilgisinde"><i class="bi bi-recycle me-1"></i>İkinci El<?= $cond_txt !== '' ? ' · ' . e($cond_txt) : '' ?></span>
                             <?php endif; ?>
                         </div>
                         <div class="fs-7 mb-3">
