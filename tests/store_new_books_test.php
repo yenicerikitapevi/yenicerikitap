@@ -155,11 +155,11 @@ try {
     // Kitap sayfası
     $page_of = function ($id) use (&$v) { return req($v, '/detail.php?slug=' . rawurlencode(db_fetch("SELECT slug FROM books WHERE id = ?", [$id])['slug'])); };
     $r = $page_of($nid);
-    check(strpos($r['body'], 'Yeni Kitap</span>') !== false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') === false, 'yeni kitap sayfası: "Yeni Kitap" etiketi, kondisyon rehberi yok');
+    check(strpos($r['body'], 'Yeni / Sıfır</span>') !== false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') === false, 'yeni kitap sayfası: "Yeni / Sıfır" etiketi, kondisyon rehberi yok');
     check(strpos($r['body'], 'schema.org/NewCondition') !== false && strpos($r['body'], 'UsedCondition') === false, 'yeni sahaf kitabı yapısal veride NewCondition');
     $uid = (int)db_fetch("SELECT id FROM books WHERE title = 'Eski Basım Roman'")['id'];
     $r = $page_of($uid);
-    check(strpos($r['body'], 'Yeni Kitap</span>') === false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') !== false && strpos($r['body'], 'schema.org/UsedCondition') !== false, 'ikinci el kitap sayfası eskisi gibi (UsedCondition)');
+    check(strpos($r['body'], 'Yeni / Sıfır</span>') === false && strpos($r['body'], '>İkinci El') !== false && strpos($r['body'], 'KONDİSYON DURUMUNA DİKKAT') !== false && strpos($r['body'], 'schema.org/UsedCondition') !== false, 'ikinci el kitap sayfası eskisi gibi (UsedCondition)');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');

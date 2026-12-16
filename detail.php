@@ -127,9 +127,6 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                     <a href="<?= e(author_path(['slug' => $book['author_slug'], 'name' => $book['author_name']])) ?>" class="fw-bold text-danger text-decoration-none"><?= e($book['author_name']) ?></a>
                     <span class="text-muted mx-1">•</span><span class="text-secondary"><?= e($book['publisher_name']) ?></span>
                 </div>
-                <?php if ($is_sahaf && book_is_new($book['condition_text'] ?? '')): ?>
-                    <div class="mb-2"><span class="badge bg-success fs-7 px-3 py-2"><i class="bi bi-stars me-1"></i>Yeni Kitap</span></div>
-                <?php endif; ?>
                 <?php $badges = campaign_badges_html($book, 'fs-7 px-3 py-2'); if ($badges !== ''): ?>
                     <div class="mb-3"><?= $badges ?></div>
                 <?php endif; ?>
@@ -159,7 +156,17 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                                 <span class="badge bg-danger">%<?= $disc_pct ?></span>
                             </div>
                         <?php endif; ?>
-                        <div class="display-6 fw-extrabold text-danger mb-2"><?= format_price($book['price']) ?></div>
+                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                            <div class="display-6 fw-extrabold text-danger"><?= format_price($book['price']) ?></div>
+                            <?php // Önce kondisyona bakılır: "Yeni" kayıtlı kitap sıfırdır; kondisyonu girilmemiş Kitapların Efendisi kitabı
+                            // (ya da ana dükkâna taşınmış kitap) da sıfır sayılır. "Çok İyi" gibi bir kondisyon varsa ikinci eldir.
+                            $cond_txt = trim((string)($book['condition_text'] ?? ''));
+                            if (book_is_new($cond_txt) || ($cond_txt === '' && (empty($book['store_id']) || is_admin_managed_book($book['id'], $book['store_id'])))): ?>
+                                <span class="badge bg-success fs-7 px-3 py-2" title="Kullanılmamış, sıfır kitap"><i class="bi bi-stars me-1"></i>Yeni / Sıfır</span>
+                            <?php else: ?>
+                                <span class="badge bg-secondary fs-7 px-3 py-2" title="İkinci el kitap; durumu kondisyon bilgisinde"><i class="bi bi-recycle me-1"></i>İkinci El<?= $cond_txt !== '' ? ' · ' . e($cond_txt) : '' ?></span>
+                            <?php endif; ?>
+                        </div>
                         <div class="fs-7 mb-3">
                             <?php if ($in_stock): ?>
                                 <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Stokta: <?= (int)$book['stock'] ?> adet<?= (int)$book['stock'] <= 3 ? ' <span class="text-danger">(son ' . ((int)$book['stock'] === 1 ? 'ürün' : (int)$book['stock'] . ' adet') . ')</span>' : '' ?></span>

@@ -103,6 +103,8 @@ if ($store) {
                                 FROM stores s 
                                 WHERE s.is_active = 1 
                                 ORDER BY s.id ASC");
+    // Satışta kitabı olmayan (yeni açılmış / boş) dükkân listede görünmez; kendi sayfası açık kalır
+    $all_stores = array_values(array_filter($all_stores, function ($st) { return (int)$st['book_count'] > 0; }));
 }
 track_view('store', null, $store['id'] ?? null);
 ?>

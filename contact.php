@@ -128,6 +128,7 @@ track_view('contact');
                             <textarea name="message" class="form-control" rows="4" maxlength="5000" required><?= e($form['message']) ?></textarea>
                         </div>
 
+                        <p class="fs-8 text-muted mb-2">Gönderdiğiniz ad, e-posta ve mesaj yalnızca sorunuzu yanıtlamak için kullanılır; ayrıntılar <a href="legal.php?p=kvkk" target="_blank">KVKK Aydınlatma Metni</a>'nde.</p>
                         <button type="submit" class="btn btn-danger font-bold w-100 py-2.5 rounded-3">Mesajı Gönder</button>
                     </form>
                 </div>
