@@ -80,7 +80,7 @@ function po_rows($store_id = null) {
     $oids = array_values(array_unique(array_map('intval', array_column($items, 'order_id'))));
     $in = implode(',', $oids);
     $orders = [];
-    foreach (db_fetch_all("SELECT id, order_number, status, shipping_amount, shipped_at, created_at FROM orders WHERE id IN ({$in})") as $o) $orders[(int)$o['id']] = $o;
+    foreach (db_fetch_all("SELECT id, order_number, status, shipping_amount, shipping_breakdown, shipped_at, created_at FROM orders WHERE id IN ({$in})") as $o) $orders[(int)$o['id']] = $o;
     // Paket sayısı: siparişteki sahaf sayısı + (Yeniçeri'nin kitabı varsa) 1
     $parcels = [];
     foreach (db_fetch_all("SELECT order_id, COUNT(DISTINCT store_id) AS stores, SUM(CASE WHEN store_id IS NULL THEN 1 ELSE 0 END) AS own
@@ -106,7 +106,15 @@ function po_rows($store_id = null) {
         $cancel = in_array($o['status'], ['İptal', 'Ödeme Bekliyor'], true);
         $items_total = round((float)$it['items_total'], 2);
         $commission = round((float)$it['commission'], 2);
-        $shipping = round((float)$o['shipping_amount'] / ($parcels[$oid] ?? 1), 2);
+        // Paket dökümü olan siparişte satıcı kendi paketi için alınan kargo ücretini alır (ücretsiz kargo verdiyse 0);
+        // eski siparişlerde kargo paket sayısına eşit bölünür
+        $bd = order_shipping_breakdown($o);
+        if ($bd !== null) {
+            $shipping = 0.0;
+            foreach ($bd as $g) if ((int)($g['store_id'] ?? 0) === $sid) $shipping = round((float)($g['fee'] ?? 0), 2);
+        } else {
+            $shipping = round((float)$o['shipping_amount'] / ($parcels[$oid] ?? 1), 2);
+        }
         $due = $cancel ? 0.0 : round($items_total - $commission + $shipping, 2);
         $pp = $paid[$key] ?? ['net' => 0, 'it' => 0, 'co' => 0, 'sh' => 0];
         $paid_net = round($pp['net'], 2);

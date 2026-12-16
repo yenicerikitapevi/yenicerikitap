@@ -24,7 +24,10 @@ if (is_array($items)) {
 $quote = campaign_apply($lines, substr(trim($_POST['coupon_code'] ?? ''), 0, 50), (string)($_POST['shipping_option'] ?? ''));
 
 $offers = [];
+$cart_stores = array_flip(array_map(fn($l) => (int)($l['store_id'] ?? 0), $lines));
 foreach (campaigns_active() as $c) {
+    // Satıcı kampanyası yalnızca sepette o satıcının kitabı varsa duyurulur
+    if (!empty($c['store_id']) && !isset($cart_stores[(int)$c['store_id']])) continue;
     if ($c['type'] !== 'commission' && $c['show_badge']) {
         $offers[] = $c['name'] . ($c['description'] ? ': ' . $c['description'] : '');
     }

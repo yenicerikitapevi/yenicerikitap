@@ -187,7 +187,8 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                             <button class="btn btn-secondary w-100 fw-bold" disabled>Stokta Yok</button>
                         <?php endif; ?>
                         <ul class="list-unstyled fs-8 text-secondary mt-3 mb-0">
-                            <li class="mb-1"><i class="bi bi-truck text-danger me-1"></i><?php if ($book['price'] >= $free_limit || $ship_min <= 0): ?><b class="text-success">Kargo bedava</b><?php else: ?><?= e($ship_line) ?> · <b><?= format_price($free_limit) ?> ve üzeri ücretsiz</b><?php endif; ?></li>
+                            <?php $ship_rule = store_ship_rule($book['store_id'] ?? 0); $ship_carriers = implode(', ', array_column($ship_opts, 'name')); ?>
+                            <li class="mb-1"><i class="bi bi-truck text-danger me-1"></i><?php if ($ship_rule['mode'] === 'site'): ?><?php if ($book['price'] >= $free_limit || $ship_min <= 0): ?><b class="text-success">Kargo bedava</b><?php else: ?><?= e($ship_line) ?> · <b><?= format_price($free_limit) ?> ve üzeri ücretsiz</b><?php endif; ?><?php elseif ($ship_rule['mode'] === 'free' && ($ship_rule['free_min'] <= 0 || $book['price'] >= $ship_rule['free_min'] || $ship_min <= 0)): ?><b class="text-success">Kargo bedava</b> <span class="text-muted">(satıcı karşılar)</span><?php else: ?><?= e(ship_rule_text($ship_rule, $ship_min, $ship_carriers)) ?><?php endif; ?></li>
                             <li class="mb-1"><i class="bi bi-box-seam text-danger me-1"></i><?= $is_sahaf ? 'Sahaf tarafından hazırlanıp kargolanır' : '1-3 iş günü içinde kargoda' ?></li>
                             <li><i class="bi bi-shield-check text-danger me-1"></i>Güvenli ödeme • 14 gün içinde iade</li>
                         </ul>

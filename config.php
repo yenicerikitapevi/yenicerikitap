@@ -1029,7 +1029,8 @@ require_once __DIR__ . '/_payouts.php';
 require_once __DIR__ . '/_bulk_images.php';
 require_once __DIR__ . '/_store_import.php';
 require_once __DIR__ . '/_showcases.php';
-require_once __DIR__ . '/_store_transfer.php'; // Kitapların Efendisi kitaplarını dükkâna taşıma, ana dükkân
+require_once __DIR__ . '/_store_transfer.php';
+require_once __DIR__ . '/_seller_shipping.php'; // satıcı bazında kargo (ücretsiz / alıcı öder), satıcı kampanyaları // Kitapların Efendisi kitaplarını dükkâna taşıma, ana dükkân
 require_once __DIR__ . '/_blog.php';
 require_once __DIR__ . '/_blogai.php';
 require_once __DIR__ . '/_blog_points.php';

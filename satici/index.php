@@ -224,12 +224,13 @@ if ($tab === 'dukkan') {
         <?= $flash_html ?>
         <?php
         $my_campaigns = array_filter(campaigns_active(), function ($c) use ($report_store_id) {
+            if ((int)($c['store_id'] ?? 0) === $report_store_id) return true; // kendi kampanyası (kuponlular campaigns_active'de görünmez)
             return in_array($c['scope_type'], ['all', 'store'], true) && campaign_matches($c, ['id' => 0, 'store_id' => $report_store_id, 'category_id' => 0, 'author_id' => 0, 'publisher_id' => 0]);
         });
         ?>
         <?php if ($my_campaigns): ?>
             <div class="alert alert-warning border rounded-4 fs-7 mb-4">
-                <div class="fw-bold mb-1"><i class="bi bi-gift-fill me-1"></i> Dükkânınızda geçerli kampanyalar</div>
+                <div class="fw-bold mb-1"><i class="bi bi-gift-fill me-1"></i> Dükkânınızda geçerli kampanyalar <a href="kampanya.php" class="ms-2 fw-normal">Kampanyalarımı yönet</a></div>
                 <?php foreach ($my_campaigns as $c): ?>
                     <div>• <b><?= e($c['name']) ?></b><?= $c['description'] ? ' — ' . e($c['description']) : '' ?><?= $c['ends_at'] ? ' <span class="text-muted">(' . date('d.m.Y H:i', strtotime($c['ends_at'])) . ' tarihine kadar)</span>' : '' ?></div>
                 <?php endforeach; ?>
@@ -238,6 +239,7 @@ if ($tab === 'dukkan') {
         <ul class="nav nav-pills mb-4 bg-white p-2 rounded-4 shadow-sm border">
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'dukkan' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php"><i class="bi bi-shop me-1"></i> Dükkânım</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'siparis' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=siparis"><i class="bi bi-box-seam me-1"></i> Siparişler<?= $to_ship ? ' <span class="badge bg-warning text-dark">' . $to_ship . '</span>' : '' ?></a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-secondary" href="kampanya.php"><i class="bi bi-gift me-1"></i> Kampanya & Kargo</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'gorsel' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=gorsel"><i class="bi bi-images me-1"></i> Toplu Görsel</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'hakedis' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=hakedis"><i class="bi bi-wallet2 me-1"></i> Hakedişlerim</a></li>
             <li class="nav-item"><a class="nav-link fw-semibold <?= $tab === 'rapor' ? 'active bg-danger text-white' : 'text-secondary' ?>" href="index.php?tab=rapor"><i class="bi bi-graph-up-arrow me-1"></i> Ziyaret & Satış Raporu</a></li>
@@ -378,7 +380,7 @@ if ($tab === 'dukkan') {
             $phist = po_history($report_store_id, 50); ?>
             <div class="alert alert-light border rounded-4 fs-7">
                 <i class="bi bi-info-circle me-1 text-danger"></i> Müşteri ödemeyi Kitapların Efendisi'ne yapar; payınız <b>her <?= e(po_weekday_name()) ?></b> hesabınıza havale edilir.
-                Hakediş = kitap satış tutarı − komisyon + kargo payı (kargoyu siz gönderdiğiniz için müşterinin ödediği kargo ücreti size geçer; başka satıcılarla ortak siparişte paket sayısına bölünür).
+                Hakediş = kitap satış tutarı − komisyon + kargo payı (kargoyu siz gönderdiğiniz için müşterinin sizin paketiniz için ödediği kargo ücreti size geçer; ücretsiz kargo verdiğiniz pakette kargo payı 0'dır).
                 Sipariş kargolandıktan <?= PAYOUT_HOLD_DAYS ?> gün sonra (cayma/iade süresi) ödemeye açılır.
                 <div class="mt-1">Ödeme hesabı: <?= trim((string)($store['iban'] ?? '')) !== '' ? '<b class="font-monospace">' . e(po_format_iban($store['iban'])) . '</b>' : '<span class="text-danger">IBAN kayıtlı değil — Kitapların Efendisi\'ne bildirin.</span>' ?></div>
             </div>

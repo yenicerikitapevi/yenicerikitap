@@ -93,6 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
     // Boş bırakılırsa Kampanyalar sayfasındaki varsayılan komisyon oranı geçerlidir
     $commission  = trim(str_replace(',', '.', $_POST['commission_rate'] ?? ''));
     $commission  = $commission === '' ? null : min(100, max(0, (float)$commission));
+    $ship_mode   = isset(ship_modes()[$_POST['ship_mode'] ?? '']) ? $_POST['ship_mode'] : 'site';
+    $ship_min    = $ship_mode === 'free' ? min(100000, max(0, round((float)str_replace(',', '.', (string)($_POST['ship_free_min'] ?? '0')), 2))) : 0;
     $company = [
         'company_type'  => sanitize($_POST['company_type'] ?? ''),
         'company_title' => sanitize($_POST['company_title'] ?? ''),
@@ -143,6 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
             "UPDATE stores SET company_type = ?, company_title = ?, contact_name = ?, email = ?, tax_office = ?, tax_number = ?, address = ?, iban = ? WHERE id = ?",
             array_merge(array_values($company), [$edit_id])
         );
+        db_query("UPDATE stores SET ship_mode = ?, ship_free_min = ? WHERE id = ?", [$ship_mode, $ship_min, $edit_id]);
         log_action('Alt Dükkan Güncellendi', 'Stores', $edit_id, "Alt dükkan güncellendi: {$name} ({$username})");
         set_flash('success', '"' . $name . '" alt dükkan bilgileri güncellendi.');
     } else {
@@ -156,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_store'])) {
             [$name, $slug, $username, $pass_hash, $nk_code ?: null, $nk_url ?: null, $city, $phone, $description, $is_active, $commission]
         );
         $new_id = (int)db_last_id();
+        db_query("UPDATE stores SET ship_mode = ?, ship_free_min = ? WHERE id = ?", [$ship_mode, $ship_min, $new_id]);
         db_query(
             "UPDATE stores SET company_type = ?, company_title = ?, contact_name = ?, email = ?, tax_office = ?, tax_number = ?, address = ?, iban = ?, approval_status = 'approved' WHERE id = ?",
             array_merge(array_values($company), [$new_id])
@@ -408,6 +412,20 @@ if ($pw_notice_stores): ?>
                         <label class="form-label fw-semibold fs-7">Komisyon Oranı (%)</label>
                         <input type="number" step="0.01" min="0" max="100" name="commission_rate" class="form-control" placeholder="Varsayılan: %<?= e(setting('default_commission_rate', '0')) ?>" value="<?= e($store_data['commission_rate'] ?? '') ?>">
                         <small class="text-muted">Satışın indirim sonrası tutarından alınır. Boş = varsayılan oran (Kampanyalar sayfası).</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold fs-7" for="stShipMode">Kargo</label>
+                        <select name="ship_mode" id="stShipMode" class="form-select">
+                            <?php foreach (ship_modes() as $k => $label): ?>
+                                <option value="<?= $k ?>" <?= ($store_data['ship_mode'] ?? 'site') === $k ? 'selected' : '' ?>><?= e($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Sahaf kendi panelinden de değiştirebilir (Kampanya & Kargo).</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold fs-7" for="stShipMin">Ücretsiz kargo alt sınırı (TL)</label>
+                        <input type="number" step="0.01" min="0" name="ship_free_min" id="stShipMin" class="form-control" placeholder="0 = her siparişte" value="<?= e((float)($store_data['ship_free_min'] ?? 0) > 0 ? $store_data['ship_free_min'] : '') ?>">
+                        <small class="text-muted">Yalnızca "Ücretsiz kargo" seçiliyse geçerli.</small>
                     </div>
 
                     <div class="col-12">

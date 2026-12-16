@@ -116,8 +116,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                     $new_order_number = 'YNC-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
                 } while (db_fetch("SELECT id FROM orders WHERE order_number = ?", [$new_order_number]));
 
-                db_query("INSERT INTO orders (order_number, user_id, total_amount, shipping_amount, status, payment_method, shipping_address, discount_amount, coupon_code, campaign_summary, shipping_carrier) VALUES (?, ?, ?, ?, 'Ödeme Bekliyor', ?, ?, ?, ?, ?, ?)",
-                    [$new_order_number, $user_id, $order_total, $shipping, $payment_method, $form['address'], $quote['discount'], $form['coupon_code'] !== '' ? mb_strtoupper($form['coupon_code'], 'UTF-8') : null, $applied_campaigns ? json_encode($applied_campaigns, JSON_UNESCAPED_UNICODE) : null, $quote['shipping_option'] !== '' ? $quote['shipping_option'] : null]);
+                db_query("INSERT INTO orders (order_number, user_id, total_amount, shipping_amount, status, payment_method, shipping_address, discount_amount, coupon_code, campaign_summary, shipping_carrier, shipping_breakdown) VALUES (?, ?, ?, ?, 'Ödeme Bekliyor', ?, ?, ?, ?, ?, ?, ?)",
+                    [$new_order_number, $user_id, $order_total, $shipping, $payment_method, $form['address'], $quote['discount'], $form['coupon_code'] !== '' ? mb_strtoupper($form['coupon_code'], 'UTF-8') : null, $applied_campaigns ? json_encode($applied_campaigns, JSON_UNESCAPED_UNICODE) : null, $quote['shipping_option'] !== '' ? $quote['shipping_option'] : null,
+                     // Paket başına kargo dökümü: hakedişte her satıcıya kendi paketinin kargo ücreti ödenir
+                     json_encode(array_map(fn($g) => ['store_id' => $g['store_id'], 'name' => $g['name'], 'mode' => $g['mode'], 'fee' => $g['fee'], 'waived_by' => $g['waived_by']], $quote['shipping_groups']), JSON_UNESCAPED_UNICODE)]);
                 $order_id = db_last_id();
                 if ($pts_used > 0) {
                     // Sipariş kaydıyla AYNI işlemde: bakiye kilit altında yeniden kontrol edilir, defterde bu sipariş için tek harcama yazılır
@@ -125,7 +127,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                     bp_spend((int)$pts_member['id'], $pts_used, $order_id, $quote['net'], $new_order_number);
                 }
                 foreach ($applied_campaigns as $ac) {
-                    db_query("UPDATE campaigns SET used_count = used_count + 1 WHERE id = ?", [$ac['id']]);
+                    // Ücretsiz kargo kaydı birden çok kampanyayı (ör. iki satıcınınkini) temsil edebilir
+                    foreach (!empty($ac['ids']) ? $ac['ids'] : [$ac['id']] as $cid) {
+                        db_query("UPDATE campaigns SET used_count = used_count + 1 WHERE id = ?", [(int)$cid]);
+                    }
                 }
 
                 foreach ($lines as $line) {
@@ -358,7 +363,7 @@ track_view('checkout');
                                     <span class="fs-7 fw-semibold"><?= $so['price'] > 0 ? format_price($so['price']) : 'Ücretsiz' ?></span>
                                 </label>
                             <?php endforeach; ?>
-                            <div class="fs-8 text-muted mb-1"><?= format_price((float)setting('shipping_free_limit', '350')) ?> ve üzeri siparişlerde kargo ücretsizdir. Siparişiniz kargoya verilince takip numarası e-postanıza gönderilir.</div>
+                            <div class="fs-8 text-muted mb-1">Seçtiğiniz firmanın ücreti satıcı (paket) başına uygulanır: Kitapların Efendisi kitaplarında <?= format_price((float)setting('shipping_free_limit', '350')) ?> ve üzeri ücretsizdir; sahaf kitaplarında satıcının kargo koşulu geçerlidir (özette paket paket gösterilir). Siparişiniz kargoya verilince takip numarası e-postanıza gönderilir.</div>
 
                             <h5 class="fw-bold text-dark mt-4 mb-3"><i class="bi bi-wallet2 text-danger me-2"></i> Ödeme Yöntemi</h5>
 
@@ -483,11 +488,28 @@ track_view('checkout');
                 q.applied.forEach(a => {
                     html += `<div class="d-flex justify-content-between fs-7 mb-1 text-success"><span><i class="bi bi-gift-fill me-1"></i>${escapeHtml(a.name)}</span><span>-${money(a.amount)}</span></div>`;
                 });
-                html += `<div class="d-flex justify-content-between fs-7 mb-1"><span>Kargo (${escapeHtml(q.shipping_name || 'Standart')}):</span><span>${q.free_shipping ? `<s class="text-muted me-1">${money(q.free_shipping.amount)}</s><span class="text-success fw-semibold">Ücretsiz</span>` : (q.shipping > 0 ? money(q.shipping) : '<span class="text-success fw-semibold">Ücretsiz</span>')}</span></div>`;
-                if (q.free_shipping) {
-                    html += `<div class="fs-8 text-success mb-1"><i class="bi bi-truck me-1"></i>${escapeHtml(q.free_shipping.name)}</div>`;
-                } else if (q.shipping > 0 && q.free_limit > q.net) {
-                    html += `<div class="fs-8 text-muted mb-1">${money(q.free_limit - q.net)} daha ekleyin, kargo bedava olsun.</div>`;
+                // Kargo satıcı (paket) başına: her satıcı kendi paketini gönderir
+                const groups = q.shipping_groups || [];
+                const freeTxt = '<span class="text-success fw-semibold">Ücretsiz</span>';
+                const hint = g => {
+                    if (g.fee <= 0) return g.waived_by ? escapeHtml(g.waived_by) : '';
+                    if (g.mode === 'site' && q.free_limit > g.net) return `${money(q.free_limit - g.net)} daha ekleyin, ${groups.length > 1 ? 'bu paketin ' : ''}kargosu bedava olsun.`;
+                    if (g.mode === 'free' && g.free_min > g.net) return `${money(g.free_min - g.net)} daha ekleyin, ${escapeHtml(g.name)} kargoyu ücretsiz göndersin.`;
+                    if (g.mode === 'buyer') return 'Bu satıcının kargo ücretini alıcı öder.';
+                    return '';
+                };
+                if (groups.length > 1) {
+                    html += `<div class="fs-7 mb-1">Kargo (${escapeHtml(q.shipping_name || 'Standart')}) — ${groups.length} ayrı paket:</div>`;
+                    groups.forEach(g => {
+                        const h = hint(g);
+                        html += `<div class="d-flex justify-content-between fs-8 mb-1 ps-2"><span><i class="bi bi-box-seam me-1"></i>${escapeHtml(g.name)}</span><span>${g.fee > 0 ? money(g.fee) : freeTxt}</span></div>`
+                              + (h ? `<div class="fs-8 ${g.fee > 0 ? 'text-muted' : 'text-success'} mb-1 ps-4">${h}</div>` : '');
+                    });
+                } else {
+                    const g = groups[0] || { fee: q.shipping, mode: 'site', net: q.net, name: '' };
+                    html += `<div class="d-flex justify-content-between fs-7 mb-1"><span>Kargo (${escapeHtml(q.shipping_name || 'Standart')}):</span><span>${q.shipping > 0 ? money(q.shipping) : (q.free_shipping ? `<s class="text-muted me-1">${money(q.free_shipping.amount)}</s>` : '') + freeTxt}</span></div>`;
+                    const h = hint(g);
+                    if (h) html += `<div class="fs-8 ${g.fee > 0 ? 'text-muted' : 'text-success'} mb-1">${g.fee > 0 ? '' : '<i class="bi bi-truck me-1"></i>'}${h}</div>`;
                 }
                 <?= $pts_js_row ?>html += `<div class="d-flex justify-content-between fs-5 fw-bold text-danger mt-2"><span>Toplam:</span><span>${money(<?= $pts_total_expr ?>)}</span></div>`;
                 if (q.discount > 0) {
