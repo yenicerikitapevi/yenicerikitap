@@ -148,9 +148,9 @@ try {
     if ($st === 401) $why = 'API anahtarı geçersiz (Render → Environment → ANTHROPIC_API_KEY)';
     elseif ($st === 403) $why = 'API anahtarının bu işleme izni yok';
     elseif ($st === 429) $why = 'istek sınırı doldu, biraz sonra deneyin';
-    elseif (stripos($raw, 'credit') !== false || stripos($raw, 'billing') !== false) $why = 'Anthropic hesabında kredi bitti (console.anthropic.com → Billing)';
-    elseif ($st === 404 || stripos($raw, 'model') !== false) $why = 'yapay zekâ modeli bulunamadı';
-    elseif ($st === 529 || $st >= 500) $why = 'Claude hizmeti şu an yoğun, biraz sonra deneyin';
+    elseif ($st >= 500) $why = 'Claude hizmeti şu an yoğun, biraz sonra deneyin';
+    elseif ($st === 400 && (stripos($raw, 'credit balance') !== false || stripos($raw, 'billing') !== false)) $why = 'Anthropic hesabında kredi bitti (console.anthropic.com → Billing)';
+    elseif ($st === 404) $why = 'yapay zekâ modeli bulunamadı (admin/isbn_helper/config.php → vision_model)';
     else $why = 'Claude hizmeti hata verdi';
     error_log('[ISBN foto] Claude HTTP ' . $st . ': ' . mb_substr($raw, 0, 300));
     // Hata kodu her zaman, ayrıntı yalnızca yöneticiye gösterilir (sorunu ekrandan teşhis edebilmek için)

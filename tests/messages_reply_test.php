@@ -145,6 +145,17 @@ try {
     $r = req($c, '/soru.php', ['token' => $tm[1] ?? '', 'book_id' => $be, 'name' => 'Veli', 'email' => 'veli@example.com', 'message' => 'Bu kitap hâlâ satışta mı?']);
     check(strpos($r['body'], '"ok":true') !== false && strlen($mails()) === $before, 'E-postası olmayan sahafta soru kaydedilir, e-posta denenmez');
 
+    // Saatte 10'dan fazla soru: sahafa yeni bildirim gitmez (soru yine kaydedilir)
+    for ($i = 0; $i < 10; $i++) db_query("INSERT INTO book_questions (store_id, book_id, name, email, message, created_at) VALUES (?, ?, 'X', 'x@example.com', 'çok soru', ?)", [$umay, $bu, date('Y-m-d H:i:s')]);
+    $c2 = [];
+    $sl = db_fetch("SELECT slug FROM books WHERE id = ?", [$bu])['slug'];
+    $r = req($c2, '/detail.php?slug=' . rawurlencode($sl));
+    preg_match('/name="token" value="([a-f0-9]{32})"/', $r['body'], $tm2);
+    $before = strlen($mails());
+    $r = req($c2, '/soru.php', ['token' => $tm2[1] ?? '', 'book_id' => $bu, 'name' => 'Can', 'email' => 'can@example.com', 'message' => 'Kaçıncı baskı acaba?']);
+    check(strpos($r['body'], '"ok":true') !== false && strlen($mails()) === $before, 'Saatlik sınır aşılınca sahafa yeni bildirim gitmez');
+    db_query("DELETE FROM book_questions WHERE message = 'çok soru' OR name = 'Can'");
+
     // Sahaf paneli: bekleyen soru uyarısı ve yanıt
     $s = [];
     $r = req($s, '/satici/login.php');

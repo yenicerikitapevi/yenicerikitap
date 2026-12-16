@@ -50,6 +50,9 @@ if (function_exists('send_mail')) {
         $panel = rtrim(SITE_URL, '/') . '/admin/index.php?p=Messages';
     } else {
         $to = trim((string)(db_fetch("SELECT email FROM stores WHERE id = ? AND is_active = 1", [(int)$book['store_id']])['email'] ?? ''));
+        // Sahafın gelen kutusu doldurulamasın: dükkân başına saatte en fazla 10 bildirim (sorular yine panelde görünür)
+        $recent = (int)(db_fetch("SELECT COUNT(*) AS c FROM book_questions WHERE store_id = ? AND created_at > ?", [(int)$book['store_id'], date('Y-m-d H:i:s', $now - 3600)])['c'] ?? 0);
+        if ($recent > 10) $to = '';
         $panel = rtrim(SITE_URL, '/') . '/satici/index.php?tab=mesaj';
     }
     if (filter_var($to, FILTER_VALIDATE_EMAIL)) {
