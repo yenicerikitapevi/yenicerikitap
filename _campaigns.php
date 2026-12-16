@@ -76,7 +76,7 @@ function campaigns_active($coupon = '') {
             $all = db_fetch_all("SELECT * FROM campaigns WHERE is_active = 1
                 AND (starts_at IS NULL OR starts_at = '' OR starts_at <= ?) AND (ends_at IS NULL OR ends_at = '' OR ends_at >= ?)
                 AND (max_uses = 0 OR used_count < max_uses)
-                ORDER BY priority DESC, id ASC", [$now, $now]);
+                ORDER BY priority DESC, CASE WHEN store_id IS NULL THEN 0 ELSE 1 END, id ASC", [$now, $now]); // eşit öncelikte site kampanyaları satıcınınkinden önce
         } catch (Throwable $e) {
             $all = [];
         }

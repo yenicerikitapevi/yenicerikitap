@@ -70,20 +70,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $type = array_key_exists($_POST['type'] ?? '', $types) ? $_POST['type'] : 'percent';
         $scope_type = array_key_exists($_POST['scope_type'] ?? '', $scopes) ? $_POST['scope_type'] : 'store';
-        $scope_ids = (string)$sid;
+        // Yönetimin verdiği (satıcı formunda olmayan) kapsam, satıcı değiştirmedikçe korunur
+        $keep_scope = $existing && !isset($scopes[$existing['scope_type']]) && ($_POST['scope_type'] ?? '') === '__keep';
+        if ($keep_scope) $scope_type = $existing['scope_type'];
+        $scope_ids = $keep_scope ? (string)$existing['scope_ids'] : (string)$sid;
+        $warn = '';
         $back = 'kampanya.php?action=' . ($edit_id > 0 ? 'edit&id=' . $edit_id : 'add');
-        if ($scope_type === 'category') {
+        if ($keep_scope) {
+            // değişmedi
+        } elseif ($scope_type === 'category') {
             $scope_ids = implode(',', array_unique(array_filter(array_map('intval', (array)($_POST['scope_cats'] ?? [])))));
         } elseif ($scope_type === 'books') {
-            // Yalnızca bu dükkânın kitapları (ID, ISBN ya da NadirKitap kodu)
+            // Yalnızca bu dükkânın kitapları: ISBN ya da NadirKitap kodu (aynı koddaki bütün nüshalar), "#12" = kitap no
             $ids = [];
             $bad = 0;
             foreach (array_slice(preg_split('/[\s,;]+/', (string)($_POST['scope_books'] ?? ''), -1, PREG_SPLIT_NO_EMPTY), 0, 1000) as $tok) {
-                $row = db_fetch("SELECT id FROM books WHERE store_id = ? AND (id = ? OR isbn = ? OR nadirkitap_code = ?)", [$sid, ctype_digit($tok) && strlen($tok) < 10 ? (int)$tok : 0, $tok, $tok]);
-                if ($row) $ids[] = (int)$row['id']; else $bad++;
+                if ($tok[0] === '#') {
+                    $tok = ltrim($tok, '#');
+                    $rows = ctype_digit($tok) ? db_fetch_all("SELECT id FROM books WHERE store_id = ? AND id = ?", [$sid, (int)$tok]) : [];
+                    if (!$rows && $tok !== '') $rows = db_fetch_all("SELECT id FROM books WHERE store_id = ? AND nadirkitap_code = ?", [$sid, $tok]);
+                } else {
+                    $rows = db_fetch_all("SELECT id FROM books WHERE store_id = ? AND (isbn = ? OR nadirkitap_code = ?)", [$sid, $tok, $tok]);
+                }
+                if ($rows) foreach ($rows as $r) $ids[] = (int)$r['id']; else $bad++;
             }
             $scope_ids = implode(',', array_unique($ids));
-            if ($bad) set_flash('warning', $bad . ' kod dükkânınızdaki bir kitapla eşleşmedi, listeye alınmadı.');
+            if ($bad) $warn = ' ' . $bad . ' kod dükkânınızdaki bir kitapla eşleşmedi, listeye alınmadı.';
         }
         $to_dt = function ($v) {
             $v = trim((string)$v);
@@ -103,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'coupon_code' => mb_strtoupper(mb_substr(preg_replace('/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü_-]/u', '', $_POST['coupon_code'] ?? ''), 0, 50), 'UTF-8') ?: null,
             'max_uses'    => max(0, (int)($_POST['max_uses'] ?? 0)),
             'stackable'   => isset($_POST['stackable']) ? 1 : 0,
-            'priority'    => 0,
+            'priority'    => $existing ? (int)$existing['priority'] : 0, // yönetimin verdiği öncelik korunur
             'show_badge'  => isset($_POST['show_badge']) ? 1 : 0,
             'is_active'   => isset($_POST['is_active']) ? 1 : 0,
             'starts_at'   => $to_dt($_POST['starts_at'] ?? ''),
@@ -129,21 +141,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = 'Bu kupon kodu kullanılamıyor, başka bir kod seçin.';
         }
         if ($err !== '') {
-            set_flash('danger', $err);
-            $_SESSION['seller_campaign_draft'] = $data;
+            set_flash('danger', $err . $warn);
+            $_SESSION['seller_campaign_draft'] = $data + ['scope_books_raw' => mb_substr((string)($_POST['scope_books'] ?? ''), 0, 5000)];
             redirect($back);
         }
         $cols = array_keys($data);
         if ($existing) {
             db_query("UPDATE campaigns SET " . implode(' = ?, ', $cols) . " = ? WHERE id = ? AND store_id = ?", array_merge(array_values($data), [(int)$existing['id'], $sid]));
             log_action('Sahaf Kampanyası Güncellendi', 'Campaigns', (int)$existing['id'], $store['name'] . ': ' . $data['name']);
-            set_flash('success', '"' . $data['name'] . '" kampanyası güncellendi.');
+            set_flash($warn ? 'warning' : 'success', '"' . $data['name'] . '" kampanyası güncellendi.' . $warn);
         } else {
             $data['store_id'] = $sid;
             $cols[] = 'store_id';
             db_query("INSERT INTO campaigns (" . implode(', ', $cols) . ") VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")", array_values($data));
             log_action('Sahaf Kampanyası Eklendi', 'Campaigns', db_last_id(), $store['name'] . ': ' . $data['name']);
-            set_flash('success', '"' . $data['name'] . '" kampanyası oluşturuldu.');
+            set_flash($warn ? 'warning' : 'success', '"' . $data['name'] . '" kampanyası oluşturuldu.' . $warn);
         }
         redirect('kampanya.php');
     }
@@ -357,6 +369,9 @@ $carrier_min = min(array_map('floatval', array_column(shipping_options(), 'price
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7" for="cScope">Kapsam (hangi kitaplarım?)</label>
                             <select name="scope_type" id="cScope" class="form-select">
+                                <?php if (!isset($scopes[$c_data['scope_type']])): ?>
+                                    <option value="__keep" selected>Yönetimin belirlediği kapsam (değiştirme)</option>
+                                <?php endif; ?>
                                 <?php foreach ($scopes as $k => $label): ?>
                                     <option value="<?= $k ?>" <?= $c_data['scope_type'] === $k ? 'selected' : '' ?>><?= e($label) ?></option>
                                 <?php endforeach; ?>
@@ -373,9 +388,9 @@ $carrier_min = min(array_map('floatval', array_column(shipping_options(), 'price
                                 </select>
                             </div>
                             <div class="scope-box d-none" data-scope="books">
-                                <label class="form-label fw-semibold fs-7" for="cBooks">Kitap no, ISBN ya da NadirKitap kodu listesi</label>
-                                <textarea name="scope_books" id="cBooks" class="form-control" rows="3" placeholder="Ör: 12, 45, 9789750719387"><?= $c_data['scope_type'] === 'books' ? e(implode(', ', $sel_ids)) : '' ?></textarea>
-                                <small class="text-muted fs-8">Yalnızca dükkânınızdaki kitaplar kabul edilir. Kitap no, panel listesinde (#12) görünür.</small>
+                                <label class="form-label fw-semibold fs-7" for="cBooks">ISBN ya da NadirKitap kodu listesi</label>
+                                <textarea name="scope_books" id="cBooks" class="form-control" rows="3" placeholder="Ör: 9789750719387, 123456789"><?= isset($c_data['scope_books_raw']) ? e($c_data['scope_books_raw']) : ($c_data['scope_type'] === 'books' ? e(implode(', ', array_map(fn($i) => '#' . $i, $sel_ids))) : '') ?></textarea>
+                                <small class="text-muted fs-8">Yalnızca dükkânınızdaki kitaplar kabul edilir; aynı ISBN/koddaki bütün nüshalarınız eklenir. Virgül, boşluk ya da satırla ayırın. "#" ile başlayanlar kayıtlı kitap numarasıdır.</small>
                             </div>
                         </div>
                         <div class="col-md-3">

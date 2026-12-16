@@ -160,11 +160,24 @@ try {
     $h = db_fetch("SELECT * FROM campaigns WHERE name = 'Hile'");
     check($h && $h['type'] === 'percent' && $h['scope_type'] === 'store' && (int)$h['store_id'] === $site, 'Komisyon türü / tüm kitaplar kapsamı satıcıya kapalı');
     check(!$h || store_commission_rate($site) >= 10 - 0.001, 'Satıcı kendi komisyonunu düşüremez');
-    req($s, '/satici/kampanya.php?action=add', ['token' => $tok, 'op' => 'save', 'name' => 'Hile2', 'type' => 'percent', 'value' => '50', 'scope_type' => 'books', 'scope_books' => $bh . ', ' . $bf . ', ' . $bs, 'is_active' => '1']);
+    req($s, '/satici/kampanya.php?action=add', ['token' => $tok, 'op' => 'save', 'name' => 'Hile2', 'type' => 'percent', 'value' => '50', 'scope_type' => 'books', 'scope_books' => '#' . $bh . ', #' . $bf . ', #' . $bs, 'is_active' => '1']);
     $h2 = db_fetch("SELECT * FROM campaigns WHERE name = 'Hile2'");
     check($h2 && $h2['scope_ids'] === (string)$bs, 'Seçili kitaplar kapsamına yalnızca kendi kitapları alınır');
-    req($s, '/satici/kampanya.php?action=add', ['token' => $tok, 'op' => 'save', 'name' => 'Hile3', 'type' => 'percent', 'value' => '50', 'scope_type' => 'books', 'scope_books' => (string)$bh, 'is_active' => '1']);
+    req($s, '/satici/kampanya.php?action=add', ['token' => $tok, 'op' => 'save', 'name' => 'Hile3', 'type' => 'percent', 'value' => '50', 'scope_type' => 'books', 'scope_books' => '#' . $bh, 'is_active' => '1']);
     check(!db_fetch("SELECT id FROM campaigns WHERE name = 'Hile3'"), 'Başka dükkânın kitabıyla kampanya kaydedilmez');
+    // Aynı NadirKitap kodlu iki nüsha: ikisi de kapsama girer; başka dükkânın aynı ISBN'li kitabı girmez
+    $bs2 = $mk('Site Kitabı Nüsha', $site, 100);
+    db_query("UPDATE books SET nadirkitap_code = 'NK777' WHERE id IN (?, ?, ?)", [$bs, $bs2, $bf]);
+    req($s, '/satici/kampanya.php?action=add', ['token' => $tok, 'op' => 'save', 'name' => 'ISBN', 'type' => 'percent', 'value' => '5', 'scope_type' => 'books', 'scope_books' => "NK777\nyok-kod", 'is_active' => '0']);
+    $ic = db_fetch("SELECT scope_ids FROM campaigns WHERE name = 'ISBN'");
+    $got = $ic ? array_map('intval', explode(',', $ic['scope_ids'])) : [];
+    sort($got);
+    check($got === [$bs, $bs2], 'Aynı koddaki bütün nüshalar eklenir, başka dükkânınki eklenmez');
+    $r = req($s, '/satici/kampanya.php');
+    check(strpos($r['body'], 'eşleşmedi') !== false, 'Eşleşmeyen kod uyarısı kaydetme mesajında görünür');
+    db_query("DELETE FROM campaigns WHERE name = 'ISBN'");
+    db_query("DELETE FROM books WHERE id = ?", [$bs2]);
+    db_query("UPDATE books SET nadirkitap_code = NULL WHERE id IN (?, ?)", [$bs, $bf]);
     // Yalnız ana mağaza ve diğer sahaflarla sepet: Hile/Hile2 etkisiz
     db_query("UPDATE campaigns SET is_active = 0 WHERE name IN ('Hile', 'Hile2')");
 
@@ -185,7 +198,19 @@ try {
     check(strpos($r['body'], 'Bedava Sahaf %30') === false, 'Başkasının kampanyası düzenleme formunda açılmaz');
     $r = req($s, '/satici/kampanya.php');
     check(strpos($r['body'], 'Site Sahaf %20') !== false && strpos($r['body'], 'Bedava Sahaf %30') === false && strpos($r['body'], 'Site Geneli %5') === false, 'Satıcı yalnızca kendi kampanyalarını listeler');
+    // Eşit öncelikte site kampanyası satıcınınkinden önce uygulanır (birleşmeyen satıcı kampanyası site indirimini engellemez)
+    db_query("UPDATE campaigns SET value = 50 WHERE id = ?", [$admin_c]);
+    $q = quote([$bs => 1]);
+    check(abs($q['lines'][0]['discount'] - 50) < 0.01, 'Eşit öncelikte site kampanyası önce uygulanır');
     db_query("DELETE FROM campaigns WHERE id = ?", [$admin_c]);
+    // Yönetimin verdiği öncelik / kapsam satıcı düzenlemesinde korunur
+    db_query("UPDATE campaigns SET priority = 7, scope_type = 'author', scope_ids = '99' WHERE id = ?", [$c1['id']]);
+    $r = req($s, '/satici/kampanya.php?action=edit&id=' . $c1['id']);
+    check(strpos($r['body'], 'value="__keep" selected') !== false, 'Yönetimin kapsamı formda "değiştirme" olarak görünür');
+    req($s, '/satici/kampanya.php?action=edit&id=' . $c1['id'], ['token' => $tok, 'op' => 'save', 'name' => 'Site Sahaf %20', 'type' => 'percent', 'value' => '20', 'scope_type' => '__keep', 'is_active' => '1', 'show_badge' => '1']);
+    $cc = db_fetch("SELECT priority, scope_type, scope_ids, store_id FROM campaigns WHERE id = ?", [$c1['id']]);
+    check((int)$cc['priority'] === 7 && $cc['scope_type'] === 'author' && $cc['scope_ids'] === '99' && (int)$cc['store_id'] === $site, 'Satıcı düzenlemesi yönetimin öncelik ve kapsamını korur');
+    db_query("UPDATE campaigns SET priority = 0, scope_type = 'store', scope_ids = ? WHERE id = ?", [(string)$site, $c1['id']]);
 
     // Kupon: başka kampanyanın kodu kullanılamaz, mesaj sahibini ele vermez
     db_query("UPDATE campaigns SET coupon_code = 'BEDAVA30' WHERE id = ?", [$other]);
