@@ -63,7 +63,7 @@ $posting = [
     'datePublished' => $post['published_at'] ? gmdate('c', strtotime($post['published_at'] . ' UTC')) : null,
     'dateModified'  => gmdate('c', strtotime(($post['updated_at'] ?: $post['published_at']) . ' UTC')),
     'author'    => ['@type' => ($post['author_type'] ?? '') === 'member' ? 'Person' : 'Organization', 'name' => $author],
-    'publisher' => ['@type' => 'Organization', 'name' => SEO_BRAND, 'logo' => ['@type' => 'ImageObject', 'url' => abs_url('assets/images/logo_horizontal.png?v=2')]],
+    'publisher' => ['@type' => 'Organization', 'name' => SEO_BRAND, 'logo' => ['@type' => 'ImageObject', 'url' => abs_url('assets/images/logo_horizontal.png?v=3')]],
     'timeRequired' => 'PT' . $minutes . 'M',
 ];
 if ($coverU !== '') $posting['image'] = [abs_url(ltrim($coverU, '/'))];

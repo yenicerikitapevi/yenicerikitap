@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['store_login
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png?v=2" alt="Kitapların Efendisi" style="height: 44px; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 44px; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1">Satıcı Paneli</h5>
             <p class="text-muted fs-7 mb-0">Dükkânınız, kitaplarınız ve satış raporlarınız</p>
         </div>
