@@ -129,6 +129,7 @@ function pw_reset_page(string $kind): void {
         .login-card { width: 100%; max-width: 420px; border-radius: 20px; background: #fff; box-shadow: 0 20px 40px rgba(0,0,0,.6); border: 2px solid #e61919; }
         .fs-7 { font-size: .9rem; }
     </style>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 </head>
 <body>
     <div class="login-card p-4 p-md-5">

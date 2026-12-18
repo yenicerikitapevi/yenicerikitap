@@ -185,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .apply-section { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: #e61919; font-weight: 700; border-bottom: 1px solid #eee; padding-bottom: 6px; margin: 8px 0 4px; }
         .hp-field { position: absolute; left: -9999px; }
     </style>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 </head>
 <body>
     <div class="apply-card p-4 p-md-5">

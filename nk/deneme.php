@@ -40,6 +40,7 @@ $bookmarklet = 'javascript:' . rawurlencode($src);
   .note{font-size:14px;color:var(--muted)}
   code{background:#eef0f3;padding:1px 5px;border-radius:4px}
 </style>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 </head>
 <body>
 <main>

@@ -32,6 +32,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
             .invoice-box { border: 0; box-shadow: none; padding: 0; }
         }
     </style>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 </head>
 <body>
     <div class="container py-4">

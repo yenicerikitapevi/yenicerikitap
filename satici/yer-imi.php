@@ -89,6 +89,7 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : 'â
         .bm-code { width: 100%; height: 90px; font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
         .step-num { width: 28px; height: 28px; border-radius: 50%; background: #c8102e; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: 0 0 28px; }
     </style>
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 </head>
 <body class="bg-light">
     <nav class="bg-dark text-white py-2 mb-4 shadow">
