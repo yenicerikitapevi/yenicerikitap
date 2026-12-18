@@ -208,7 +208,7 @@ if ($tab === 'dukkan') {
     <nav class="bg-dark text-white py-2 mb-4 shadow">
         <div class="container-xl d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 30px;"></span>
+                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 40px;"></span>
                 <div>
                     <div class="fw-bold"><i class="bi bi-shop text-danger me-1"></i><?= e($store['name']) ?></div>
                     <small class="text-secondary">Satıcı Paneli • <?= $book_count ?> aktif kitap</small>

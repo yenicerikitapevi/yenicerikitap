@@ -215,7 +215,7 @@ function book_meta_description($b) {
 function seo_head(array $o) {
     $canonical = isset($o['canonical']) ? abs_url($o['canonical']) : null;
     // Sosyal ağlar SVG göstermez: kapak yoksa (yer tutucu) logo kullanılır
-    $image = abs_url(empty($o['image']) || preg_match('/\.svg$/i', (string)$o['image']) ? 'assets/images/logo_horizontal.png?v=3' : $o['image']);
+    $image = abs_url(empty($o['image']) || preg_match('/\.svg(\?|$)/i', (string)$o['image']) ? 'assets/images/logo_horizontal.png?v=3' : $o['image']);
     $out = [];
     $out[] = '<base href="/">';
     $out[] = '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>';

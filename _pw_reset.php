@@ -133,7 +133,7 @@ function pw_reset_page(string $kind): void {
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 44px; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1"><?= e($k['label']) ?> · Şifre</h5>
         </div>
         <?php if ($error): ?><div class="alert alert-danger fs-7 py-2"><?= e($error) ?></div><?php endif; ?>

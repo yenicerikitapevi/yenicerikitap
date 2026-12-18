@@ -224,7 +224,7 @@ function mail_layout($title, $inner) {
         . '<body style="margin:0;background:#f4f4f6;font-family:Arial,Helvetica,sans-serif;color:#222">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f6;padding:24px 0"><tr><td align="center">'
         . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;border-top:4px solid #dc3545">'
-        . '<tr><td style="padding:20px 24px;border-bottom:1px solid #eee"><img src="' . e($logo) . '" alt="' . e(APP_NAME) . '" height="40" style="height:40px"></td></tr>'
+        . '<tr><td style="padding:20px 24px;border-bottom:1px solid #eee"><img src="' . e($logo) . '" alt="' . e(APP_NAME) . '" height="60" style="height:60px"></td></tr>'
         . '<tr><td style="padding:24px">' . $inner . '</td></tr>'
         . '<tr><td style="padding:16px 24px;background:#fafafa;color:#888;font-size:12px;border-top:1px solid #eee">' . $foot . '</td></tr>'
         . '</table></td></tr></table></body></html>';

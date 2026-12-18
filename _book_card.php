@@ -13,7 +13,7 @@ $img_src = cover_url($b['cover_image'] ?? '');
 <div class="book-card">
     <div class="book-cover-wrapper">
         <a href="<?= e(book_path($b)) ?>">
-            <?= cover_picture($b['cover_image'] ?? '', cover_alt($b), 'book-cover-img', 400, 540, empty($eager_cover), 'onerror="this.src=\'/assets/images/book_placeholder.svg\'"') ?>
+            <?= cover_picture($b['cover_image'] ?? '', cover_alt($b), 'book-cover-img', 400, 540, empty($eager_cover), 'onerror="this.src=\'/assets/images/book_placeholder.svg?v=3\'"') ?>
         </a>
         <?php if ($discount_percent > 0): ?>
             <span class="discount-badge">-%<?= $discount_percent ?> İndirim</span>

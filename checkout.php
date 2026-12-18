@@ -251,7 +251,7 @@ track_view('checkout');
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 80px; max-width: 240px; object-fit: contain;">
             </a>
             <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 rounded-pill font-bold"><i class="bi bi-shield-lock-fill me-1"></i> 256-Bit SSL Güvenli Ödeme</span>
         </div>
@@ -424,7 +424,7 @@ track_view('checkout');
                 </div>
 
                 <div class="col-lg-5">
-                    <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top" style="top: 100px;">
+                    <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top" style="top: 128px;">
                         <h5 class="fw-bold text-dark mb-3">Sipariş Özeti</h5>
                         <div id="checkoutSummaryList" class="mb-3"></div>
                     </div>
