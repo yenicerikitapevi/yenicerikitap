@@ -160,11 +160,17 @@ track_view('category');
 <body class="store">
     <?php $header_active = $cat_id; include __DIR__ . '/_site_header.php'; ?>
 
-    <div class="container py-5">
-        <div class="row g-4">
+    <div class="container py-3 py-lg-5">
+        <div class="row g-3 g-lg-4">
             <div class="col-lg-3 col-xl-2">
-                <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top" style="top: 100px;">
-                    <h5 class="fw-bold mb-3 text-dark"><i class="bi bi-funnel-fill text-danger me-1"></i> Filtrele</h5>
+                <?php // Telefonda filtre ve 200+ kategori listesi kapalı başlar; sonuçlar ekranın üstünde görünür ?>
+                <button class="btn btn-outline-danger w-100 d-lg-none fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#filtreKutu" aria-expanded="false" aria-controls="filtreKutu">
+                    <i class="bi bi-funnel-fill me-1"></i> Filtrele ve Kategoriler
+                </button>
+                <style>@media (min-width: 992px) { #filtreKutu { top: 100px; } }</style>
+                <div class="collapse d-lg-block sticky-lg-top mt-2 mt-lg-0" id="filtreKutu">
+                <div class="card border-0 shadow-sm rounded-4 p-4">
+                    <h5 class="fw-bold mb-3 text-dark d-none d-lg-block"><i class="bi bi-funnel-fill text-danger me-1"></i> Filtrele</h5>
 
                     <form method="GET" action="category.php" class="mb-4">
                         <div class="mb-3">
@@ -185,6 +191,7 @@ track_view('category');
                             <?php endforeach; ?>
                         </div>
                     </div>
+                </div>
                 </div>
             </div>
 
