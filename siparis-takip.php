@@ -41,7 +41,7 @@ $step_keys = array_keys($steps);
 <body class="store bg-light">
     <header class="bg-white py-3 border-bottom shadow-sm">
         <div class="container d-flex align-items-center justify-content-between">
-            <a href="/" class="navbar-brand"><img src="/assets/images/logo_horizontal_light.png?v=2" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png?v=2'" alt="Kitapların Efendisi" width="164" height="48" style="height: 48px; width: auto;"></a>
+            <a href="/" class="navbar-brand"><img src="/assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='/assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" width="164" height="48" style="height: 48px; width: auto;"></a>
             <a href="/" class="btn btn-outline-dark rounded-pill px-3 fw-bold"><i class="bi bi-house-door me-1"></i> Ana Sayfa</a>
         </div>
     </header>
