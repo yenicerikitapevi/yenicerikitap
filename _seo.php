@@ -215,7 +215,7 @@ function book_meta_description($b) {
 function seo_head(array $o) {
     $canonical = isset($o['canonical']) ? abs_url($o['canonical']) : null;
     // Sosyal ağlar SVG göstermez: kapak yoksa (yer tutucu) logo kullanılır
-    $image = abs_url(empty($o['image']) || preg_match('/\.svg$/i', (string)$o['image']) ? 'assets/images/logo_horizontal.png' : $o['image']);
+    $image = abs_url(empty($o['image']) || preg_match('/\.svg$/i', (string)$o['image']) ? 'assets/images/logo_horizontal.png?v=2' : $o['image']);
     $out = [];
     $out[] = '<base href="/">';
     $out[] = '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>';
@@ -243,9 +243,9 @@ function seo_head(array $o) {
     $out[] = '<meta name="twitter:title" content="' . e($o['og_title'] ?? $o['title']) . '">';
     $out[] = '<meta name="twitter:description" content="' . e($o['description']) . '">';
     $out[] = '<meta name="twitter:image" content="' . e($image) . '">';
-    $out[] = '<link rel="icon" href="/favicon.ico" sizes="any">';
-    $out[] = '<link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">';
-    $out[] = '<link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+    $out[] = '<link rel="icon" href="/favicon.ico?v=2" sizes="any">';
+    $out[] = '<link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=2">';
+    $out[] = '<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">';
     $out[] = '<meta name="theme-color" content="#dc3545">';
     foreach ($o['jsonld'] ?? [] as $data) {
         $out[] = '<script type="application/ld+json">' . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
@@ -278,7 +278,7 @@ function breadcrumb_html(array $items) {
 
 function jsonld_organization() {
     $same = array_values(array_filter([setting('social_instagram'), setting('social_facebook'), setting('social_x'), setting('social_youtube')]));
-    $org = ['@type' => 'Organization', '@id' => CANONICAL_URL . '/#organization', 'name' => SEO_BRAND, 'url' => CANONICAL_URL . '/', 'logo' => abs_url('assets/images/logo_horizontal.png')];
+    $org = ['@type' => 'Organization', '@id' => CANONICAL_URL . '/#organization', 'name' => SEO_BRAND, 'url' => CANONICAL_URL . '/', 'logo' => abs_url('assets/images/logo_horizontal.png?v=2')];
     if ($same) $org['sameAs'] = $same;
     $phone = setting('site_phone');
     if ($phone) $org['contactPoint'] = ['@type' => 'ContactPoint', 'telephone' => $phone, 'contactType' => 'customer service', 'areaServed' => 'TR', 'availableLanguage' => 'Turkish'];
@@ -288,7 +288,7 @@ function jsonld_organization() {
 function jsonld_home() {
     $store = [
         '@type' => 'BookStore', '@id' => CANONICAL_URL . '/#store', 'name' => SEO_BRAND, 'url' => CANONICAL_URL . '/',
-        'image' => abs_url('assets/images/logo_horizontal.png'), 'logo' => abs_url('assets/images/logo_horizontal.png'),
+        'image' => abs_url('assets/images/logo_horizontal.png?v=2'), 'logo' => abs_url('assets/images/logo_horizontal.png?v=2'),
         'telephone' => setting('site_phone'), 'email' => setting('site_email'), 'priceRange' => '₺₺',
         'address' => ['@type' => 'PostalAddress', 'streetAddress' => setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A'), 'addressLocality' => 'Etimesgut', 'addressRegion' => 'Ankara', 'addressCountry' => 'TR'],
         'parentOrganization' => ['@id' => CANONICAL_URL . '/#organization'],

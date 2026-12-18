@@ -42,7 +42,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
         <div class="invoice-box">
             <div class="row align-items-center mb-4">
                 <div class="col-6">
-                    <img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 48px; object-fit: contain;" class="mb-2">
+                    <img src="../assets/images/logo_horizontal.png?v=2" alt="Kitapların Efendisi" style="height: 48px; object-fit: contain;" class="mb-2">
                     <p class="text-muted mb-0"><?= e(setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara')) ?><br>Tel: <?= e(setting('site_phone', '0312 245 00 00')) ?></p>
                 </div>
                 <div class="col-6 text-end">

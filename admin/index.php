@@ -84,7 +84,7 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
             <div class="p-3 border-bottom border-secondary border-opacity-25 text-center">
                 <a href="index.php?p=FrontPage" class="text-white text-decoration-none d-inline-block">
                     <div class="bg-white p-2 rounded-3 mb-1 shadow-sm d-inline-block">
-                        <img src="../assets/images/logo_horizontal.png" alt="Kitapların Efendisi" style="height: 38px; object-fit: contain;">
+                        <img src="../assets/images/logo_horizontal.png?v=2" alt="Kitapların Efendisi" style="height: 38px; object-fit: contain;">
                     </div>
                     <small class="fw-bold text-secondary fs-8 d-block text-uppercase tracking-wider">Admin Panel</small>
                 </a>
