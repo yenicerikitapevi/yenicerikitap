@@ -167,9 +167,9 @@ track_view('category');
                 <button class="btn btn-outline-danger w-100 d-lg-none fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#filtreKutu" aria-expanded="false" aria-controls="filtreKutu">
                     <i class="bi bi-funnel-fill me-1"></i> Filtrele ve Kategoriler
                 </button>
-                <style>@media (min-width: 992px) { .filtre-kart { top: 100px; } }</style>
-                <div class="collapse d-lg-block mt-2 mt-lg-0" id="filtreKutu">
-                <div class="card border-0 shadow-sm rounded-4 p-4 sticky-lg-top filtre-kart">
+                <style>@media (min-width: 992px) { #filtreKutu { top: 100px; } }</style>
+                <div class="collapse d-lg-block sticky-lg-top mt-2 mt-lg-0" id="filtreKutu">
+                <div class="card border-0 shadow-sm rounded-4 p-4">
                     <h5 class="fw-bold mb-3 text-dark d-none d-lg-block"><i class="bi bi-funnel-fill text-danger me-1"></i> Filtrele</h5>
 
                     <form method="GET" action="category.php" class="mb-4">
