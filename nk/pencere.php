@@ -19,6 +19,7 @@ header('X-Content-Type-Options: nosniff');
   h1{font-size:17px;margin:0 0 10px}
   #d{font-size:15px}
 </style>
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
 <div class="k">

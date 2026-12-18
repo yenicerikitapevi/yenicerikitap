@@ -48,9 +48,9 @@ track_view('contact');
 </head>
 <body class="store">
     <header class="bg-white py-3 border-bottom shadow-sm">
-        <div class="container d-flex align-items-center justify-content-between">
+        <div class="container d-flex align-items-center justify-content-between flex-wrap gap-2">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: clamp(52px, 15vw, 80px); max-width: 240px; object-fit: contain;">
             </a>
             <a href="index.php" class="btn btn-outline-dark rounded-pill px-3 font-semibold"><i class="bi bi-arrow-left me-1"></i> Anasayfaya Dön</a>
         </div>

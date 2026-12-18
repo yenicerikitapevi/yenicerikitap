@@ -89,12 +89,13 @@ $fmt = function ($d) { return $d ? date('d.m.Y H:i', strtotime((string)$d)) : '�
         .bm-code { width: 100%; height: 90px; font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
         .step-num { width: 28px; height: 28px; border-radius: 50%; background: #c8102e; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: 0 0 28px; }
     </style>
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body class="bg-light">
     <nav class="bg-dark text-white py-2 mb-4 shadow">
         <div class="container-xl d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 30px;"></span>
+                <span class="bg-white rounded-3 p-1"><img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 40px;"></span>
                 <div>
                     <div class="fw-bold"><i class="bi bi-shop text-danger me-1"></i><?= e($store['name']) ?></div>
                     <small class="text-secondary">Satıcı Paneli • <?= $book_count ?> aktif kitap</small>

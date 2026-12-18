@@ -54,11 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['store_login
         body { background: linear-gradient(135deg, #000000 0%, #16161e 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
         .login-card { width: 100%; max-width: 420px; border-radius: 20px; background: #fff; box-shadow: 0 20px 40px rgba(0,0,0,.6); border: 2px solid #e61919; }
     </style>
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 44px; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1">Satıcı Paneli</h5>
             <p class="text-muted fs-7 mb-0">Dükkânınız, kitaplarınız ve satış raporlarınız</p>
         </div>

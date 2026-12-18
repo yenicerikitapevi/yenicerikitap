@@ -62,11 +62,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             overflow: hidden;
         }
     </style>
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-3">
-            <img src="../assets/images/logo_vertical.png?v=3" alt="Kitapların Efendisi" style="height: 135px; max-width: 100%; object-fit: contain;" class="mb-2">
+            <img src="../assets/images/logo_vertical.png?v=4" alt="Kitapların Efendisi" style="height: 135px; max-width: 100%; object-fit: contain;" class="mb-2">
             <p class="text-muted fs-7 mb-0">Yönetim Paneli Girişi</p>
         </div>
 

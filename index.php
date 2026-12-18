@@ -108,7 +108,7 @@ track_view('home');
             <div class="row align-items-center g-3">
                 <div class="col-6 col-lg-3">
                     <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                        <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 80px; max-width: 240px; object-fit: contain;">
+                        <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: clamp(52px, 15vw, 80px); max-width: 240px; object-fit: contain;">
                     </a>
                 </div>
 
@@ -314,8 +314,8 @@ track_view('home');
         <div class="container">
             <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
                 <div class="col-lg-4">
-                    <div class="bg-white d-inline-block px-3 py-2 rounded-3 mb-3 shadow-sm">
-                        <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 40px; object-fit: contain;">
+                    <div class="d-inline-block mb-3">
+                        <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;">
                     </div>
                     <p class="fs-7 opacity-75 mb-3">Kitapların Efendisi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
                     <div class="d-flex gap-2">

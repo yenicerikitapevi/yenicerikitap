@@ -77,6 +77,7 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="admin-wrapper">
@@ -84,7 +85,7 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
             <div class="p-3 border-bottom border-secondary border-opacity-25 text-center">
                 <a href="index.php?p=FrontPage" class="text-white text-decoration-none d-inline-block">
                     <div class="bg-white p-2 rounded-3 mb-1 shadow-sm d-inline-block">
-                        <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 38px; object-fit: contain;">
+                        <img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 50px; object-fit: contain;">
                     </div>
                     <small class="fw-bold text-secondary fs-8 d-block text-uppercase tracking-wider">Admin Panel</small>
                 </a>

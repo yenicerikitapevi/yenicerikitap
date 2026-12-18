@@ -148,9 +148,9 @@ track_view('store', null, $store['id'] ?? null);
     </div>
 
     <header class="bg-white py-3 border-bottom shadow-sm sticky-top">
-        <div class="container d-flex align-items-center justify-content-between gap-3">
+        <div class="container d-flex align-items-center justify-content-between flex-wrap gap-2">
             <a href="index.php" class="navbar-brand text-dark d-flex align-items-center">
-                <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 48px; max-width: 220px; object-fit: contain;">
+                <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: clamp(52px, 15vw, 80px); max-width: 240px; object-fit: contain;">
             </a>
             <?php if ($store): ?>
                 <form action="magaza.php" method="GET" class="flex-grow-1 d-none d-md-block" style="max-width: 520px;">
@@ -232,7 +232,7 @@ track_view('store', null, $store['id'] ?? null);
         <div class="container py-5">
             <div class="row g-4">
                 <div class="col-lg-3 col-xl-2">
-                    <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top" style="top: 100px;">
+                    <div class="card border-0 shadow-sm rounded-4 p-4 sticky-top" style="top: 128px;">
                         <h5 class="fw-bold mb-3 text-dark"><i class="bi bi-funnel-fill text-danger me-1"></i> Dükkan İçi Filtre</h5>
 
                         <form method="GET" action="magaza.php" class="mb-4">

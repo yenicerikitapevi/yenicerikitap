@@ -412,7 +412,7 @@ footer a:hover {
 
 /* 9. ÜRÜN SAYFASI: fiyat/sepet kutusu, sekmeler, "bunlara da bakın" */
 @media (min-width: 992px) {
-    .buy-box { position: sticky; top: 16px; }
+    .buy-box { position: sticky; top: 128px; }
 }
 .product-tabs .nav-link { color: #555; border: 0; border-bottom: 3px solid transparent; }
 .product-tabs .nav-link.active { color: #dc3545; border-bottom-color: #dc3545; background: transparent; }
