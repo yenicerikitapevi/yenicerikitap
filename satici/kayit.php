@@ -185,12 +185,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .apply-section { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: #e61919; font-weight: 700; border-bottom: 1px solid #eee; padding-bottom: 6px; margin: 8px 0 4px; }
         .hp-field { position: absolute; left: -9999px; }
     </style>
-    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="apply-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1">Sahaf Üyelik Başvurusu</h5>
             <p class="text-muted fs-7 mb-0">Kitaplarınızı Kitapların Efendisi'nde kendi dükkânınızla satın</p>
         </div>

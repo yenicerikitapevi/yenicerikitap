@@ -10,7 +10,7 @@ if (!defined('SITE_URL')) exit;
             <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
                 <div class="col-lg-4">
                     <div class="d-inline-block mb-3">
-                        <img src="assets/images/logo_horizontal_light.png?v=3" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=3'" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;">
+                        <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;">
                     </div>
                     <p class="fs-7 opacity-75 mb-3">Kitapların Efendisi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
                     <div class="d-flex gap-2">

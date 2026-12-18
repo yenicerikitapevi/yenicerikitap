@@ -32,7 +32,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
             .invoice-box { border: 0; box-shadow: none; padding: 0; }
         }
     </style>
-    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="container py-4">
@@ -43,7 +43,7 @@ $items = db_fetch_all("SELECT oi.*, b.title, b.isbn
         <div class="invoice-box">
             <div class="row align-items-center mb-4">
                 <div class="col-6">
-                    <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;" class="mb-2">
+                    <img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;" class="mb-2">
                     <p class="text-muted mb-0"><?= e(setting('site_address', 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara')) ?><br>Tel: <?= e(setting('site_phone', '0312 245 00 00')) ?></p>
                 </div>
                 <div class="col-6 text-end">

@@ -129,12 +129,12 @@ function pw_reset_page(string $kind): void {
         .login-card { width: 100%; max-width: 420px; border-radius: 20px; background: #fff; box-shadow: 0 20px 40px rgba(0,0,0,.6); border: 2px solid #e61919; }
         .fs-7 { font-size: .9rem; }
     </style>
-    <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png?v=4"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 </head>
 <body>
     <div class="login-card p-4 p-md-5">
         <div class="text-center mb-4">
-            <img src="../assets/images/logo_horizontal.png?v=3" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
+            <img src="../assets/images/logo_horizontal.png?v=4" alt="Kitapların Efendisi" style="height: 72px; max-width: 100%; object-fit: contain;" class="mb-3">
             <h5 class="fw-bold text-dark mb-1"><?= e($k['label']) ?> · Şifre</h5>
         </div>
         <?php if ($error): ?><div class="alert alert-danger fs-7 py-2"><?= e($error) ?></div><?php endif; ?>

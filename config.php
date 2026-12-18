@@ -259,9 +259,9 @@ function cover_url($cover) {
     }
     // Yer tutucu değişince tarayıcı önbelleğindeki eskisi görünmesin diye sürüm eki
     if ($cover !== '' && is_file(__DIR__ . '/assets/images/' . $cover)) {
-        return 'assets/images/' . $cover . ($cover === 'book_placeholder.svg' ? '?v=3' : '');
+        return 'assets/images/' . $cover . ($cover === 'book_placeholder.svg' ? '?v=4' : '');
     }
-    return 'assets/images/book_placeholder.svg?v=3';
+    return 'assets/images/book_placeholder.svg?v=4';
 }
 
 /**

@@ -131,7 +131,7 @@ function renderCartModal() {
         html += `
             <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
                 <div class="bg-light p-2 rounded me-3" style="width: 50px; height: 65px;">
-                    <img src="${escapeHtml(item.image ? item.image : 'assets/images/book_placeholder.svg?v=3')}" class="w-100 h-100 object-fit-cover rounded" alt="${escapeHtml(item.title)}" onerror="this.src='assets/images/book_placeholder.svg?v=3'">
+                    <img src="${escapeHtml(item.image ? item.image : 'assets/images/book_placeholder.svg?v=4')}" class="w-100 h-100 object-fit-cover rounded" alt="${escapeHtml(item.title)}" onerror="this.src='assets/images/book_placeholder.svg?v=4'">
                 </div>
                 <div class="flex-grow-1 me-2">
                     <h6 class="mb-1 text-truncate" style="max-width: 160px;">${escapeHtml(item.title)}</h6>
@@ -214,7 +214,7 @@ function showAddedModal(item) {
     }
     const money = v => '₺' + Number(v).toFixed(2).replace('.', ',');
     document.getElementById('addedItem').innerHTML = `
-        <img src="${escapeHtml(item.image || 'assets/images/book_placeholder.svg?v=3')}" alt="" style="width: 54px; height: 78px; object-fit: cover;" class="rounded border bg-white" onerror="this.src='assets/images/book_placeholder.svg?v=3'">
+        <img src="${escapeHtml(item.image || 'assets/images/book_placeholder.svg?v=4')}" alt="" style="width: 54px; height: 78px; object-fit: cover;" class="rounded border bg-white" onerror="this.src='assets/images/book_placeholder.svg?v=4'">
         <div class="flex-grow-1"><div class="fw-semibold">${escapeHtml(item.title)}</div><div class="fs-7 text-muted">${parseInt(item.qty, 10) || 1} adet • ${money(item.price * (parseInt(item.qty, 10) || 1))}</div></div>`;
     const wrap = document.getElementById('addedRecWrap'), rec = document.getElementById('addedRec');
     wrap.classList.add('d-none');
@@ -227,7 +227,7 @@ function showAddedModal(item) {
             rec.innerHTML = list.map(b => `
                 <div class="col">
                     <a href="${escapeHtml(b.url)}" class="rec-card">
-                        <img src="${escapeHtml(b.image)}" alt="${escapeHtml(b.title)} kitap kapağı" loading="lazy" onerror="this.src='assets/images/book_placeholder.svg?v=3'">
+                        <img src="${escapeHtml(b.image)}" alt="${escapeHtml(b.title)} kitap kapağı" loading="lazy" onerror="this.src='assets/images/book_placeholder.svg?v=4'">
                         <div class="rec-title">${escapeHtml(b.title)}</div>
                         <div class="fs-8 text-muted text-truncate">${escapeHtml(b.author || '')}</div>
                     </a>

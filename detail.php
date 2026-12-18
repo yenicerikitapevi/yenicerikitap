@@ -108,7 +108,7 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
             <div class="col-md-5 col-lg-3">
                 <div class="bg-white p-3 rounded-4 shadow-sm text-center border position-relative">
                     <?php if ($disc_pct > 0): ?><span class="badge bg-danger position-absolute top-0 start-0 m-2 fs-7">%<?= $disc_pct ?> indirim</span><?php endif; ?>
-                    <?= cover_picture($book['cover_image'] ?? '', cover_alt($book), 'img-fluid rounded-3 shadow-sm', 400, 600, false, 'id="mainBookCover" style="max-height: 420px; width: auto; object-fit: cover;" onerror="this.src=\'/assets/images/book_placeholder.svg?v=3\'"') ?>
+                    <?= cover_picture($book['cover_image'] ?? '', cover_alt($book), 'img-fluid rounded-3 shadow-sm', 400, 600, false, 'id="mainBookCover" style="max-height: 420px; width: auto; object-fit: cover;" onerror="this.src=\'/assets/images/book_placeholder.svg?v=4\'"') ?>
                     <?php if (count($gallery_images) > 1): ?>
                         <div class="d-flex justify-content-center gap-2 mt-3 flex-wrap">
                             <?php foreach ($gallery_images as $g_url): ?>
