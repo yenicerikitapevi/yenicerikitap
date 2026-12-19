@@ -11,7 +11,9 @@
  *   nomenu     — menü sayısı yok, sayfa seçicisi doğru. Beklenen: eskisi gibi biter.
  *   tailempty  — menüdeki sayı listedekilerden bir sayfadan fazla (19); 4. sayfa iki sıralamada da boş, 4 denemede atlanır,
  *                5. sayfa da boş. Beklenen: liste 3. sayfada bitmiş sayılır, eşitleme tamam (Kuş Ene: menü 4858, 194 boş).
- *   tailpager  — aynısı, ama sayfa seçicisi boş sayfayı (4) son sayfa olarak gösteriyor; arkası hiç istenmiyor.
+ *   tailpager  — aynısı, ama sayfa seçicisi boş sayfayı (4) son sayfa olarak gösteriyor; 5. sayfa da okunup boş görülür.
+ *   tailstripped — tailempty gibi, ama 4. sayfa kısıtlanmış/eksik yanıt (liste formu ve menü yok). Beklenen: liste sonu
+ *                sayılmaz, kapsam eksik kalır (satılmamış kitaplar aday olmasın).
  *   stale      — 2 gün önce başlamış yarım eşitleme "Kaldığı yerden devam et" ile sürdürülüyor. Beklenen: yeni eşitleme
  *                (run_start) 1. sayfadan başlar; eski oturumla sürdürülseydi sunucu satılanları hiç belirleyemezdi.
  */
@@ -29,6 +31,7 @@ let fails = 0;
 function check(c, m) { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; }
 
 function listHtml(sc, sort, page) {
+  if (sc === 'tailstripped' && page === 4) return '<html><head><meta charset="utf-8"><title>Kitaplarım</title></head><body><a href="?cikis=1">Çıkış</a></body></html>';
   let rows = '';
   const empty = page > PAGES || (sc === 'emptymid' && sort === 'newest' && page === 2) || (sc === 'bothempty' && page === 2);
   if (!empty) {
@@ -38,8 +41,8 @@ function listHtml(sc, sort, page) {
       rows += `<tr><td>${box}</td><td><h6>Kitap ${c}</h6><small>Kitap Ürün Kodu: ${c}</small><strong>Raf Kodu: R1</strong><strong>Stok: 1</strong></td><td>100 TL</td></tr>`;
     }
   }
-  const listed = sc === 'realend' ? 14 : sc === 'tailempty' || sc === 'tailpager' ? 19 : codes.length;
-  const pager = sc === 'wrongpager' ? 50 : sc === 'tailempty' ? PAGES + 2 : sc === 'tailpager' ? PAGES + 1 : PAGES;
+  const listed = sc === 'realend' ? 14 : sc === 'tailempty' || sc === 'tailpager' || sc === 'tailstripped' ? 19 : codes.length;
+  const pager = sc === 'wrongpager' ? 50 : sc === 'tailempty' || sc === 'tailstripped' ? PAGES + 2 : sc === 'tailpager' ? PAGES + 1 : PAGES;
   const menu = sc === 'nomenu' ? '' : `<a href="/banaozel_kitaplarim.php">Listelediğim Ürünler (${listed})</a>`;
   return `<html><head><meta charset="utf-8"><title>Kitaplarım</title></head><body><a href="?cikis=1">Çıkış</a>` +
     `${menu}<input id="sayfaGit" max="${pager}"><div class="oneri">Ürün Kodu: 999999</div>` +
@@ -135,6 +138,11 @@ async function run(sc) {
   r = await run('tailpager');
   check(!!r.server.finished && !r.server.finished.error && last(r.server.totals) === 3 && !r.server.pages[4] && /son sayfa 3/.test(r.text),
     'tailpager: sayfa seçicisindeki son sayfa (4) boş ve atlandı: liste 3. sayfada bitti, kapsam tamam');
+  check(r.server.listCalls.includes('newest:5'), 'tailpager: son sayfa sayılmadan önce ardındaki sayfa (5) da okundu');
+
+  r = await run('tailstripped');
+  check(!!r.server.finished && last(r.server.totals) === 4 && !(r.server.pages[4] || []).length && !/ardından liste bitti/.test(r.text),
+    'tailstripped: eksik yanıtlı boş sayfa liste sonuna katılmadı, kapsam eksik kaldı');
 
   r = await run('stale');
   check(r.server.runStarts === 1 && !!r.server.pages[1] && !!r.server.finished && /baştan başlatılıyor/.test(r.text),

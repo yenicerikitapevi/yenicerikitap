@@ -140,6 +140,8 @@ try {
     check(preg_match('/^ynb_/', $run) === 1, 'run_start');
     $r = api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 1, 'totalPages' => 2, 'rows' => $rows(array_merge(['810002', '810003'], range(810012, 810025)))], $token);
     check($r['json']['seen'] === true, 'page full: sayfa kaydedildi');
+    $r = api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'merge' => true, 'rows' => []], $token);
+    check($r['json']['ok'] && $r['json']['seen'] === false, 'page full: kodsuz (okunamayan) sayfa görüldü sayılmadı');
     $r = api(['op' => 'run_finish', 'runId' => $run, 'total' => 16, 'error' => 'Durduruldu'], $token);
     check($r['json']['ok'] && $r['json']['candidates'] === 0 && $r['json']['complete'] === false, 'run_finish yarım: aday yok');
     $u = nk_seen_candidates($sid);

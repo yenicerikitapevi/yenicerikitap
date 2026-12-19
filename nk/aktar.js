@@ -993,7 +993,10 @@
         var shortOfCount = known > 0 && per > 0 && (page - 1) * per < known - per;
         // Liste p. sayfadan önce bitmiş sayılabilir mi: okunan ürün menüdeki sayıdan en çok iki sayfa eksik
         // (menü sayısı listede görünmeyen birkaç ürünü de sayabiliyor; ortadaki geçici boş sayfa bu sınırı geçmez)
-        var nearCount = function (p) { return !(known > 0 && per > 0) || (p - 1) * per >= known - 2 * per; };
+        // Menü sayısı ya da sayfa boyu bilinmiyorsa hiçbir boş sayfa liste sonuna katılmaz (kapalı kalır).
+        var nearCount = function (p) { return known > 0 && per > 0 && (p - 1) * per >= known - 2 * per && +st.total >= known - 2 * per; };
+        // Boşluk gerçek bir boş liste sayfası mı: oturum açık, liste formu ve menü sayısı var (kısıtlanmış/eksik yanıt değil)
+        var realEmpty = function (res) { return !!(res && res.doc && res.doc.querySelector('form[name="kitaplistem"]') && listedCount(res.doc) > 0); };
         if (altRows.length || shortOfCount) {
           st.emptyFails = st.emptyFails || {};
           st.emptyFails[page] = (+st.emptyFails[page] || 0) + 1;
@@ -1005,12 +1008,13 @@
             // İki sıralamada da boşsa not edilir: ardından gelen sayfa da boşsa liste aslında burada bitmiştir (aşağıda).
             log('Sayfa ' + page + ' okunamadığı için atlandı; ' + (altRows.length ? 'bu eşitlemede satılan kitaplar belirlenmeyecek. Günlüğün ekran görüntüsünü yöneticiye gönderin.' : 'sonraki sayfa da boşsa liste burada bitmiş sayılır.'));
             st.skipped = (st.skipped || []).concat([page]);
-            if (!altRows.length) st.bothEmpty = (st.bothEmpty || []).concat([page]);
+            if (!altRows.length && realEmpty(alt) && (!r2 || realEmpty(r2))) st.bothEmpty = (st.bothEmpty || []).concat([page]);
             st.page = page + 1;
             lsSet(key, st);
-            // Sayfa seçicisinin gösterdiği son sayfaydı: arkasında okunacak sayfa yok, liste burada bitmiş sayılır (aşağıda)
-            if (altRows.length || page < st.totalPages || !nearCount(page)) return;
-            page++;
+            // Sayfa seçicisinin gösterdiği son sayfaydı: sonraki sayfa da okunur; o da boşsa liste burada bitmiş sayılır (aşağıda)
+            if (page >= st.totalPages && (st.bothEmpty || []).indexOf(page) >= 0 && nearCount(page)) st.totalPages = page + 1;
+            lsSet(key, st);
+            return;
           } else {
             throw new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi. Yeniden denenecek.', 'server');
           }
