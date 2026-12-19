@@ -14,6 +14,8 @@
  *   tailpager  — aynısı, ama sayfa seçicisi boş sayfayı (4) son sayfa olarak gösteriyor; 5. sayfa da okunup boş görülür.
  *   tailstripped — tailempty gibi, ama 4. sayfa kısıtlanmış/eksik yanıt (liste formu ve menü yok). Beklenen: liste sonu
  *                sayılmaz, kapsam eksik kalır (satılmamış kitaplar aday olmasın).
+ *   importq    — sayfa taraması bitmiş, kitap aktarımı yarım kalmış (2 kitap). "Kaldığı yerden devam et": yeni tarama
+ *                başlamaz, yalnızca sıradaki kitapların sayfaları okunur.
  *   stale      — 2 gün önce başlamış yarım eşitleme "Kaldığı yerden devam et" ile sürdürülüyor. Beklenen: yeni eşitleme
  *                (run_start) 1. sayfadan başlar; eski oturumla sürdürülseydi sunucu satılanları hiç belirleyemezdi.
  */
@@ -65,6 +67,7 @@ async function run(sc) {
       server.listCalls.push(sort + ':' + p);
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: listHtml(sc, sort, p) });
     }
+    if (u.pathname === '/banaozel_kitapekle.php') server.editCalls = (server.editCalls || []).concat([u.searchParams.get('kid')]);
     return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<html><body>NK</body></html>' });
   });
   const CORS = { 'access-control-allow-origin': 'https://www.nadirkitap.com', 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-allow-methods': 'POST, OPTIONS' };
@@ -84,6 +87,11 @@ async function run(sc) {
     return route.fulfill({ status: 400, headers: CORS, body: '{}' });
   });
   await page.goto('https://www.nadirkitap.com/');
+  if (sc === 'importq') {
+    await page.evaluate(() => localStorage.setItem('ync_full_1', JSON.stringify({ runId: 'ynb_1_20200101_000000_000000', sort: 'newest', page: 4,
+      totalPages: 3, total: 12, saved: 0, updated: 0, started: Date.now() - 72 * 3600000, items: 0, listed: 12, perPage: 4,
+      finished: { message: 'Tam eşitleme bitti.', candidates: 0 }, queueTotal: 2, queue: [{ code: '711111', miss: 1, row: null }, { code: '722222', miss: 1, row: null }] })));
+  }
   if (sc === 'stale') {
     await page.evaluate(() => localStorage.setItem('ync_full_1', JSON.stringify({ runId: 'ynb_1_20200101_000000_000000', sort: 'newest', page: 2,
       totalPages: 3, total: 4, saved: 0, updated: 0, started: Date.now() - 48 * 3600000, items: 0, listed: 12, perPage: 4 })));
@@ -93,13 +101,13 @@ async function run(sc) {
   await page.evaluate((resume) => {
     const r = document.querySelector('#ync-aktar-panel').shadowRoot;
     [...r.querySelectorAll('button')].find(b => (resume ? /Kaldığı yerden devam et/ : /Tüm mağazayı eşitle/).test(b.textContent)).click();
-  }, sc === 'stale');
+  }, sc === 'stale' || sc === 'importq');
   const txt = () => page.evaluate(() => document.querySelector('#ync-aktar-panel').shadowRoot.textContent);
   let text = '';
   for (let i = 0; i < 240; i++) {
     await page.waitForTimeout(250);
     text = await txt();
-    if (server.finished || /Hata:/.test(text)) break;
+    if (server.finished || /Hata:|Devam bitti\./.test(text)) break;
   }
   await browser.close();
   return { server, text };
@@ -143,6 +151,10 @@ async function run(sc) {
   r = await run('tailstripped');
   check(!!r.server.finished && last(r.server.totals) === 4 && !(r.server.pages[4] || []).length && !/ardından liste bitti/.test(r.text),
     'tailstripped: eksik yanıtlı boş sayfa liste sonuna katılmadı, kapsam eksik kaldı');
+
+  r = await run('importq');
+  check(r.server.runStarts === 0 && !r.server.finished && !r.server.listCalls.length && (r.server.editCalls || []).join() === '711111,722222' && /Devam bitti\./.test(r.text),
+    'importq: tarama bitmiş eşitlemede yalnızca sıradaki 2 kitap okundu (3 gün sonra bile), yeni tarama başlamadı');
 
   r = await run('stale');
   check(r.server.runStarts === 1 && !!r.server.pages[1] && !!r.server.finished && /baştan başlatılıyor/.test(r.text),

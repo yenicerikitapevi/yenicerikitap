@@ -202,7 +202,8 @@
     var p = store ? lsGet(progKey()) : null;
     if (p && p.runId && p.page >= 1 && p.totalPages) {
       bResume.firstChild.textContent = 'Kaldığı yerden devam et';
-      bResume.lastChild.textContent = 'Yarım kalan eşitleme: sayfa ' + p.page + ' / ' + p.totalPages;
+      bResume.lastChild.textContent = p.finished ? 'Yarım kalan aktarım: ' + ((p.queue || []).length) + ' kitap kaldı'
+        : 'Yarım kalan eşitleme: sayfa ' + p.page + ' / ' + p.totalPages;
       bResume.style.display = 'block';
     } else {
       bResume.style.display = 'none';
@@ -896,7 +897,8 @@
     // Sunucu satılanları ancak bütün sayfalar 12 saat içinde görüldüyse belirler: daha eski yarım eşitleme sürdürülürse
     // hiçbir zaman "tamam" olamaz (Kuş Ene: 90/194). Böylesi baştan başlatılır; aktarılmış kitaplar sitede kalır,
     // yeniden okunan sayfalarda yalnızca fiyat/stok denetlenir.
-    if (st && (!st.started || Date.now() - st.started > 11 * 3600000)) {
+    // Tarama bitmiş, yalnızca kitap aktarımı yarım kaldıysa (st.finished) ne zaman olursa olsun sürdürülür.
+    if (st && !st.finished && (!st.started || Date.now() - st.started > 11 * 3600000)) {
       log('Yarım kalan eşitleme ' + (st.started ? fmtMin(Date.now() - st.started) + ' önce' : 'uzun süre önce') + ' başlamış; satılanların belirlenebilmesi için baştan başlatılıyor (aktarılmış kitaplar sitede kalır).');
       lsDel(key);
       st = null;
@@ -912,8 +914,8 @@
       var totalPages = listTotalPages(res.doc, rows.length);
       if (!rows.length) { say('Kitaplarım sayfasında kitap bulunamadı.', 'info'); progress(1, 'Bitti'); return; }
       var est = totalPages * avgDelay();
-      if (!confirm('Tüm mağaza eşitlenecek: ' + totalPages + ' sayfa. Tahmini süre en az ' + fmtMin(est) +
-        ' (siteye yeni eklenecek kitap varsa daha uzun).\n\nBu sırada bu sekmeyi kapatmayın, başka sayfaya geçmeyin; bilgisayar uyku moduna girmesin. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
+      if (!confirm('Tüm mağaza eşitlenecek: ' + totalPages + ' sayfa. Sayfaların taranması yaklaşık ' + fmtMin(est) +
+        ' sürer; siteye yeni eklenecek kitaplar tarama bittikten sonra aktarılır (kitap başına birkaç saniye).\n\nBu sırada bu sekmeyi kapatmayın, başka sayfaya geçmeyin; bilgisayar uyku moduna girmesin. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
         say('Eşitleme başlatılmadı.', 'info');
         progWrap.style.display = 'none';
         return;
@@ -924,23 +926,32 @@
       lsSet(key, st);
       first = { doc: res.doc, url: res.url, rows: rows };
       log('Eşitleme başladı: ' + totalPages + ' sayfa.');
+    } else if (st.finished) {
+      log('Kaldığı yerden devam: ' + (st.queue || []).length + ' kitap aktarılacak');
     } else {
       log('Kaldığı yerden devam: sayfa ' + st.page + ' / ' + st.totalPages);
     }
     var stats = { saved: 0, failed: 0, updated: 0 };
-    /* Bir liste sayfasını sunucuya gönderir, sitede olmayan/kapaksız kitapları aktarır */
+    /* Bir liste sayfasını sunucuya gönderir; sitede olmayan/kapaksız kitaplar aktarım kuyruğuna alınır. Kitaplar tarama
+       bittikten sonra aktarılır: sayfa taraması kısa sürer (sunucu satılanları ancak bütün sayfalar 12 saat içinde
+       görüldüyse belirler) ve binlerce kitabın aktarımı taramayı günlerce uzatmaz (Kuş Ene: 3 gün). */
     async function sendPage(page, rows, merge) {
       var j = await api({ op: 'page', mode: 'full', runId: st.runId, page: page, totalPages: st.totalPages, rows: rows.slice(0, 100), merge: !!merge });
       stats.updated += +j.updated || 0;
       var unknown = (j.unknown || []).map(String);
       if (unknown.length) {
-        var rowMap = {};
+        var miss = missingSet(j, unknown).map, rowMap = {};
         rows.forEach(function (r) { rowMap[r.code] = r; });
-        log('Sayfa ' + page + ': ' + unknown.length + ' yeni/eksik kitap aktarılıyor…');
-        await importBooks(unknown, rowMap, st.runId, stats, missingSet(j, unknown).map, function (i, n) {
-          progress((page - 1 + (i + 1) / n) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · kitap ' + (i + 1) + ' / ' + n +
-            ' · aktarılan ' + ((st.saved || 0) + stats.saved) + ' kitap');
+        st.queue = st.queue || [];
+        var inQ = {};
+        st.queue.forEach(function (q) { inQ[q.code] = 1; });
+        var added = 0;
+        unknown.forEach(function (c) {
+          if (inQ[c]) return;
+          inQ[c] = 1; added++;
+          st.queue.push({ code: c, miss: miss[c] ? 1 : 0, row: rowMap[c] || null });
         });
+        if (added) log('Sayfa ' + page + ': ' + added + ' yeni/eksik kitap aktarım sırasına alındı (tarama bitince aktarılacak).');
       } else if (j.updated) {
         log('Sayfa ' + page + ': ' + j.updated + ' kitap güncellendi.');
       }
@@ -1067,13 +1078,45 @@
       st.updated = (st.updated || 0) + stats.updated; stats.updated = 0;
       lsSet(key, st);
     }
-    progress(1, 'Eşitleme tamamlanıyor…');
-    var fin = await api({ op: 'run_finish', runId: st.runId, total: st.total, error: '' });
+    if (!st.finished) {
+      progress(1, 'Eşitleme tamamlanıyor…');
+      var fin = await api({ op: 'run_finish', runId: st.runId, total: st.total, error: '' });
+      st.finished = { message: String(fin.message || ''), candidates: +fin.candidates || 0 };
+      st.queueTotal = (st.queue || []).length;
+      lsSet(key, st);
+      log('Sayfa taraması bitti' + (st.queueTotal ? '; ' + st.queueTotal + ' kitap aktarılacak.' : '.'));
+    }
+    // Aktarım: kuyruk küçük gruplarla işlenir, her gruptan sonra kaydedilir ("Kaldığı yerden devam et" ile sürer)
+    var qTotal = +st.queueTotal || (st.queue || []).length, recov = 0;
+    while (st.queue && st.queue.length) {
+      checkStop();
+      var chunk = st.queue.slice(0, 10), rowMap = {}, missMap = {};
+      chunk.forEach(function (q) { if (q.row) rowMap[q.code] = q.row; if (q.miss) missMap[q.code] = 1; });
+      var done0 = qTotal - st.queue.length;
+      try {
+        await importBooks(chunk.map(function (q) { return q.code; }), rowMap, st.runId, stats, missMap, function (i) {
+          progress((done0 + i) / Math.max(1, qTotal), 'Kitap aktarımı: ' + (done0 + i + 1) + ' / ' + qTotal + ' · aktarılan ' + ((st.saved || 0) + stats.saved) + ' kitap');
+        });
+        recov = 0;
+      } catch (e) {
+        if (!(e instanceof Fail) || (e.kind !== 'net' && e.kind !== 'server') || recov >= 3) { st.saved = (st.saved || 0) + stats.saved; stats.saved = 0; lsSet(key, st); throw e; }
+        recov++;
+        log('Kitap aktarımı yarım kaldı (' + e.message.slice(0, 80) + '). 2 dakika sonra sürdürülecek (' + recov + '/3).');
+        await sleep(120000);
+        continue;
+      }
+      st.queue = st.queue.slice(chunk.length);
+      st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;
+      st.noPhoto = (st.noPhoto || 0) + (stats.noPhoto || 0); stats.noPhoto = 0;
+      if (stats.photoError) st.photoError = stats.photoError;
+      lsSet(key, st);
+    }
     lsDel(key);
     progress(1, 'Bitti');
+    var fin2 = st.finished;
     // Sunucu mesajı adayları zaten anlatıyorsa aday sayısı yinelenmez
-    var extra = (+fin.candidates || 0) > 0 && String(fin.message || '').indexOf(fin.candidates + ' kitap') < 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
-    say((fin.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra +
+    var extra = fin2.candidates > 0 && fin2.message.indexOf(fin2.candidates + ' kitap') < 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin2.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
+    say((fin2.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra +
       ' (' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı, ' + (st.updated || 0) + ' güncellendi.)' + photoNote({ noPhoto: st.noPhoto, photoError: st.photoError }), 'ok');
   }
 
