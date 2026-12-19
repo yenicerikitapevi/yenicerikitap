@@ -85,7 +85,7 @@ function editHtml(c) {
       b.items.forEach(it => { server.saved[it.meta.sourceProductCode] = 1; });
       return ok({ saved: b.items.length, results: b.items.map(it => ({ code: it.meta.sourceProductCode, ok: true, photos: 1 })) });
     }
-    if (b.op === 'run_finish') { server.finished = b; return ok({ message: 'Tam eşitleme bitti.', candidates: 0 }); }
+    if (b.op === 'run_finish') { server.finishedBeforeBooks = server.booksCalls === 0; server.finished = b; return ok({ message: 'Tam eşitleme bitti.', candidates: 0 }); }
     return route.fulfill({ status: 400, headers: CORS, body: '{}' });
   });
 
@@ -97,7 +97,11 @@ function editHtml(c) {
     [...r.querySelectorAll('button')].find(b => /Tüm mağazayı eşitle/.test(b.textContent)).click();
   });
   const t0 = Date.now();
-  for (let i = 0; i < 240 && !server.finished; i++) await page.waitForTimeout(500);
+  // Tarama run_finish ile biter; kitaplar ardından aktarılır ("Tüm mağazayı eşitle bitti." günlüğe düşene dek beklenir)
+  const panelText = () => page.evaluate(() => document.querySelector('#ync-aktar-panel').shadowRoot.textContent);
+  let seenText = '';
+  for (let i = 0; i < 480; i++) { await page.waitForTimeout(500); const t = await panelText(); seenText += t; if (/eşitle bitti\.|Hata:/.test(t)) break; }
+  check(server.finishedBeforeBooks === true, 'sayfa taraması kitap aktarımından önce bitti');
   const text = await page.evaluate(() => document.querySelector('#ync-aktar-panel').shadowRoot.textContent);
   console.log('--- panel ---\n' + text.replace(/\s+\n/g, '\n').slice(0, 1500) + '\n-------------');
   check(!!server.finished, 'eşitleme run_finish ile bitti (' + Math.round((Date.now() - t0) / 1000) + ' sn)');
@@ -108,8 +112,8 @@ function editHtml(c) {
   check(!!server.saved[HANG], 'askıda kalan NadirKitap sayfası yeniden okundu, kitap kaydedildi');
   check(server.pageCalls[2] >= 2, 'asılı kalan sayfa isteği zaman aşımıyla yeniden gönderildi');
   check(server.pageCalls[3] >= 10, 'bağlantısı kopan sayfa isteği denendi, sonra kendiliğinden sürdürüldü (' + server.pageCalls[3] + ' istek)');
-  check(/kaldığı yerden sürdürülecek/.test(text), 'kendiliğinden sürdürme günlükte');
-  check(/aktarılamadı/.test(text) || /okunamadı/.test(text), 'atlanan kitaplar günlükte');
+  check(/kaldığı yerden sürdürülecek/.test(seenText), 'kendiliğinden sürdürme günlükte');
+  check(/aktarılamadı/.test(seenText) || /okunamadı/.test(seenText), 'atlanan kitaplar günlükte');
   check(!/Hata:/.test(text), 'panelde durduran hata yok');
 
   await browser.close();

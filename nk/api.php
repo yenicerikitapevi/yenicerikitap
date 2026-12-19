@@ -94,7 +94,7 @@ if (!is_array($body)) {
     nkb_fail(400, 'INPUT', 'İstek okunamadı (geçersiz JSON).');
 }
 $op = is_string($body['op'] ?? null) ? $body['op'] : '';
-if (!in_array($op, ['hello', 'sold', 'run_start', 'page', 'books', 'run_finish'], true)) {
+if (!in_array($op, ['hello', 'summary', 'sold', 'run_start', 'page', 'books', 'run_finish'], true)) {
     nkb_fail(400, 'INPUT', 'Bilinmeyen işlem.');
 }
 
@@ -230,6 +230,17 @@ if ($op === 'hello') {
         'delayMs' => [$lo, $lo + 3000],
         'maxPagesNew' => 40,
         'booksPerRequest' => NKB_MAX_BOOKS,
+    ]);
+}
+
+// --- summary: kilitsiz (yalnızca okur); tam eşitlemenin kitap aktarımı bittikten sonraki durum ---
+if ($op === 'summary') {
+    $u = nk_seen_candidates($store_id);
+    nkb_out([
+        'ok' => true,
+        'complete' => $u !== null && !empty($u['complete']),
+        'candidates' => $u !== null && !empty($u['complete']) ? count($u['candidates'] ?? []) : 0,
+        'uncoded' => $u !== null && !empty($u['complete']) ? count($u['uncoded'] ?? []) : 0,
     ]);
 }
 
