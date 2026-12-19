@@ -214,8 +214,9 @@ if ($action === 'reset' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST'
     redirect('index.php?p=Stores&action=reset&id=' . $edit_id);
 }
 if ($action === 'reset_undo' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $had = nk_store_reset_last($edit_id);
     $n = nk_store_reset_undo($edit_id);
-    set_flash('success', "Sıfırlama geri alındı: {$n} kitap yeniden satışa açıldı.");
+    set_flash($had ? 'success' : 'warning', $had ? "Sıfırlama geri alındı: {$n} kitap yeniden satışa açıldı." : 'Geri alınacak sıfırlama yok.');
     redirect('index.php?p=Stores&action=reset&id=' . $edit_id);
 }
 $reset_store = null;

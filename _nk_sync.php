@@ -936,6 +936,9 @@ function nk_store_reset($store_id) {
         foreach (array_chunk($ids, 500) as $part) {
             db_query("UPDATE books SET is_active = 0, updated_at = ? WHERE store_id = ? AND id IN (" . implode(',', $part) . ")", [gmdate('Y-m-d H:i:s'), $store_id]);
         }
+        // Yarım kalan tam eşitleme sürdürülemesin: sıfırlamadan önce okunan sayfalar yeniden gönderilmez, o kitaplar
+        // kapalı kalırdı. "Kaldığı yerden devam" sunucuda oturumu bulamaz ve "Tüm mağazayı eşitle" ile baştan başlanır.
+        db_query("DELETE FROM nk_runs WHERE store_id = ? AND finished_at IS NULL", [$store_id]);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();

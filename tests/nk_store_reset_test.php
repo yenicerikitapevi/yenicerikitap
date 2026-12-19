@@ -38,7 +38,9 @@ $old = $mk($sid, '900004', 'Zaten satış dışı', 0);
 $o = $mk($other, '900001', 'Öbür mağazanın kitabı');
 $act = function ($id) { return (int)db_fetch("SELECT is_active FROM books WHERE id = ?", [$id])['is_active']; };
 
+nk_run_start('ynb_' . $sid . '_20261201_000000_cccccc', $sid, false, '*', 'yerimi'); // yarım kalmış eşitleme
 $n = nk_store_reset($sid);
+check(!db_fetch("SELECT run_id FROM nk_runs WHERE store_id = ? AND finished_at IS NULL", [$sid]), 'sıfırlama: yarım kalan eşitleme sürdürülemez');
 check($n === 5, 'sıfırlama: satıştaki 5 kitap kaldırıldı');
 check(!$act($a) && !$act($b) && !$act($x) && !$act($d1) && !$act($d2), 'sıfırlama: hepsi satış dışında');
 check($act($o) === 1, 'sıfırlama: başka mağazaya dokunulmadı');
