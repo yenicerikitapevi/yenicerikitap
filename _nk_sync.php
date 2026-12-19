@@ -912,3 +912,61 @@ function nk_xls_sold_check($store_id, array $rows) {
     if (count($out['candidates']) > max(NK_XLS_SAFE_MIN, (int)floor($out['matchable'] * NK_XLS_SAFE_RATIO))) $out['status'] = 'too_many';
     return $out;
 }
+
+/* =====================================================================
+ * MAĞAZAYI SIFIRLAMA (yönetici): satıştaki bütün kitaplar satıştan kaldırılır (silinmez). Ardından yapılan
+ * "Tüm mağazayı eşitle", NadirKitap'ta stokta görünen kitapları koduyla yeniden satışa açar (nk/api.php page);
+ * sitede olmayanlar aktarılır. Kodsuz (Excel) ve NadirKitap'ta artık olmayan kitaplar satış dışında kalır.
+ * Kayıtlar silinmediği için siparişler, fotoğraflar ve kitap adresleri korunur; son sıfırlama geri alınabilir.
+ * ===================================================================== */
+$pdo->exec($is_sqlite_nk
+    ? "CREATE TABLE IF NOT EXISTS nk_store_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, store_id INTEGER, ids TEXT, n INTEGER, created_at TEXT, undone_at TEXT)"
+    : "CREATE TABLE IF NOT EXISTS nk_store_resets (id INT AUTO_INCREMENT PRIMARY KEY, store_id INT, ids MEDIUMTEXT, n INT, created_at DATETIME, undone_at DATETIME NULL, INDEX (store_id)) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+
+/** Satıştaki bütün kitapları satıştan kaldırır; dönüş: kaldırılan kitap sayısı */
+function nk_store_reset($store_id) {
+    $store_id = (int)$store_id;
+    if ($store_id <= 0) return 0;
+    $ids = array_map('intval', array_column(db_fetch_all("SELECT id FROM books WHERE store_id = ? AND is_active = 1", [$store_id]), 'id'));
+    if (!$ids) return 0;
+    global $pdo;
+    $pdo->beginTransaction();
+    try {
+        db_query("INSERT INTO nk_store_resets (store_id, ids, n, created_at) VALUES (?, ?, ?, ?)", [$store_id, implode(',', $ids), count($ids), date('Y-m-d H:i:s')]);
+        foreach (array_chunk($ids, 500) as $part) {
+            db_query("UPDATE books SET is_active = 0, updated_at = ? WHERE store_id = ? AND id IN (" . implode(',', $part) . ")", [gmdate('Y-m-d H:i:s'), $store_id]);
+        }
+        // Yarım kalan tam eşitleme sürdürülemesin: sıfırlamadan önce okunan sayfalar yeniden gönderilmez, o kitaplar
+        // kapalı kalırdı. "Kaldığı yerden devam" sunucuda oturumu bulamaz ve "Tüm mağazayı eşitle" ile baştan başlanır.
+        db_query("DELETE FROM nk_runs WHERE store_id = ? AND finished_at IS NULL", [$store_id]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    $msg = count($ids) . ' kitap satıştan kaldırıldı (mağaza sıfırlandı); "Tüm mağazayı eşitle" NadirKitap\'taki kitapları yeniden satışa açar.';
+    db_query("UPDATE stores SET last_sync_at = ?, last_sync_result = ? WHERE id = ?", [date('Y-m-d H:i:s'), $msg, $store_id]);
+    log_action('Mağaza Sıfırlandı', 'Stores', $store_id, $msg);
+    return count($ids);
+}
+
+/** Geri alınabilecek son sıfırlama (yoksa null) */
+function nk_store_reset_last($store_id) {
+    return db_fetch("SELECT id, n, created_at FROM nk_store_resets WHERE store_id = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1", [(int)$store_id]) ?: null;
+}
+
+/** Son sıfırlamayı geri alır: o an kaldırılan ve hâlâ satış dışında olan kitaplar satışa açılır; dönüş: açılan sayı */
+function nk_store_reset_undo($store_id) {
+    $store_id = (int)$store_id;
+    $last = db_fetch("SELECT id, ids FROM nk_store_resets WHERE store_id = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1", [$store_id]);
+    if (!$last) return 0;
+    $ids = array_values(array_filter(array_map('intval', explode(',', (string)$last['ids']))));
+    $n = 0;
+    foreach (array_chunk($ids, 500) as $part) {
+        $st = db_query("UPDATE books SET is_active = 1, updated_at = ? WHERE store_id = ? AND is_active = 0 AND stock > 0 AND id IN (" . implode(',', $part) . ")", [gmdate('Y-m-d H:i:s'), $store_id]);
+        $n += $st ? $st->rowCount() : 0;
+    }
+    db_query("UPDATE nk_store_resets SET undone_at = ? WHERE id = ?", [date('Y-m-d H:i:s'), (int)$last['id']]);
+    log_action('Mağaza Sıfırlama Geri Alındı', 'Stores', $store_id, "{$n} kitap yeniden satışa açıldı.");
+    return $n;
+}
