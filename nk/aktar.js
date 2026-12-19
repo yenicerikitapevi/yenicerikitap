@@ -93,7 +93,14 @@
     return h + ' saat' + (r ? ' ' + r + ' dakika' : '');
   }
   function lsGet(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* yer yoksa devam */ } }
+  var lsWarned = false;
+  function lsSet(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) {
+      // Yer yoksa devam edilir; ama durdurulursa son kaydedilen yerden sürdürüleceği söylenir
+      if (!lsWarned) { lsWarned = true; try { log('Uyarı: ilerleme tarayıcıya kaydedilemedi (yer yok). Sekmeyi kapatmayın; durdurulursa daha önceki bir noktadan sürdürülür.'); } catch (e2) { /* yok say */ } }
+      return false;
+    }
+  }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* yok say */ } }
   function progKey() { return 'ync_full_' + (store && store.nkCode ? store.nkCode : 'x'); }
 
@@ -655,6 +662,7 @@
       stats.saved += +j.saved || 0;
       var noPhoto = 0;
       (j.results || []).forEach(function (r) {
+        if (r && r.code) { stats.done = stats.done || {}; stats.done[String(r.code)] = 1; }
         if (r && !r.ok) { stats.failed++; stats.failStreak = (stats.failStreak || 0) + 1; log('Kod ' + r.code + ' aktarılamadı: ' + (r.error || 'bilinmeyen hata')); return; }
         stats.failStreak = 0;
         if (r && r.photoError && !(+r.photos > 0)) {
@@ -913,7 +921,7 @@
       var rows = parseList(res.doc, res.url);
       var totalPages = listTotalPages(res.doc, rows.length);
       if (!rows.length) { say('Kitaplarım sayfasında kitap bulunamadı.', 'info'); progress(1, 'Bitti'); return; }
-      var est = totalPages * avgDelay();
+      var est = totalPages * (avgDelay() + 2000); // bekleme + NadirKitap ve site yanıtı
       if (!confirm('Tüm mağaza eşitlenecek: ' + totalPages + ' sayfa. Sayfaların taranması yaklaşık ' + fmtMin(est) +
         ' sürer; siteye yeni eklenecek kitaplar tarama bittikten sonra aktarılır (kitap başına birkaç saniye).\n\nBu sırada bu sekmeyi kapatmayın, başka sayfaya geçmeyin; bilgisayar uyku moduna girmesin. İstediğiniz zaman "Durdur" deyip sonra kaldığınız yerden devam edebilirsiniz.\n\nBaşlansın mı?')) {
         say('Eşitleme başlatılmadı.', 'info');
@@ -949,7 +957,9 @@
         unknown.forEach(function (c) {
           if (inQ[c]) return;
           inQ[c] = 1; added++;
-          st.queue.push({ code: c, miss: miss[c] ? 1 : 0, row: rowMap[c] || null });
+          var r0 = rowMap[c];
+          // Yalnızca aktarımın kullandığı alanlar saklanır (tarayıcı belleği sınırlı; binlerce kitap sığsın)
+          st.queue.push({ code: c, miss: miss[c] ? 1 : 0, row: r0 ? { code: c, image: r0.image || '', url: r0.url || '' } : null });
         });
         if (added) log('Sayfa ' + page + ': ' + added + ' yeni/eksik kitap aktarım sırasına alındı (tarama bitince aktarılacak).');
       } else if (j.updated) {
@@ -969,13 +979,14 @@
         if (!(e instanceof Fail) || (e.kind !== 'net' && e.kind !== 'server') || recoveries >= 3) throw e;
         recoveries++;
         first = null;
-        log('Sayfa ' + page + ' yarım kaldı (' + e.message.slice(0, 80) + '). 2 dakika sonra kaldığı yerden sürdürülecek (' + recoveries + '/3).');
-        progress((page - 1) / st.totalPages, 'Bağlantı sorunu; 2 dakika sonra sayfa ' + page + '\'den sürdürülecek…');
-        await sleep(120000);
+        var waitTxt = e.empty ? '30 saniye' : '2 dakika';
+        log('Sayfa ' + page + ' yarım kaldı (' + e.message.slice(0, 80) + '). ' + waitTxt + ' sonra kaldığı yerden sürdürülecek (' + recoveries + '/3).');
+        progress((page - 1) / st.totalPages, (e.empty ? 'Boş sayfa' : 'Bağlantı sorunu') + '; ' + waitTxt + ' sonra sayfa ' + page + '\'den sürdürülecek…');
+        await sleep(e.empty ? 30000 : 120000);
       }
     }
     async function fullPage(page) {
-      progress((page - 1) / st.totalPages, 'Sayfa ' + page + ' / ' + st.totalPages + ' · aktarılan ' + (st.saved + stats.saved) + ' kitap');
+      progress((page - 1) / st.totalPages, 'Tarama (1/2): sayfa ' + page + ' / ' + st.totalPages + ' · aktarılacak ' + ((st.queue || []).length) + ' kitap');
       var pr, r2 = null;
       if (first) { pr = first; first = null; }
       else {
@@ -1027,7 +1038,9 @@
             lsSet(key, st);
             return;
           } else {
-            throw new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi. Yeniden denenecek.', 'server');
+            var ef = new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi. Yeniden denenecek.', 'server');
+            ef.empty = true; // bağlantı kesintisi değil: kısa bekleyip yeniden denenir
+            throw ef;
           }
         } else {
           log('Sayfa ' + page + ' boş; liste sona erdi.');
@@ -1095,29 +1108,43 @@
       var done0 = qTotal - st.queue.length;
       try {
         await importBooks(chunk.map(function (q) { return q.code; }), rowMap, st.runId, stats, missMap, function (i) {
-          progress((done0 + i) / Math.max(1, qTotal), 'Kitap aktarımı: ' + (done0 + i + 1) + ' / ' + qTotal + ' · aktarılan ' + ((st.saved || 0) + stats.saved) + ' kitap');
+          progress((done0 + i) / Math.max(1, qTotal), 'Aktarım (2/2): kitap ' + (done0 + i + 1) + ' / ' + qTotal + ' · aktarılan ' + ((st.saved || 0) + stats.saved) + ' kitap');
         });
         recov = 0;
       } catch (e) {
-        if (!(e instanceof Fail) || (e.kind !== 'net' && e.kind !== 'server') || recov >= 3) { st.saved = (st.saved || 0) + stats.saved; stats.saved = 0; lsSet(key, st); throw e; }
+        // Gruptan sunucuya ulaşmış kitaplar sıradan çıkarılır: yeniden okunmaz, iki kez sayılmaz
+        var dn = stats.done || {};
+        st.queue = st.queue.filter(function (q) { return !dn[q.code]; });
+        stats.done = {};
+        st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;
+        lsSet(key, st);
+        if (!(e instanceof Fail) || (e.kind !== 'net' && e.kind !== 'server') || recov >= 3) throw e;
         recov++;
         log('Kitap aktarımı yarım kaldı (' + e.message.slice(0, 80) + '). 2 dakika sonra sürdürülecek (' + recov + '/3).');
         await sleep(120000);
         continue;
       }
       st.queue = st.queue.slice(chunk.length);
+      stats.done = {};
       st.saved = (st.saved || 0) + stats.saved; stats.saved = 0;
       st.noPhoto = (st.noPhoto || 0) + (stats.noPhoto || 0); stats.noPhoto = 0;
       if (stats.photoError) st.photoError = stats.photoError;
       lsSet(key, st);
     }
+    var fin2 = st.finished, after = '';
+    if (+st.queueTotal > 0) {
+      // Aktarımdan sonra kodsuz kitaplar artık değerlendirilebilir (tarama sırasında sitede olmayan kitaplar bekletiyordu)
+      try {
+        var sm = await api({ op: 'summary' });
+        if (sm && sm.complete && +sm.uncoded > 0) after = ' NadirKitap kodu olmayan ve NadirKitap\'ta karşılığı bulunmayan ' + sm.uncoded + ' kitap "Satılanları Düşür" bölümünde ayrı listelendi; kaldırılacakları seçebilirsiniz.';
+      } catch (e) { /* özet alınamazsa ana mesaj yeter */ }
+    }
     lsDel(key);
     progress(1, 'Bitti');
-    var fin2 = st.finished;
     // Sunucu mesajı adayları zaten anlatıyorsa aday sayısı yinelenmez
     var extra = fin2.candidates > 0 && fin2.message.indexOf(fin2.candidates + ' kitap') < 0 ? ' NadirKitap\'ta artık görünmeyen ' + fin2.candidates + ' kitap Satıcı Paneli\'nde onayınızı bekliyor.' : '';
     say((fin2.message || ('Eşitleme bitti: ' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı.')) + extra +
-      ' (' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı, ' + (st.updated || 0) + ' güncellendi.)' + photoNote({ noPhoto: st.noPhoto, photoError: st.photoError }), 'ok');
+      ' (' + st.total + ' kitap denetlendi, ' + (st.saved || 0) + ' kitap aktarıldı, ' + (st.updated || 0) + ' güncellendi.)' + photoNote({ noPhoto: st.noPhoto, photoError: st.photoError }) + after, 'ok');
   }
 
   /* ---------- Çalıştırıcı ---------- */
@@ -1156,7 +1183,7 @@
     if (running) return;
     var p = lsGet(progKey());
     if (p && p.runId && p.page >= 1) {
-      if (!confirm('Yarım kalmış bir eşitleme var (sayfa ' + p.page + ' / ' + p.totalPages + '). Baştan başlamak için yarım kalan silinsin mi?\n\n"İptal" derseniz hiçbir şey değişmez; "Kaldığı yerden devam et" düğmesini kullanabilirsiniz.')) return;
+      if (!confirm('Yarım kalmış bir eşitleme var (' + (p.finished ? 'tarama bitti, ' + (p.queue || []).length + ' kitap aktarılmayı bekliyor' : 'sayfa ' + p.page + ' / ' + p.totalPages) + '). Baştan başlamak için yarım kalan silinsin mi?\n\n"İptal" derseniz hiçbir şey değişmez; "Kaldığı yerden devam et" düğmesini kullanabilirsiniz.')) return;
       lsDel(progKey());
     }
     start('Tüm mağazayı eşitle', function () { return runFull(false); });

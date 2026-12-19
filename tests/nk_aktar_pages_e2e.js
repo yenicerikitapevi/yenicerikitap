@@ -83,6 +83,7 @@ async function run(sc) {
       server.totals.push(b.totalPages);
       return ok({ updated: 0, unknown: [], missing: [] }); // bütün kitaplar sitede: aktarım yok
     }
+    if (b.op === 'summary') return ok({ complete: true, candidates: 0, uncoded: 3 });
     if (b.op === 'run_finish') { server.finished = b; return ok({ message: 'Tam eşitleme bitti.', candidates: 0 }); }
     return route.fulfill({ status: 400, headers: CORS, body: '{}' });
   });
@@ -153,7 +154,7 @@ async function run(sc) {
     'tailstripped: eksik yanıtlı boş sayfa liste sonuna katılmadı, kapsam eksik kaldı');
 
   r = await run('importq');
-  check(r.server.runStarts === 0 && !r.server.finished && !r.server.listCalls.length && (r.server.editCalls || []).join() === '711111,722222' && /Devam bitti\./.test(r.text),
+  check(r.server.runStarts === 0 && !r.server.finished && !r.server.listCalls.length && (r.server.editCalls || []).join() === '711111,722222' && /Devam bitti\./.test(r.text) && /3 kitap "Satılanları Düşür" bölümünde ayrı listelendi/.test(r.text),
     'importq: tarama bitmiş eşitlemede yalnızca sıradaki 2 kitap okundu (3 gün sonra bile), yeni tarama başlamadı');
 
   r = await run('stale');

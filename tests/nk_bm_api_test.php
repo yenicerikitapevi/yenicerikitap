@@ -149,6 +149,8 @@ try {
     api(['op' => 'page', 'mode' => 'full', 'runId' => $run, 'page' => 2, 'totalPages' => 2, 'rows' => $rows(array_merge(range(810026, 810039), [810040, 810041]))], $token);
     $r = api(['op' => 'run_finish', 'runId' => $run, 'total' => 30, 'error' => ''], $token);
     check($r['json']['complete'] === true && $r['json']['candidates'] === 2, 'run_finish tam: 2 aday (810010, 810011)');
+    $r = api(['op' => 'summary'], $token);
+    check($r['json']['ok'] && $r['json']['complete'] === true && $r['json']['candidates'] === 2 && $r['json']['uncoded'] === 0, 'summary: tam tarama özeti (2 aday, kodsuz yok)');
     $u = nk_seen_candidates($sid);
     check(!empty($u['complete']) && array_column($u['candidates'], 'nadirkitap_code') === ['810010', '810011'], 'tam tarama: adaylar onay bekliyor');
     check((int)$book('810010')['is_active'] === 1, 'tam tarama: adaylar otomatik düşürülmedi');
