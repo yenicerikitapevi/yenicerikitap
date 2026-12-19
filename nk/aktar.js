@@ -893,8 +893,13 @@
     var first = null;
     // Uzun süre önce başlamış yarım eşitleme de sürdürülür (aktarılan kitaplar kaybolmaz). Satılanların belirlenmesi
     // için sunucu bütün sayfaların 12 saat içinde görülmesini ister; o koşul tutmazsa sunucu hiçbir kitabı düşürmez.
-    if (st && st.started && Date.now() - st.started > 11 * 3600000) {
-      log('Bu eşitleme ' + fmtMin(Date.now() - st.started) + ' önce başladı; kitap aktarımı sürer. Satılanların belirlenmesi için sonra bir kez daha "Tüm mağazayı eşitle" gerekebilir.');
+    // Sunucu satılanları ancak bütün sayfalar 12 saat içinde görüldüyse belirler: daha eski yarım eşitleme sürdürülürse
+    // hiçbir zaman "tamam" olamaz (Kuş Ene: 90/194). Böylesi baştan başlatılır; aktarılmış kitaplar sitede kalır,
+    // yeniden okunan sayfalarda yalnızca fiyat/stok denetlenir.
+    if (st && (!st.started || Date.now() - st.started > 11 * 3600000)) {
+      log('Yarım kalan eşitleme ' + (st.started ? fmtMin(Date.now() - st.started) + ' önce' : 'uzun süre önce') + ' başlamış; satılanların belirlenebilmesi için baştan başlatılıyor (aktarılmış kitaplar sitede kalır).');
+      lsDel(key);
+      st = null;
     }
     if (!st) {
       // NadirKitap Kitaplarım yalnızca newest / name_asc / price_asc / rating_desc sıralamalarını sunar ("en eski" yok):
@@ -986,6 +991,12 @@
         var known = listedCount(r2 ? r2.doc : alt.doc) || +st.listed || 0;
         var per = +st.perPage || (page > 1 && +st.total > 0 ? Math.round(+st.total / (page - 1)) : 0); // eski sürümün kaydında sayfa boyu yok
         var shortOfCount = known > 0 && per > 0 && (page - 1) * per < known - per;
+        // Liste p. sayfadan önce bitmiş sayılabilir mi: okunan ürün menüdeki sayıdan en çok iki sayfa eksik
+        // (menü sayısı listede görünmeyen birkaç ürünü de sayabiliyor; ortadaki geçici boş sayfa bu sınırı geçmez)
+        // Menü sayısı ya da sayfa boyu bilinmiyorsa hiçbir boş sayfa liste sonuna katılmaz (kapalı kalır).
+        var nearCount = function (p) { return known > 0 && per > 0 && (p - 1) * per >= known - 2 * per && +st.total >= known - 2 * per; };
+        // Boşluk gerçek bir boş liste sayfası mı: oturum açık, liste formu ve menü sayısı var (kısıtlanmış/eksik yanıt değil)
+        var realEmpty = function (res) { return !!(res && res.doc && res.doc.querySelector('form[name="kitaplistem"]') && listedCount(res.doc) > 0); };
         if (altRows.length || shortOfCount) {
           st.emptyFails = st.emptyFails || {};
           st.emptyFails[page] = (+st.emptyFails[page] || 0) + 1;
@@ -993,16 +1004,33 @@
           log('Sayfa ' + page + ' boş geldi ama ' + (altRows.length ? (altSort === 'name_asc' ? 'ada göre' : 'en yeni') + ' sıralamada ' + altRows.length + ' ürün var'
             : 'mağazada ' + known + ' ürün görünüyor, şimdiye kadar yaklaşık ' + ((page - 1) * per) + ' okundu') + ' (deneme ' + st.emptyFails[page] + '). Tanı: ' + (r2 ? pageDiag(r2) : '-'));
           if (st.emptyFails[page] >= 4) {
-            // Sürekli boş gelen sayfa atlanır: kapsam eksik kalır (sunucu hiçbir kitabı satılmış saymaz), aktarım sürer
-            log('Sayfa ' + page + ' okunamadığı için atlandı; bu eşitlemede satılan kitaplar belirlenmeyecek. Günlüğün ekran görüntüsünü yöneticiye gönderin.');
+            // Sürekli boş gelen sayfa atlanır: kapsam eksik kalır (sunucu hiçbir kitabı satılmış saymaz), aktarım sürer.
+            // İki sıralamada da boşsa not edilir: ardından gelen sayfa da boşsa liste aslında burada bitmiştir (aşağıda).
+            log('Sayfa ' + page + ' okunamadığı için atlandı; ' + (altRows.length ? 'bu eşitlemede satılan kitaplar belirlenmeyecek. Günlüğün ekran görüntüsünü yöneticiye gönderin.' : 'sonraki sayfa da boşsa liste burada bitmiş sayılır.'));
             st.skipped = (st.skipped || []).concat([page]);
+            if (!altRows.length && realEmpty(alt) && (!r2 || realEmpty(r2))) st.bothEmpty = (st.bothEmpty || []).concat([page]);
             st.page = page + 1;
             lsSet(key, st);
+            // Sayfa seçicisinin gösterdiği son sayfaydı: sonraki sayfa da okunur; o da boşsa liste burada bitmiş sayılır (aşağıda)
+            if (page >= st.totalPages && (st.bothEmpty || []).indexOf(page) >= 0 && nearCount(page)) st.totalPages = page + 1;
+            lsSet(key, st);
             return;
+          } else {
+            throw new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi. Yeniden denenecek.', 'server');
           }
-          throw new Fail('NadirKitap ' + page + '. sayfayı boş gönderdi. Yeniden denenecek.', 'server');
+        } else {
+          log('Sayfa ' + page + ' boş; liste sona erdi.');
         }
-        log('Sayfa ' + page + ' boş; liste sona erdi.');
+        // Hemen önceki sayfalar da iki sıralamada boş geldiği için atlandıysa liste onlardan önce bitmiştir: menüdeki
+        // "Listelediğim Ürünler" sayısı listede görünmeyen ürünleri de sayabiliyor (Kuş Ene: menü 4858, son sayfa 193).
+        var endAt = page;
+        var both = (st.bothEmpty || []).map(Number);
+        while (endAt > 2 && both.indexOf(endAt - 1) >= 0 && nearCount(endAt - 1)) endAt--;
+        if (endAt < page) {
+          log('Sayfa ' + endAt + (endAt < page - 1 ? '–' + (page - 1) : '') + ' iki sıralamada da boştu ve ardından liste bitti: son sayfa ' + (endAt - 1) + '.');
+          st.skipped = (st.skipped || []).filter(function (x) { return +x < endAt; });
+          page = endAt;
+        }
         if (page > 1) {
           // Gerçek son sayfa sunucuya bildirilir (kapsam hesabı NadirKitap'ın fazla gösterdiği toplamla eksik kalmasın).
           // merge: sunucu o sayfanın önceden görülen kodlarını korur; yeniden okuma boş gelse de toplam güncellenir.

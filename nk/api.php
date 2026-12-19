@@ -412,7 +412,9 @@ try {
                     $seen_codes[] = (string)$sc['code'];
                 }
             }
-            $seen = nk_seen_record($run['run_id'], $store_id, 'BOOK', $page, $total_pages, $seen_codes, $store_nk);
+            // Hiç kod içermeyen sayfa "görüldü" sayılmaz: okunamayan (boş gelen) bir sayfa kapsamı tamamlatıp
+            // üzerindeki satılmamış kitapları aday yapmasın. Liste sayfasında her zaman en az bir ürün olur.
+            if ($seen_codes) $seen = nk_seen_record($run['run_id'], $store_id, 'BOOK', $page, $total_pages, $seen_codes, $store_nk);
         }
         $pdo->commit();
         nkb_out(['ok' => true, 'updated' => $updated, 'unknown' => array_values(array_unique($unknown)), 'missing' => array_values(array_unique($missing)), 'seen' => (bool)$seen]);
