@@ -102,6 +102,14 @@
     }
   }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* yok say */ } }
+  /* Düzenleme sayfası okunamayan kodlar (mağaza başına, 3 gün): sonraki eşitlemelerde yeniden sıraya alınmaz */
+  function badKey() { return 'ync_bad_' + (store && store.nkCode ? store.nkCode : 'x'); }
+  function badMap() {
+    var m = lsGet(badKey()) || {}, now = Date.now(), out = {};
+    Object.keys(m).forEach(function (c) { if (now - (+m[c] || 0) < 3 * 86400000) out[c] = m[c]; });
+    return out;
+  }
+  function markBad(code) { var m = badMap(); m[String(code)] = Date.now(); lsSet(badKey(), m); }
   function progKey() { return 'ync_full_' + (store && store.nkCode ? store.nkCode : 'x'); }
 
   /* ---------- Panel (Shadow DOM + satır içi stiller; tüm metinler textContent) ---------- */
@@ -539,10 +547,11 @@
   function parseEdit(doc, code, row) {
     var form = doc.querySelector('form[name="ekle"]') || doc;
     var kidEl = form.querySelector('[name="kid"]');
-    if (!form.querySelector('[name="ad"]')) return null;
-    if (kidEl && clean(kidEl.getAttribute('value')) && clean(kidEl.getAttribute('value')) !== String(code)) return null;
+    parseEdit.why = '';
+    if (!form.querySelector('[name="ad"]')) { parseEdit.why = 'düzenleme formu yok'; return null; }
+    if (kidEl && clean(kidEl.getAttribute('value')) && clean(kidEl.getAttribute('value')) !== String(code)) { parseEdit.why = 'başka ürünün sayfası açıldı (kod ' + clean(kidEl.getAttribute('value')).slice(0, 20) + ')'; return null; }
     var name = fieldVal(form, 'ad');
-    if (!name) return null;
+    if (!name) { parseEdit.why = 'kitap adı boş'; return null; }
 
     // Kategori: T_kat (ana ya da alt numara) ve alt_kat; adları seçme kutusundaki metinlerden
     var catId = fieldVal(form, 'alt_kat') || fieldVal(form, 'T_kat');
@@ -698,11 +707,25 @@
       if (!res && softFail.status >= 500) await nkGet(listPath('newest', 1));
       var item = res ? parseEdit(res.doc, code, row) : null;
       if (!item) {
-        stats.failed++; stats.failStreak = (stats.failStreak || 0) + 1;
-        log('Kod ' + code + ': kitap bilgileri okunamadı, atlandı.');
-        checkStreak();
+        stats.failed++;
+        stats.readStreak = (stats.readStreak || 0) + 1;
+        markBad(code);
+        var why = res ? (parseEdit.why || '?') + '; başlık "' + (res.doc && res.doc.title ? clean(res.doc.title).slice(0, 50) : '-') + '", adres ' + String(res.url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 70)
+          : 'sayfa açılmadı (HTTP ' + (softFail.status || '?') + ')';
+        log('Kod ' + code + ': kitap bilgileri okunamadı (' + why + '), atlandı.');
+        // Art arda çok kitap okunamıyorsa NadirKitap'ın genel durumu liste sayfasıyla denetlenir: liste okunuyorsa sorun
+        // bu kitaplardadır (ör. kitap düzenleme sayfası açılmayan ürünler); aktarım durmadan sürer. Okunmuyorsa durulur.
+        if (stats.readStreak >= 15) {
+          stats.readStreak = 0;
+          var hc = await nkGet(listPath('newest', 1));
+          if (!parseList(hc.doc, hc.url).length) {
+            throw new Fail('Art arda 15 kitap okunamadı ve NadirKitap Kitaplarım sayfası da okunamıyor; aktarım durduruldu. Biraz sonra "Kaldığı yerden devam et" ile sürdürün; sorun sürerse günlüğün ekran görüntüsünü yöneticiye gönderin.');
+          }
+          log('NadirKitap çalışıyor; sorun bu kitaplarda. Okunamayanlar atlanıp aktarım sürdürülüyor.');
+        }
         continue;
       }
+      stats.readStreak = 0;
       batch.push(item);
       if (batch.length >= per) {
         // Sunucu bir grubu (fotoğrafları) işlerken sonraki kitaplar NadirKitap'tan okunur: aynı anda en çok bir gönderim
@@ -953,9 +976,10 @@
         st.queue = st.queue || [];
         var inQ = {};
         st.queue.forEach(function (q) { inQ[q.code] = 1; });
-        var added = 0;
+        var added = 0, bad = badMap();
         unknown.forEach(function (c) {
           if (inQ[c]) return;
+          if (bad[c]) { st.badSkipped = (+st.badSkipped || 0) + 1; inQ[c] = 1; return; }
           inQ[c] = 1; added++;
           var r0 = rowMap[c];
           // Yalnızca aktarımın kullandığı alanlar saklanır (tarayıcı belleği sınırlı; binlerce kitap sığsın)
@@ -1097,7 +1121,8 @@
       st.finished = { message: String(fin.message || ''), candidates: +fin.candidates || 0 };
       st.queueTotal = (st.queue || []).length;
       lsSet(key, st);
-      log('Sayfa taraması bitti' + (st.queueTotal ? '; ' + st.queueTotal + ' kitap aktarılacak.' : '.'));
+      log('Sayfa taraması bitti' + (st.queueTotal ? '; ' + st.queueTotal + ' kitap aktarılacak.' : '.') +
+        (+st.badSkipped ? ' Son 3 günde bilgileri okunamayan ' + st.badSkipped + ' kitap bu kez denenmeyecek.' : ''));
       // Taramanın sonucu (satılanlar belirlendi mi) aktarım beklenmeden gösterilir
       if (st.queueTotal && fin.message) say(String(fin.message) + ' Şimdi sıradaki kitaplar aktarılıyor; satılanları bu sırada onaylayabilirsiniz.', fin.complete ? 'ok' : 'info');
     }

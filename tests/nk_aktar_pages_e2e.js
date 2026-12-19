@@ -16,6 +16,8 @@
  *                sayılmaz, kapsam eksik kalır (satılmamış kitaplar aday olmasın).
  *   importq    — sayfa taraması bitmiş, kitap aktarımı yarım kalmış (2 kitap). "Kaldığı yerden devam et": yeni tarama
  *                başlamaz, yalnızca sıradaki kitapların sayfaları okunur.
+ *   badrun     — importq gibi, ama sıradaki 20 kitabın hiçbirinin düzenleme sayfası okunamıyor. Beklenen: 15'te durmaz
+ *                (liste sayfası okunuyor, sorun kitaplarda), 20'si de denenir; okunamayanlar 3 gün için not edilir.
  *   stale      — 2 gün önce başlamış yarım eşitleme "Kaldığı yerden devam et" ile sürdürülüyor. Beklenen: yeni eşitleme
  *                (run_start) 1. sayfadan başlar; eski oturumla sürdürülseydi sunucu satılanları hiç belirleyemezdi.
  */
@@ -88,6 +90,13 @@ async function run(sc) {
     return route.fulfill({ status: 400, headers: CORS, body: '{}' });
   });
   await page.goto('https://www.nadirkitap.com/');
+  if (sc === 'badrun') {
+    await page.evaluate(() => {
+      const q = []; for (let i = 0; i < 20; i++) q.push({ code: String(730000 + i), miss: 1, row: null });
+      localStorage.setItem('ync_full_1', JSON.stringify({ runId: 'ynb_1_20200101_000000_000000', sort: 'newest', page: 4, totalPages: 3, total: 12, saved: 0,
+        updated: 0, started: Date.now(), items: 0, listed: 12, perPage: 4, finished: { message: 'Tam eşitleme bitti.', candidates: 0 }, queueTotal: 20, queue: q }));
+    });
+  }
   if (sc === 'importq') {
     await page.evaluate(() => localStorage.setItem('ync_full_1', JSON.stringify({ runId: 'ynb_1_20200101_000000_000000', sort: 'newest', page: 4,
       totalPages: 3, total: 12, saved: 0, updated: 0, started: Date.now() - 72 * 3600000, items: 0, listed: 12, perPage: 4,
@@ -102,16 +111,18 @@ async function run(sc) {
   await page.evaluate((resume) => {
     const r = document.querySelector('#ync-aktar-panel').shadowRoot;
     [...r.querySelectorAll('button')].find(b => (resume ? /Kaldığı yerden devam et/ : /Tüm mağazayı eşitle/).test(b.textContent)).click();
-  }, sc === 'stale' || sc === 'importq');
+  }, sc === 'stale' || sc === 'importq' || sc === 'badrun');
   const txt = () => page.evaluate(() => document.querySelector('#ync-aktar-panel').shadowRoot.textContent);
-  let text = '';
+  let text = '', all = '';
   for (let i = 0; i < 240; i++) {
     await page.waitForTimeout(250);
     text = await txt();
+    all += text;
     if (server.finished || /Hata:|Devam bitti\./.test(text)) break;
   }
+  const bad = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ync_bad_1') || '{}')).length);
   await browser.close();
-  return { server, text };
+  return { server, text, all, bad };
 }
 
 (async () => {
@@ -156,6 +167,11 @@ async function run(sc) {
   r = await run('importq');
   check(r.server.runStarts === 0 && !r.server.finished && !r.server.listCalls.length && (r.server.editCalls || []).join() === '711111,722222' && /Devam bitti\./.test(r.text) && /3 kitap "Satılanları Düşür" bölümünde ayrı listelendi/.test(r.text),
     'importq: tarama bitmiş eşitlemede yalnızca sıradaki 2 kitap okundu (3 gün sonra bile), yeni tarama başlamadı');
+
+  r = await run('badrun');
+  check((r.server.editCalls || []).length === 20 && r.server.listCalls.join() === 'newest:1' && !/Hata:/.test(r.all) && /sorun bu kitaplarda/.test(r.all)
+    && /düzenleme formu yok/.test(r.all) && /Devam bitti\./.test(r.text) && r.bad === 20,
+    'badrun: okunamayan 20 kitapta aktarım durmadı (liste sayfası bir kez denetlendi), nedenleri günlükte, 3 gün için not edildi');
 
   r = await run('stale');
   check(r.server.runStarts === 1 && !!r.server.pages[1] && !!r.server.finished && /baştan başlatılıyor/.test(r.text),
