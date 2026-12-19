@@ -9,6 +9,11 @@
  *   bothempty  — 2. sayfa iki sıralamada da boş ama menüye göre daha 8 ürün var. Beklenen: son sayılmaz, atlanır, sürer.
  *   realend    — menüdeki sayı satıştakilerden biraz fazla (14); 4. sayfa iki sıralamada da boş. Beklenen: hatasız biter.
  *   nomenu     — menü sayısı yok, sayfa seçicisi doğru. Beklenen: eskisi gibi biter.
+ *   tailempty  — menüdeki sayı listedekilerden bir sayfadan fazla (19); 4. sayfa iki sıralamada da boş, 4 denemede atlanır,
+ *                5. sayfa da boş. Beklenen: liste 3. sayfada bitmiş sayılır, eşitleme tamam (Kuş Ene: menü 4858, 194 boş).
+ *   tailpager  — aynısı, ama sayfa seçicisi boş sayfayı (4) son sayfa olarak gösteriyor; arkası hiç istenmiyor.
+ *   stale      — 2 gün önce başlamış yarım eşitleme "Kaldığı yerden devam et" ile sürdürülüyor. Beklenen: yeni eşitleme
+ *                (run_start) 1. sayfadan başlar; eski oturumla sürdürülseydi sunucu satılanları hiç belirleyemezdi.
  */
 'use strict';
 const { chromium } = require('playwright');
@@ -33,8 +38,8 @@ function listHtml(sc, sort, page) {
       rows += `<tr><td>${box}</td><td><h6>Kitap ${c}</h6><small>Kitap Ürün Kodu: ${c}</small><strong>Raf Kodu: R1</strong><strong>Stok: 1</strong></td><td>100 TL</td></tr>`;
     }
   }
-  const listed = sc === 'realend' ? 14 : codes.length;
-  const pager = sc === 'wrongpager' ? 50 : PAGES;
+  const listed = sc === 'realend' ? 14 : sc === 'tailempty' || sc === 'tailpager' ? 19 : codes.length;
+  const pager = sc === 'wrongpager' ? 50 : sc === 'tailempty' ? PAGES + 2 : sc === 'tailpager' ? PAGES + 1 : PAGES;
   const menu = sc === 'nomenu' ? '' : `<a href="/banaozel_kitaplarim.php">Listelediğim Ürünler (${listed})</a>`;
   return `<html><head><meta charset="utf-8"><title>Kitaplarım</title></head><body><a href="?cikis=1">Çıkış</a>` +
     `${menu}<input id="sayfaGit" max="${pager}"><div class="oneri">Ürün Kodu: 999999</div>` +
@@ -44,7 +49,7 @@ function listHtml(sc, sort, page) {
 async function run(sc) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  const server = { pages: {}, totals: [], finished: null, listCalls: [] };
+  const server = { pages: {}, totals: [], finished: null, listCalls: [], runStarts: 0 };
   await page.addInitScript(() => {
     const o = window.setTimeout.bind(window);
     window.setTimeout = (f, ms, ...a) => o(f, ms >= 1000 ? ms / 1000 : ms, ...a);
@@ -66,7 +71,7 @@ async function run(sc) {
     const b = JSON.parse(req.postData() || '{}');
     const ok = (o) => route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, ...o }) });
     if (b.op === 'hello') return ok({ store: { name: 'Deneme', nkCode: '1', bookCount: codes.length }, delayMs: [2000, 3000], booksPerRequest: 5 });
-    if (b.op === 'run_start') return ok({ runId: 'ynb_1_20260101_000000_abcdef' });
+    if (b.op === 'run_start') { server.runStarts++; return ok({ runId: 'ynb_1_20260101_000000_abcdef' }); }
     if (b.op === 'page') {
       (server.pages[b.page] = server.pages[b.page] || []).push(...b.rows.map(r => r.code));
       server.totals.push(b.totalPages);
@@ -76,12 +81,16 @@ async function run(sc) {
     return route.fulfill({ status: 400, headers: CORS, body: '{}' });
   });
   await page.goto('https://www.nadirkitap.com/');
+  if (sc === 'stale') {
+    await page.evaluate(() => localStorage.setItem('ync_full_1', JSON.stringify({ runId: 'ynb_1_20200101_000000_000000', sort: 'newest', page: 2,
+      totalPages: 3, total: 4, saved: 0, updated: 0, started: Date.now() - 48 * 3600000, items: 0, listed: 12, perPage: 4 })));
+  }
   await page.evaluate((src) => { window.__YNC = { t: 'ynk_test', b: 'https://site.test' }; (0, eval)(src); }, SRC);
   await page.waitForFunction(() => /Mağaza: Deneme/.test(document.querySelector('#ync-aktar-panel').shadowRoot.textContent));
-  await page.evaluate(() => {
+  await page.evaluate((resume) => {
     const r = document.querySelector('#ync-aktar-panel').shadowRoot;
-    [...r.querySelectorAll('button')].find(b => /Tüm mağazayı eşitle/.test(b.textContent)).click();
-  });
+    [...r.querySelectorAll('button')].find(b => (resume ? /Kaldığı yerden devam et/ : /Tüm mağazayı eşitle/).test(b.textContent)).click();
+  }, sc === 'stale');
   const txt = () => page.evaluate(() => document.querySelector('#ync-aktar-panel').shadowRoot.textContent);
   let text = '';
   for (let i = 0; i < 240; i++) {
@@ -117,6 +126,19 @@ async function run(sc) {
 
   r = await run('nomenu');
   check(!!r.server.finished && codes.every(c => Object.values(r.server.pages).flat().includes(c)), 'nomenu: menü sayısı olmadan eskisi gibi bitti');
+
+  r = await run('tailempty');
+  check(!!r.server.finished && !r.server.finished.error && last(r.server.totals) === 3 && [1, 2, 3].every(p => r.server.pages[p]) && !r.server.pages[4],
+    'tailempty: menü sayısı bir sayfadan fazla, son sayfalar boş: liste 3. sayfada bitti, kapsam tamam');
+  check(/ardından liste bitti: son sayfa 3/.test(r.text), 'tailempty: atlanan boş son sayfa günlükte açıklandı');
+
+  r = await run('tailpager');
+  check(!!r.server.finished && !r.server.finished.error && last(r.server.totals) === 3 && !r.server.pages[4] && /son sayfa 3/.test(r.text),
+    'tailpager: sayfa seçicisindeki son sayfa (4) boş ve atlandı: liste 3. sayfada bitti, kapsam tamam');
+
+  r = await run('stale');
+  check(r.server.runStarts === 1 && !!r.server.pages[1] && !!r.server.finished && /baştan başlatılıyor/.test(r.text),
+    'stale: 2 gün önceki yarım eşitleme yerine yeni eşitleme 1. sayfadan başladı ve bitti');
 
   console.log(fails ? `\n${fails} denetim kaldı` : '\nTüm denetimler geçti');
   process.exit(fails ? 1 : 0);

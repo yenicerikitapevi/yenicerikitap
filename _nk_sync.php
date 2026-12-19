@@ -522,7 +522,8 @@ function nk_seen_record($run_id, $store_id, $ptype, $page, $total_pages, array $
     if (!$run_id || !$store_id || !isset(NK_SEEN_TYPES[$ptype]) || $page < 1) return false;
     if (!db_fetch("SELECT run_id FROM nk_runs WHERE run_id = ? AND store_id = ?", [$run_id, (int)$store_id])) return false;
     $old = date('Y-m-d H:i:s', time() - 14 * 86400);
-    foreach (array_column(db_fetch_all("SELECT DISTINCT run_id FROM nk_seen_pages WHERE store_id = ? AND seen_at < ?", [(int)$store_id, $old]), 'run_id') as $r) {
+    // Eski taramalar silinir; süren taramanın kendi sayfaları (eskisi de olsa) korunur, yoksa kapsamı her gün sıfırlanırdı
+    foreach (array_column(db_fetch_all("SELECT DISTINCT run_id FROM nk_seen_pages WHERE store_id = ? AND seen_at < ? AND run_id != ?", [(int)$store_id, $old, (string)$run_id]), 'run_id') as $r) {
         db_query("DELETE FROM nk_seen_codes WHERE run_id = ?", [$r]);
         db_query("DELETE FROM nk_seen_pages WHERE run_id = ?", [$r]);
     }
