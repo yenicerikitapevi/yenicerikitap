@@ -109,7 +109,9 @@
     Object.keys(m).forEach(function (c) { if (now - (+m[c] || 0) < 3 * 86400000) out[c] = m[c]; });
     return out;
   }
-  function markBad(code) { var m = badMap(); m[String(code)] = Date.now(); lsSet(badKey(), m); }
+  function markBad(codes) { if (!codes.length) return; var m = badMap(), now = Date.now(); codes.forEach(function (c) { m[String(c)] = now; }); lsSet(badKey(), m); }
+  /* Okunamayan kodlar ancak bu çalışmada en az bir kitap okunabildiyse not edilir (genel bir sorunda hepsi işaretlenmesin) */
+  function flushBad(stats) { if (+stats.readOk > 0 && stats.badPend && stats.badPend.length) { markBad(stats.badPend); stats.badPend = []; } }
   function progKey() { return 'ync_full_' + (store && store.nkCode ? store.nkCode : 'x'); }
 
   /* ---------- Panel (Shadow DOM + satır içi stiller; tüm metinler textContent) ---------- */
@@ -548,7 +550,14 @@
     var form = doc.querySelector('form[name="ekle"]') || doc;
     var kidEl = form.querySelector('[name="kid"]');
     parseEdit.why = '';
-    if (!form.querySelector('[name="ad"]')) { parseEdit.why = 'düzenleme formu yok'; return null; }
+    if (!form.querySelector('[name="ad"]')) {
+      // Tanı: sayfadaki form alanlarının adları (dergi gibi farklı ürün sayfalarının yapısını görmek için)
+      var names = [].map.call(doc.querySelectorAll('form [name]'), function (el) { return el.getAttribute('name'); })
+        .filter(function (n, i, a) { return n && a.indexOf(n) === i; }).slice(0, 25);
+      parseEdit.why = 'düzenleme formu yok; formlar: ' + [].map.call(doc.querySelectorAll('form'), function (f) { return f.getAttribute('name') || f.id || '?'; }).slice(0, 5).join('/') +
+        '; alanlar: ' + names.join(',');
+      return null;
+    }
     if (kidEl && clean(kidEl.getAttribute('value')) && clean(kidEl.getAttribute('value')) !== String(code)) { parseEdit.why = 'başka ürünün sayfası açıldı (kod ' + clean(kidEl.getAttribute('value')).slice(0, 20) + ')'; return null; }
     var name = fieldVal(form, 'ad');
     if (!name) { parseEdit.why = 'kitap adı boş'; return null; }
@@ -709,7 +718,8 @@
       if (!item) {
         stats.failed++;
         stats.readStreak = (stats.readStreak || 0) + 1;
-        markBad(code);
+        // Geçici sunucu hatası (5xx) kitabı 3 gün dışarıda bırakmaz
+        if (res || softFail.status < 500) (stats.badPend = stats.badPend || []).push(code);
         var why = res ? (parseEdit.why || '?') + '; başlık "' + (res.doc && res.doc.title ? clean(res.doc.title).slice(0, 50) : '-') + '", adres ' + String(res.url || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 70)
           : 'sayfa açılmadı (HTTP ' + (softFail.status || '?') + ')';
         log('Kod ' + code + ': kitap bilgileri okunamadı (' + why + '), atlandı.');
@@ -718,14 +728,25 @@
         if (stats.readStreak >= 15) {
           stats.readStreak = 0;
           var hc = await nkGet(listPath('newest', 1));
-          if (!parseList(hc.doc, hc.url).length) {
+          var hcRows = parseList(hc.doc, hc.url);
+          if (!hcRows.length) hcRows = parseListLoose(hc.text || '', 0);
+          stats.hcNoOk = (stats.hcNoOk || 0) + 1;
+          if (!hcRows.length) {
+            stats.badPend = [];
             throw new Fail('Art arda 15 kitap okunamadı ve NadirKitap Kitaplarım sayfası da okunamıyor; aktarım durduruldu. Biraz sonra "Kaldığı yerden devam et" ile sürdürün; sorun sürerse günlüğün ekran görüntüsünü yöneticiye gönderin.');
+          }
+          // Liste okunuyor ama 45 kitaptır hiçbiri okunamadıysa düzenleme sayfası genel olarak değişmiş/kısıtlanmış olabilir
+          if (stats.hcNoOk >= 3) {
+            stats.badPend = [];
+            throw new Fail('Art arda ' + (15 * stats.hcNoOk) + ' kitabın bilgileri okunamadı ama Kitaplarım listesi okunuyor: NadirKitap kitap düzenleme sayfası değişmiş ya da kısıtlanmış olabilir. Aktarım durduruldu; günlüğün ekran görüntüsünü yöneticiye gönderin.');
           }
           log('NadirKitap çalışıyor; sorun bu kitaplarda. Okunamayanlar atlanıp aktarım sürdürülüyor.');
         }
         continue;
       }
-      stats.readStreak = 0;
+      stats.readStreak = 0; stats.hcNoOk = 0;
+      stats.readOk = (stats.readOk || 0) + 1;
+      flushBad(stats);
       batch.push(item);
       if (batch.length >= per) {
         // Sunucu bir grubu (fotoğrafları) işlerken sonraki kitaplar NadirKitap'tan okunur: aynı anda en çok bir gönderim
@@ -740,6 +761,7 @@
     }
     await settle();
     await flush();
+    flushBad(stats);
   }
 
   /* page yanıtındaki "missing" (sitede hiç olmayan kodlar); eski sunucu göndermezse unknown kullanılır */
@@ -979,7 +1001,7 @@
         var added = 0, bad = badMap();
         unknown.forEach(function (c) {
           if (inQ[c]) return;
-          if (bad[c]) { st.badSkipped = (+st.badSkipped || 0) + 1; inQ[c] = 1; return; }
+          if (bad[c]) { st.badSeen = st.badSeen || {}; if (!st.badSeen[c]) { st.badSeen[c] = 1; st.badSkipped = (+st.badSkipped || 0) + 1; } return; }
           inQ[c] = 1; added++;
           var r0 = rowMap[c];
           // Yalnızca aktarımın kullandığı alanlar saklanır (tarayıcı belleği sınırlı; binlerce kitap sığsın)
