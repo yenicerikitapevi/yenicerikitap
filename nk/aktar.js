@@ -1098,6 +1098,8 @@
       st.queueTotal = (st.queue || []).length;
       lsSet(key, st);
       log('Sayfa taraması bitti' + (st.queueTotal ? '; ' + st.queueTotal + ' kitap aktarılacak.' : '.'));
+      // Taramanın sonucu (satılanlar belirlendi mi) aktarım beklenmeden gösterilir
+      if (st.queueTotal && fin.message) say(String(fin.message) + ' Şimdi sıradaki kitaplar aktarılıyor; satılanları bu sırada onaylayabilirsiniz.', fin.complete ? 'ok' : 'info');
     }
     // Aktarım: kuyruk küçük gruplarla işlenir, her gruptan sonra kaydedilir ("Kaldığı yerden devam et" ile sürer)
     var qTotal = +st.queueTotal || (st.queue || []).length, recov = 0;
