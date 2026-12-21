@@ -348,13 +348,16 @@ foreach ($setting_rows as $row) {
 
                         <div class="col-md-12 pt-2">
                             <h6 class="fw-bold text-dark mb-0"><i class="bi bi-credit-card text-danger me-1"></i> PayTR Kartla Ödeme</h6>
-                            <small class="text-muted">Bilgiler PayTR Mağaza Paneli &gt; Destek &amp; Kurulum &gt; Entegrasyon Bilgileri sayfasındadır. Üçü de girildiğinde ödeme sayfasında kartla ödeme seçeneği açılır. PayTR panelindeki Bildirim URL: <code><?= e(SITE_URL) ?>/paytr_callback.php</code></small>
+                            <small class="text-muted">Bilgiler PayTR Mağaza Paneli &gt; Destek &amp; Kurulum &gt; Entegrasyon Bilgileri sayfasındadır. Anahtarları güvenli sunucu ayarlarında saklayın. Test modu müşterilere kartla ödeme açmaz. PayTR panelindeki Bildirim URL: <code><?= e(SITE_URL) ?>/paytr_callback.php</code></small>
                             <div class="mt-2">
-                                <?php if (paytr_enabled()): ?>
-                                    <span class="badge bg-success">Kartla ödeme açık<?= paytr_config()['test_mode'] === '1' ? ' (Test Modu)' : '' ?></span>
+                                <?php if (paytr_live_enabled()): ?>
+                                    <span class="badge bg-success">Canlı kartla ödeme açık</span>
+                                <?php elseif (paytr_enabled()): ?>
+                                    <span class="badge bg-warning text-dark">Test modu · Müşterilere kartla ödeme kapalı</span>
                                 <?php else: ?>
                                     <span class="badge bg-secondary">Kartla ödeme kapalı</span>
                                 <?php endif; ?>
+                                <a class="btn btn-sm btn-outline-primary ms-2" href="paytr-test.php">PayTR yönetici testi</a>
                             </div>
                         </div>
 
