@@ -23,8 +23,8 @@ $pts_member = bp_pay_on() ? bp_member() : null;
 $pts_used = 0;
 $pts_discount = 0.0;
 
-// Kartla ödeme yalnızca PayTR mağaza bilgileri girildiyse sunulur
-$card_enabled = paytr_enabled();
+// Test ödemesi müşterilere değil, yalnızca yönetim ekranına açılır.
+$card_enabled = paytr_live_enabled();
 $payment_method = $card_enabled ? 'Kredi Kartı' : 'EFT / Havale';
 
 paytr_expire_pending_orders();
@@ -34,6 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
         $form[$key] = sanitize($_POST[$key] ?? '');
     }
     $payment_method = ($card_enabled && ($_POST['payment_method'] ?? '') === 'Kredi Kartı') ? 'Kredi Kartı' : 'EFT / Havale';
+
+    if (!$card_enabled && ($_POST['payment_method'] ?? '') === 'Kredi Kartı') {
+        $errors[] = 'Kartla ödeme şu anda kapalı. Ödeme yönteminizi yeniden seçin.';
+    }
 
     if ($form['name'] === '' || $form['phone'] === '' || $form['address'] === '') {
         $errors[] = 'Lütfen ad soyad, telefon ve teslimat adresi alanlarını doldurun.';
