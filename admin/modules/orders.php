@@ -176,6 +176,7 @@ if ($orders) {
 <div class="d-flex align-items-center justify-content-between mb-4">
     <div>
         <h5 class="fw-bold text-dark mb-1">Sipariş Operasyonları & Kargo Yönetimi</h5>
+        <a class="btn btn-sm btn-outline-primary my-2" href="ptt-ortak-barkod.php">PTT Ortak Barkod</a>
         <p class="text-muted fs-7 mb-0">Müşteri siparişlerini inceleyebilir, kargo takip numarası girip durumlarını güncelleyebilirsiniz.</p>
     </div>
 </div>
