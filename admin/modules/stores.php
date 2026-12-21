@@ -198,6 +198,36 @@ if ($action === 'dedupe' && $edit_id > 0) {
         SUM(CASE WHEN nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '' THEN 1 ELSE 0 END) AS uncoded FROM books WHERE store_id = ?", [$edit_id]);
 }
 
+// Mağazayı sıfırla: satıştaki bütün kitaplar satıştan kaldırılır (silinmez); "Tüm mağazayı eşitle" NadirKitap'takileri yeniden açar
+if ($action === 'reset' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (tr_lower(trim((string)($_POST['confirm'] ?? ''))) !== 'sıfırla') {
+        set_flash('warning', 'Onay için kutuya SIFIRLA yazın.');
+        redirect('index.php?p=Stores&action=reset&id=' . $edit_id);
+    }
+    @set_time_limit(300);
+    try {
+        $n = nk_store_reset($edit_id);
+        set_flash($n > 0 ? 'success' : 'warning', $n > 0 ? "{$n} kitap satıştan kaldırıldı. Şimdi sahaf NadirKitap'ta kitapaktar düğmesinden \"Tüm mağazayı eşitle\"yi çalıştırsın: NadirKitap'ta satışta olan kitaplar yeniden açılır." : 'Satışta kitap yok.');
+    } catch (Throwable $e) {
+        set_flash('danger', 'Sıfırlama yapılamadı, hiçbir kitap değişmedi: ' . $e->getMessage());
+    }
+    redirect('index.php?p=Stores&action=reset&id=' . $edit_id);
+}
+if ($action === 'reset_undo' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $had = nk_store_reset_last($edit_id);
+    $n = nk_store_reset_undo($edit_id);
+    set_flash($had ? 'success' : 'warning', $had ? "Sıfırlama geri alındı: {$n} kitap yeniden satışa açıldı." : 'Geri alınacak sıfırlama yok.');
+    redirect('index.php?p=Stores&action=reset&id=' . $edit_id);
+}
+$reset_store = null;
+if ($action === 'reset' && $edit_id > 0) {
+    $reset_store = db_fetch("SELECT id, name FROM stores WHERE id = ?", [$edit_id]);
+    if (!$reset_store) redirect('index.php?p=Stores');
+    $reset_stats = db_fetch("SELECT COUNT(*) AS total, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
+        SUM(CASE WHEN is_active = 1 AND (nadirkitap_code IS NULL OR TRIM(nadirkitap_code) = '') THEN 1 ELSE 0 END) AS uncoded FROM books WHERE store_id = ?", [$edit_id]);
+    $reset_last = nk_store_reset_last($edit_id);
+}
+
 // Kitapların Efendisi'nin kendi kitaplarını bu dükkâna taşı (önizleme + onay) / son taşımayı geri al
 if ($action === 'transfer' && $edit_id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (tr_lower(trim((string)($_POST['confirm'] ?? ''))) !== 'taşı') {
@@ -346,6 +376,39 @@ if ($pw_notice_stores): ?>
     </div>
 <?php endif; ?>
 
+<?php if ($action === 'reset' && $reset_store): ?>
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white border-bottom p-4">
+            <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-arrow-counterclockwise text-danger me-2"></i>"<?= e($reset_store['name']) ?>" mağazasını sıfırla</h5>
+        </div>
+        <div class="card-body p-4">
+            <div class="d-flex flex-wrap gap-2 mb-3 fs-7">
+                <span class="badge bg-light text-dark border">Satışta: <?= (int)$reset_stats['active'] ?></span>
+                <span class="badge bg-light text-dark border">Satıştakilerden NadirKitap kodu olmayan: <?= (int)$reset_stats['uncoded'] ?></span>
+                <span class="badge bg-light text-dark border">Toplam kayıt: <?= (int)$reset_stats['total'] ?></span>
+            </div>
+            <ul class="mb-3">
+                <li>Mağazanın satıştaki <b><?= (int)$reset_stats['active'] ?></b> kitabı <b>satıştan kaldırılır</b>. Kayıtlar silinmez: siparişler, fotoğraflar ve kitap adresleri korunur.</li>
+                <li>Ardından sahaf NadirKitap'ta kitapaktar düğmesinden <b>"Tüm mağazayı eşitle"</b>yi çalıştırır. NadirKitap'ta satışta görünen her kitap koduyla <b>yeniden satışa açılır</b> (kitap sayfası yeniden okunmaz, hızlıdır); sitede hiç olmayanlar aktarılır.</li>
+                <li>NadirKitap kodu olmayan (Excel'den yüklenmiş) ve NadirKitap'ta artık olmayan kitaplar satış dışında kalır. Böylece sitedeki sayı NadirKitap'la eşitlenir.</li>
+                <li>Eşitleme bitene kadar mağazanın kitapları sitede görünmez.</li>
+                <li>Yanlışlık olursa son sıfırlama bu sayfadan <b>geri alınabilir</b>.</li>
+            </ul>
+            <form method="POST" action="index.php?p=Stores&action=reset&id=<?= (int)$reset_store['id'] ?>" onsubmit="if (!confirm('<?= (int)$reset_stats['active'] ?> kitap satıştan kaldırılacak. Emin misiniz?')) return false; var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Sıfırlanıyor...';">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input type="text" name="confirm" class="form-control" style="max-width: 220px;" placeholder="Onay için SIFIRLA yazın" autocomplete="off">
+                    <button type="submit" class="btn btn-danger fw-bold" <?= (int)$reset_stats['active'] > 0 ? '' : 'disabled' ?>><i class="bi bi-arrow-counterclockwise me-1"></i>Mağazayı Sıfırla</button>
+                </div>
+            </form>
+            <?php if ($reset_last): ?>
+                <form method="POST" action="index.php?p=Stores&action=reset_undo&id=<?= (int)$reset_store['id'] ?>" class="mt-3" onsubmit="return confirm('Son sıfırlama geri alınsın mı? O an satıştan kaldırılan kitaplardan stoğu olanlar yeniden satışa açılır.');">
+                    <span class="fs-7 text-muted me-2">Son sıfırlama: <?= e($reset_last['created_at']) ?>, <?= (int)$reset_last['n'] ?> kitap.</span>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-return-left me-1"></i>Geri al</button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+<?php endif; ?>
 <?php if ($action === 'dedupe' && $dedupe !== null): ?>
     <?php
     $dd_title = $dedupe_store['name'] . ': mükerrer kitaplar';
@@ -630,6 +693,9 @@ if ($pw_notice_stores): ?>
                                         </a>
                                         <a href="index.php?p=Stores&action=dedupe&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-secondary me-1" title="Mükerrer kitapları bul ve birleştir">
                                             <i class="bi bi-files"></i>
+                                        </a>
+                                        <a href="index.php?p=Stores&action=reset&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-danger me-1" title="Mağazayı sıfırla: kitapları satıştan kaldır, NadirKitap eşitlemesiyle yeniden aç">
+                                            <i class="bi bi-arrow-counterclockwise"></i>
                                         </a>
                                         <a href="index.php?p=Stores&action=edit&id=<?= $s['id'] ?>" class="btn btn-sm btn-outline-primary me-1" title="Düzenle / Şifre Değiştir">
                                             <i class="bi bi-pencil-fill"></i>
