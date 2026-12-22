@@ -163,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['quick_stock_update'])
                 <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
                     <i class="bi bi-clock-history text-danger"></i> Son Siparişler
                 </h5>
-                <a href="index.php?p=Orders" class="btn btn-link btn-sm text-danger text-decoration-none fw-bold">Tümünü Gör</a>
+                <a href="index.php?p=Orders&status=all" class="btn btn-link btn-sm text-danger text-decoration-none fw-bold">Tümünü Gör</a>
             </div>
             <div class="card-body px-4">
                 <?php if (empty($latest_orders)): ?>

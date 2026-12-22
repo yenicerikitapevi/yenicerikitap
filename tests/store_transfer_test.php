@@ -127,9 +127,9 @@ try {
     [$ok] = so_ship($old_order, $yen, 'ptt', 'SAHTE1');
     check(!$ok && db_fetch("SELECT tracking_number FROM orders WHERE id = ?", [$old_order])['tracking_number'] === null, 'dükkân eski siparişe kargo bilgisi giremez');
     check(label_data($old_order, null) !== null && label_data($old_order, $yen) === null, 'eski siparişin etiketi Kitapların Efendisi adına');
-    $r = req($a, '/admin/index.php?p=Orders&store=house');
+    $r = req($a, '/admin/index.php?p=Orders&status=all&store=house');
     check(str_contains($r['body'], 'KE-ESKI-1'), 'yönetimde "Kitapların Efendisi" sipariş filtresinde duruyor');
-    $r = req($a, '/admin/index.php?p=Orders&store=' . $yen);
+    $r = req($a, '/admin/index.php?p=Orders&status=all&store=' . $yen);
     check(!str_contains($r['body'], 'KE-ESKI-1'), 'dükkân filtresinde görünmüyor');
 
     // Yönetici taşınan kitabın fiyatını değiştirebilir (sahaf kilidi ana dükkâna uygulanmaz)
