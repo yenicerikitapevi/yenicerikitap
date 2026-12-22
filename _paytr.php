@@ -35,6 +35,10 @@ function paytr_enabled() {
     return $cfg['merchant_id'] !== '' && $cfg['merchant_key'] !== '' && $cfg['merchant_salt'] !== '';
 }
 
+function paytr_live_enabled() {
+    return paytr_enabled() && paytr_config()['test_mode'] === '0';
+}
+
 /**
  * PayTR merchant_oid yalnızca harf ve rakam kabul eder: YNC-20261017-AB12CD -> YNC20261017AB12CD
  */
@@ -67,7 +71,9 @@ function paytr_get_token($order) {
     $no_installment  = '0';
     $max_installment = '0';
     $currency        = 'TL';
-    $test_mode       = $cfg['test_mode'];
+    $isolated_test   = preg_match('/^KETEST[A-F0-9]{24}$/D', $merchant_oid) === 1;
+    $test_mode       = $isolated_test ? '1' : $cfg['test_mode'];
+    if ($isolated_test) $no_installment = '1';
 
     $basket = [];
     foreach ($order['basket'] as $line) {
@@ -93,8 +99,8 @@ function paytr_get_token($order) {
         'user_name'         => $order['user_name'],
         'user_address'      => $order['user_address'],
         'user_phone'        => $order['user_phone'],
-        'merchant_ok_url'   => SITE_URL . '/checkout.php?odeme=basarili',
-        'merchant_fail_url' => SITE_URL . '/checkout.php?odeme=basarisiz',
+        'merchant_ok_url'   => SITE_URL . ($isolated_test ? '/admin/paytr-test.php' : '/checkout.php?odeme=basarili'),
+        'merchant_fail_url' => SITE_URL . ($isolated_test ? '/admin/paytr-test.php' : '/checkout.php?odeme=basarisiz'),
         'timeout_limit'     => (string)PAYTR_TIMEOUT_MINUTES,
         'currency'          => $currency,
         'test_mode'         => $test_mode,
@@ -130,8 +136,12 @@ function paytr_get_token($order) {
 function paytr_verify_callback($post) {
     $cfg = paytr_config();
     foreach (['merchant_oid', 'status', 'total_amount', 'hash'] as $field) {
-        if (!isset($post[$field])) return false;
+        if (!is_string($post[$field] ?? null)) return false;
     }
+    if (!preg_match('/^[A-Za-z0-9]{1,64}$/D', $post['merchant_oid'])
+        || !in_array($post['status'], ['success', 'failed'], true)
+        || !preg_match('/^[0-9]{1,12}$/D', $post['total_amount'])
+        || strlen($post['hash']) !== 44) return false;
     $hash = base64_encode(hash_hmac('sha256', $post['merchant_oid'] . $cfg['merchant_salt'] . $post['status'] . $post['total_amount'], $cfg['merchant_key'], true));
     return hash_equals($hash, (string)$post['hash']);
 }

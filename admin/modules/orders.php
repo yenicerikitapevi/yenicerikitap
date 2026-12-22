@@ -178,6 +178,7 @@ if ($orders) {
 <div class="d-flex align-items-center justify-content-between mb-4">
     <div>
         <h5 class="fw-bold text-dark mb-1">Sipariş Operasyonları & Kargo Yönetimi</h5>
+        <a class="btn btn-sm btn-outline-primary my-2" href="ptt-ortak-barkod.php">PTT Gönderi Hazırlığı</a>
         <p class="text-muted fs-7 mb-0">Müşteri siparişlerini inceleyebilir, kargo takip numarası girip durumlarını güncelleyebilirsiniz.</p>
     </div>
 </div>
@@ -394,6 +395,9 @@ if ($orders) {
                                                                     <span class="text-warning-emphasis">henüz kargolamadı</span><?= $sh['notified_at'] ? ' · e-postayla bildirildi ' . date('d.m.Y H:i', strtotime($sh['notified_at'])) : '' ?>
                                                                 <?php endif; ?>
                                                                 · <a href="etiket.php?id=<?= (int)$o['id'] ?>&amp;store=<?= (int)$sh['store_id'] ?>" target="_blank">etiket</a>
+                                                                <?php if (!$sh['shipped_at'] && in_array($o['status'], ['Hazırlanıyor', 'Kargolandı'], true)): ?>
+                                                                    · <a href="ptt-ortak-barkod.php?order=<?= (int)$o['id'] ?>&amp;store=<?= (int)$sh['store_id'] ?>">PTT gönderi önizlemesi</a>
+                                                                <?php endif ?>
                                                             </div>
                                                         <?php endforeach; ?>
                                                     </div>

@@ -9,6 +9,7 @@
  * Yanıt olarak sadece "OK" dönülmelidir, aksi hâlde PayTR bildirimi tekrar gönderir.
  */
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/_paytr_admin_test.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -16,11 +17,30 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 if (!paytr_enabled() || !paytr_verify_callback($_POST)) {
-    error_log('[PayTR] Bildirim doğrulanamadı: ' . ($_POST['merchant_oid'] ?? '-'));
-    die('PAYTR notification failed: bad hash');
+    error_log('[PayTR] Bildirim doğrulanamadı');
+    http_response_code(400);
+    die('PAYTR notification failed');
 }
 
 $merchant_oid = $_POST['merchant_oid'];
+if (strncmp($merchant_oid, 'KETEST', 6) === 0) {
+    if (($_POST['test_mode'] ?? '') !== '1' || !paytr_admin_test_oid($merchant_oid)) {
+        http_response_code(409);
+        exit('TEST MODE MISMATCH');
+    }
+    if (!paytr_admin_test_result($pdo, $merchant_oid, $_POST['status'], $_POST['total_amount'])) {
+        http_response_code(409);
+        exit('TEST RECORD MISMATCH');
+    }
+    header('Content-Type: text/plain');
+    exit('OK');
+}
+if (($_POST['test_mode'] ?? '0') !== '0') {
+    // Compatibility with any old test sessions: never apply to a storefront order.
+    error_log('[PayTR] Eski test bildirimi gerçek siparişe uygulanmadı.');
+    header('Content-Type: text/plain');
+    exit('OK');
+}
 $order = db_fetch("SELECT * FROM orders WHERE REPLACE(order_number, '-', '') = ? AND payment_method = 'Kredi Kartı'", [$merchant_oid]);
 
 if (!$order) {
@@ -29,7 +49,13 @@ if (!$order) {
     exit;
 }
 
-global $pdo;
+if ($_POST['status'] === 'success'
+    && (int)$_POST['total_amount'] < (int)round((float)$order['total_amount'] * 100)) {
+    error_log('[PayTR] Doğrulanan ödeme tutarı sipariş tutarının altında.');
+    http_response_code(409);
+    exit('PAYMENT AMOUNT MISMATCH');
+}
+
 $pdo->beginTransaction();
 
 if ($_POST['status'] === 'success') {
