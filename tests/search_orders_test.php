@@ -131,17 +131,20 @@ try {
     $a = [];
     req($a, '/admin/login.php', ['email' => 'admin@yeniceri.com', 'password' => 'yonetici-sifre']);
     $r = req($a, '/admin/index.php?p=Orders');
+    check(preg_match('/class="nav-link active[^"]*"[^>]*href="index\.php\?p=Orders&status=%C3%96deme\+Bekliyor/', $r['body']) === 1
+        && strpos($r['body'], 'href="index.php?p=Orders&status=all"') !== false, 'siparişler ilk açılışta "Ödeme Bekliyor" sekmesinde; "Tüm Siparişler" status=all');
+    $r = req($a, '/admin/index.php?p=Orders&status=all');
     check($r['code'] === 200 && strpos($r['body'], 'YNC-TEST-KARMA') !== false, 'siparişler listesi açıldı');
     $row = function ($html, $no) { $i = strpos($html, $no); return $i === false ? '' : substr($html, $i, 1800); };
     $k = $row($r['body'], 'YNC-TEST-KARMA');
     check(strpos($k, 'KUŞ ENE SAHAF') !== false && strpos($k, 'Kitapların Efendisi') !== false, 'karma sipariş: iki dükkân rozeti');
     check(strpos($row($r['body'], 'YNC-TEST-UMAY'), 'Umay Sahaf') !== false, 'sahaf siparişi: dükkân rozeti');
-    $r = req($a, '/admin/index.php?p=Orders&store=' . $s_kus);
+    $r = req($a, '/admin/index.php?p=Orders&status=all&store=' . $s_kus);
     check(strpos($r['body'], 'YNC-TEST-KARMA') !== false && strpos($r['body'], 'YNC-TEST-UMAY') === false && strpos($r['body'], 'YNC-TEST-EV') === false, 'süzgeç: yalnızca Kuş Ene siparişleri');
     check(strpos($r['body'], '&amp;store=' . $s_kus) !== false || strpos($r['body'], '&store=' . $s_kus) !== false, 'süzgeç: durum sekmeleri dükkânı koruyor');
-    $r = req($a, '/admin/index.php?p=Orders&store=house');
+    $r = req($a, '/admin/index.php?p=Orders&status=all&store=house');
     check(strpos($r['body'], 'YNC-TEST-EV') !== false && strpos($r['body'], 'YNC-TEST-KARMA') !== false && strpos($r['body'], 'YNC-TEST-UMAY') === false, 'süzgeç: Kitapların Efendisi siparişleri');
-    $r = req($a, '/admin/index.php?p=Orders&store=abc');
+    $r = req($a, '/admin/index.php?p=Orders&status=all&store=abc');
     check(strpos($r['body'], 'YNC-TEST-UMAY') !== false, 'süzgeç: geçersiz değer yok sayıldı');
 } finally {
     proc_terminate($srv);

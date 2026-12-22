@@ -107,7 +107,7 @@ try {
 
     $a = [];
     req($a, '/admin/login.php', ['email' => 'admin@yeniceri.com', 'password' => 'yonetici-sifre']);
-    $r = req($a, '/admin/index.php?p=Orders');
+    $r = req($a, '/admin/index.php?p=Orders&status=all');
     check($r['code'] === 200, 'siparişler sayfası açıldı');
     check(strpos($r['body'], '3 kargolanmış sipariş') !== false, 'sayfada otomatik tamamlanan sipariş sayısı gösterildi');
     check($st($o_old) === 'Tamamlandı', 'tek paketli, 12 gün önce kargolanan sipariş Tamamlandı (varsayılan 10 gün)');
@@ -126,13 +126,13 @@ try {
     $r = req($a, '/admin/index.php?p=Orders&status=' . rawurlencode('Hazırlanıyor'), ['update_order_status' => 1, 'order_id' => $o_admin, 'status' => 'Kargolandı', 'shipping_carrier' => 'ptt', 'tracking_number' => 'KP777', 'tracking_url' => 'KP777']);
     check($r['code'] === 302 && strpos($r['loc'], 'status=') !== false, 'yönetici güncellemesi listeye geri yönlendirdi');
     check($st($o_admin) === 'Kargolandı' && db_fetch("SELECT tracking_number FROM orders WHERE id = ?", [$o_admin])['tracking_number'] === 'KP777', 'yönetici durumu ve takip numarasını değiştirdi');
-    $r = req($a, '/admin/index.php?p=Orders');
+    $r = req($a, '/admin/index.php?p=Orders&status=all');
     check(strpos($r['body'], 'https:// ile başlamadığı') !== false, 'geçersiz takip bağlantısı uyarısı gösterildi');
     req($a, '/admin/index.php?p=Orders', ['update_order_status' => 1, 'order_id' => $o_admin, 'status' => 'Teslim', 'tracking_number' => 'KP777']);
-    $r = req($a, '/admin/index.php?p=Orders');
+    $r = req($a, '/admin/index.php?p=Orders&status=all');
     check($st($o_admin) === 'Kargolandı' && strpos($r['body'], 'Geçersiz sipariş durumu') !== false, 'geçersiz durum: değişmedi, hata gösterildi');
     req($a, '/admin/index.php?p=Orders', ['update_order_status' => 1, 'order_id' => 999999, 'status' => 'Tamamlandı']);
-    $r = req($a, '/admin/index.php?p=Orders');
+    $r = req($a, '/admin/index.php?p=Orders&status=all');
     check(strpos($r['body'], 'Sipariş bulunamadı') !== false, 'olmayan sipariş: hata gösterildi');
     req($a, '/admin/index.php?p=Orders', ['update_order_status' => 1, 'order_id' => $o_admin, 'status' => 'Tamamlandı', 'tracking_number' => 'KP777']);
     check($st($o_admin) === 'Tamamlandı', 'yönetici Tamamlandı yaptı');

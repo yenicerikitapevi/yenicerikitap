@@ -110,7 +110,9 @@ try {
     error_log('[Yeniceri] Otomatik tamamlama: ' . $e->getMessage());
 }
 
-$status_filter = sanitize($_GET['status'] ?? '');
+// Sayfa ilk açıldığında "Ödeme Bekliyor" sekmesi gösterilir; "Tüm Siparişler" sekmesi status=all ile açılır
+$status_filter = isset($_GET['status']) ? sanitize((string)$_GET['status']) : 'Ödeme Bekliyor';
+if ($status_filter === 'all') $status_filter = '';
 $where = "1=1";
 $params = [];
 
@@ -186,7 +188,7 @@ if ($orders) {
 <?php endif; ?>
 <ul class="nav nav-pills mb-4 bg-white p-2 rounded-4 shadow-sm border">
     <li class="nav-item">
-        <a class="nav-link <?= empty($status_filter) ? 'active bg-danger text-white' : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders<?= $store_q ?>">Tüm Siparişler <span class="badge bg-light text-dark ms-1"><?= array_sum($status_counts) - (int)($status_counts['İptal'] ?? 0) ?></span></a>
+        <a class="nav-link <?= empty($status_filter) ? 'active bg-danger text-white' : 'text-secondary' ?> fw-semibold" href="index.php?p=Orders&status=all<?= $store_q ?>">Tüm Siparişler <span class="badge bg-light text-dark ms-1"><?= array_sum($status_counts) - (int)($status_counts['İptal'] ?? 0) ?></span></a>
     </li>
     <?php foreach ($order_statuses as $st => $st_class): ?>
         <li class="nav-item">
@@ -197,7 +199,7 @@ if ($orders) {
 
 <form method="GET" action="index.php" class="d-flex align-items-center gap-2 mb-3 flex-wrap">
     <input type="hidden" name="p" value="Orders">
-    <?php if ($status_filter !== ''): ?><input type="hidden" name="status" value="<?= e($status_filter) ?>"><?php endif; ?>
+    <input type="hidden" name="status" value="<?= e($status_filter !== '' ? $status_filter : 'all') ?>">
     <label for="ordStore" class="fw-semibold fs-7 text-secondary mb-0"><i class="bi bi-shop me-1"></i>Dükkân:</label>
     <select id="ordStore" name="store" class="form-select form-select-sm" style="max-width: 260px;" onchange="this.form.submit()">
         <option value="">Tümü</option>
