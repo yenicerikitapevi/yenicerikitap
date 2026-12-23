@@ -241,6 +241,15 @@ try {
     // --- Sipariş: döküm kaydedilir, hakediş satıcının kendi paket ücreti ---
     $c = [];
     $cart = [['id' => $bs, 'qty' => 2], ['id' => $bh, 'qty' => 1], ['id' => $bb, 'qty' => 1]];
+    // Havale/EFT varsayılan kapalı (kart da kapalı): sipariş oluşmaz, formdan EFT gelse de
+    $before = (int)db_fetch("SELECT COUNT(*) c FROM orders")['c'];
+    $stock_before = (int)db_fetch("SELECT stock FROM books WHERE id = ?", [$bs])['stock'];
+    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
+        'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode($cart)]);
+    check((int)db_fetch("SELECT COUNT(*) c FROM orders")['c'] === $before && (int)db_fetch("SELECT stock FROM books WHERE id = ?", [$bs])['stock'] === $stock_before
+        && str_contains($r['body'], 'çevrimiçi sipariş alınamıyor') && !str_contains($r['body'], 'id="pmEft"'), 'Havale/EFT kapalıyken havale siparişi oluşmadı, stok düşmedi');
+    set_setting('eft_enabled', '1');
+    $c = [];
     $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
         'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode($cart)]);
     $o = db_fetch("SELECT * FROM orders ORDER BY id DESC LIMIT 1");
@@ -284,6 +293,24 @@ try {
     check(strpos($r['body'], 'Sahaf: Site Sahaf') !== false, 'Yönetim kampanya listesinde satıcı kampanyasının sahibi görünüyor');
     $r = req($a, '/admin/index.php?p=Stores&action=edit&id=' . $buyer);
     check(strpos($r['body'], 'name="ship_mode"') !== false && preg_match('/value="buyer" selected/', $r['body']), 'Yönetim dükkân formunda kargo ayarı');
+    $r = req($a, '/admin/index.php?p=Settings');
+    check(str_contains($r['body'], 'name="eft_enabled"') && str_contains($r['body'], 'id="eftEnabled" checked'), 'Ayarlarda Havale/EFT anahtarı (açık)');
+
+    // --- Kart canlıyken Havale/EFT kapalı: yalnızca kart; formdan EFT gelse de sipariş kartla açılır ---
+    set_setting('eft_enabled', '0');
+    foreach (['payment_merchant_id' => '1', 'payment_api_key' => 'k', 'payment_merchant_salt' => 's', 'paytr_test_mode' => '0'] as $k => $v) set_setting($k, $v);
+    $c = [];
+    $r = req($c, '/checkout.php');
+    check(str_contains($r['body'], 'name="payment_method" value="Kredi Kartı"') && !str_contains($r['body'], 'id="pmEft"') && !str_contains($r['body'], 'Havale / EFT</span>'), 'Ödeme sayfasında yalnızca kartla ödeme; Havale/EFT seçeneği ve rozeti yok');
+    db_query("UPDATE books SET stock = 5 WHERE id IN (?, ?, ?)", [$bs, $bh, $bb]);
+    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
+        'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode([['id' => $bh, 'qty' => 1]])]);
+    $o = db_fetch("SELECT payment_method FROM orders ORDER BY id DESC LIMIT 1");
+    check($o && $o['payment_method'] === 'Kredi Kartı', 'Formdan EFT gönderilse de sipariş kartla ödemeye yönlendi');
+    $r = req($c, '/legal.php?p=mesafeli-satis');
+    check(!str_contains($r['body'], 'Havale/EFT yoluyla'), 'Sözleşmede Havale/EFT ödeme yolu yazmıyor');
+    $r = req($a, '/admin/index.php?p=Settings');
+    check(str_contains($r['body'], 'id="eftEnabled" ') && !str_contains($r['body'], 'id="eftEnabled" checked'), 'Ayarlarda Havale/EFT anahtarı kapalı');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');

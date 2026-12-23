@@ -35,6 +35,13 @@ function paytr_enabled() {
     return $cfg['merchant_id'] !== '' && $cfg['merchant_key'] !== '' && $cfg['merchant_salt'] !== '';
 }
 
+/**
+ * Havale/EFT ile ödeme: Site Ayarları'ndan açılır (varsayılan kapalı; ödenmeden stok tutan siparişleri önlemek için)
+ */
+function eft_enabled() {
+    return setting('eft_enabled', '0') === '1';
+}
+
 function paytr_live_enabled() {
     return paytr_enabled() && paytr_config()['test_mode'] === '0';
 }

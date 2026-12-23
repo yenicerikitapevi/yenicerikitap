@@ -110,9 +110,9 @@ try {
     $r = req($j, '/index.php');
     check(!str_contains($r['body'], 'saf PHP'), 'alt bilgide "saf PHP e-ticaret" yazısı yok');
     check(!str_contains($r['body'], 'Eşleşen kategori yok.</div>'), '"Eşleşen kategori yok" metni sayfada hazır durmuyor');
-    check(str_contains($r['body'], 'Havale / EFT') && str_contains($r['body'], '256-bit SSL'), 'ödeme rozetleri anasayfada');
+    check(!str_contains($r['body'], 'Havale / EFT') && str_contains($r['body'], '256-bit SSL'), 'ödeme rozetleri anasayfada (Havale/EFT kapalıyken rozeti yok)');
     $r = req($j, '/blog.php');
-    check(str_contains($r['body'], 'Havale / EFT') && !str_contains($r['body'], 'saf PHP'), 'ödeme rozetleri ortak alt bilgide (blog)');
+    check(str_contains($r['body'], '256-bit SSL') && !str_contains($r['body'], 'saf PHP'), 'ödeme rozetleri ortak alt bilgide (blog)');
     $r = req($j, '/magaza.php');
     check(substr_count($r['body'], 'href="satici/kayit.php"') >= 2, 'sahaflar sayfasında başvuru bağlantıları');
 

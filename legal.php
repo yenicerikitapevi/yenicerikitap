@@ -33,6 +33,8 @@ $tax_number  = setting('company_tax_number');
 $mersis      = setting('company_mersis');
 $website     = SITE_URL;
 $card_enabled = paytr_enabled();
+$eft_on      = eft_enabled();
+$card_only   = $card_enabled && !$eft_on; // Havale/EFT kapalı: yalnızca kartla ödeme
 $free_limit  = format_price(setting('shipping_free_limit', '350'));
 // Kargo ücreti ödeme sayfasındaki kargo seçeneklerinden (Site Ayarları → Kargo Seçenekleri): "₺100,00 (PTT Kargo)"
 $flat_cost   = implode(' ya da ', array_map(fn($o) => format_price($o['price']) . ' (' . $o['name'] . ')', array_values(shipping_options())));
@@ -110,10 +112,14 @@ track_view('legal');
                     <p><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir. Bu tutarın altındaki siparişlerde <?= e($flat_cost) ?> kargo ücreti uygulanır ve sipariş özetinde ayrıca gösterilir. Farklı satıcılardan (sahaflardan) alınan kitaplar ayrı paketlerle gönderilir; kargo ücreti her paket için o satıcının kargo koşuluna göre (ücretsiz kargo, tutar sınırı ya da kargo ücretinin Alıcı'ca ödenmesi) ayrı hesaplanır ve sipariş özetinde gösterilir.</p>
 
                     <h2>4. Ödeme Şekli</h2>
+                    <?php if ($card_only): ?>
+                    <p>Ödeme, kredi kartı / banka kartı ile yapılır. Kartlı ödemeler, lisanslı ödeme kuruluşu PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş. altyapısı üzerinden alınır; kart bilgileri Satıcı tarafından görülmez ve saklanmaz.</p>
+                    <?php else: ?>
                     <?php if ($card_enabled): ?>
                     <p>Ödeme, kredi kartı / banka kartı ile veya Havale/EFT yoluyla yapılabilir. Kartlı ödemeler, lisanslı ödeme kuruluşu PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş. altyapısı üzerinden alınır; kart bilgileri Satıcı tarafından görülmez ve saklanmaz.</p>
                     <?php endif; ?>
                     <p><?= $card_enabled ? 'Havale/EFT seçilmesi hâlinde ödeme' : 'Ödeme' ?>, sipariş onayından sonra gösterilen banka hesabına Havale/EFT yoluyla yapılır. Havale açıklamasına sipariş numarasının yazılması gerekir. Ödemesi 3 iş günü içinde yapılmayan siparişler Satıcı tarafından iptal edilebilir.</p>
+                    <?php endif; ?>
 
                     <h2>5. Teslimat</h2>
                     <p>Ürünler, ödemenin Satıcı hesabına geçmesinin ardından kargo firması aracılığıyla Alıcı'nın sipariş sırasında belirttiği teslimat adresine gönderilir. Ürünler genellikle ödeme onayından sonra 1-3 iş günü içinde kargoya verilir; teslimat süresi her halükarda yasal azami süre olan 30 günü geçemez.</p>
@@ -138,7 +144,9 @@ track_view('legal');
                     <h2>Madde 3 – Sözleşme Konusu Ürün, Fiyat ve Ödeme</h2>
                     <p>3.1. Ürünlerin cinsi, adedi, KDV dahil satış fiyatı ve kargo ücreti sipariş özetinde ve sipariş sonrasında Alıcı'ya gösterilen sipariş bilgilerinde yer alır. Sipariş özeti bu sözleşmenin ayrılmaz parçasıdır.</p>
                     <p>3.2. <?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde <?= e($flat_cost) ?> kargo ücreti Alıcı tarafından ödenir. Farklı satıcılardan (sahaflardan) alınan kitaplar ayrı paketlerle gönderilir; kargo ücreti her paket için o satıcının kargo koşuluna göre (ücretsiz kargo, tutar sınırı ya da kargo ücretinin Alıcı'ca ödenmesi) ayrı hesaplanır ve sipariş özetinde gösterilir.</p>
-                    <?php if ($card_enabled): ?>
+                    <?php if ($card_only): ?>
+                    <p>3.3. Ödeme, kredi kartı / banka kartı (PayTR ödeme altyapısı) ile yapılır. Sipariş, ödemenin onaylanmasıyla işleme alınır.</p>
+                    <?php elseif ($card_enabled): ?>
                     <p>3.3. Ödeme, kredi kartı / banka kartı (PayTR ödeme altyapısı) ile veya Havale/EFT yoluyla yapılır. Kartlı ödemede sipariş, ödemenin onaylanmasıyla işleme alınır. Havale/EFT ile verilen sipariş, ödemenin Satıcı'nın banka hesabına geçmesiyle işleme alınır; ödemesi 3 iş günü içinde yapılmayan siparişleri Satıcı iptal edebilir.</p>
                     <?php else: ?>
                     <p>3.3. Ödeme Havale/EFT yoluyla yapılır. Sipariş, ödemenin Satıcı'nın banka hesabına geçmesiyle işleme alınır. Ödemesi 3 iş günü içinde yapılmayan siparişleri Satıcı iptal edebilir.</p>
@@ -175,7 +183,7 @@ track_view('legal');
 <?php elseif ($p === 'teslimat-iade'): ?>
                     <h2>Teslimat</h2>
                     <ul>
-                        <li>Siparişler, <?= $card_enabled ? 'kartla ödemenin onaylanmasının veya ' : '' ?>Havale/EFT ödemesinin hesabımıza geçmesinin ardından genellikle <strong>1-3 iş günü</strong> içinde kargoya verilir.</li>
+                        <li>Siparişler, <?= $card_only ? 'kartla ödemenin onaylanmasının' : ($card_enabled ? 'kartla ödemenin onaylanmasının veya ' : '') . 'Havale/EFT ödemesinin hesabımıza geçmesinin' ?> ardından genellikle <strong>1-3 iş günü</strong> içinde kargoya verilir.</li>
                         <li>Teslimat süresi yasal azami süre olan 30 günü geçmez.</li>
                         <li><?= $free_limit ?> ve üzeri siparişlerde kargo ücretsizdir; altındaki siparişlerde kargo ücreti: <?= e($flat_cost) ?>. Sahaf kitapları her sahafın kendi paketiyle ve kendi kargo koşuluyla gönderilir; ücret ödeme sayfasında paket paket gösterilir.</li>
                         <li>Gönderiler <?= e(implode(', ', array_column(shipping_options(), 'name'))) ?> ile yapılır; kargo firmasını ödeme sayfasında seçersiniz.</li>
@@ -184,14 +192,14 @@ track_view('legal');
                     </ul>
 
                     <h2>Sipariş İptali</h2>
-                    <p>Kargoya verilmemiş siparişlerinizi <?= e($phone) ?> numaralı telefondan veya <?= e($email) ?> adresinden bize ulaşarak iptal edebilirsiniz. Ödemesi yapılmış siparişlerin bedeli en geç 14 gün içinde <?= $card_enabled ? 'kartla ödemelerde ödeme yapılan karta, Havale/EFT ödemelerinde ' : '' ?>bildirdiğiniz banka hesabına iade edilir.</p>
+                    <p>Kargoya verilmemiş siparişlerinizi <?= e($phone) ?> numaralı telefondan veya <?= e($email) ?> adresinden bize ulaşarak iptal edebilirsiniz. Ödemesi yapılmış siparişlerin bedeli en geç 14 gün içinde <?= $card_only ? 'ödeme yapılan karta' : ($card_enabled ? 'kartla ödemelerde ödeme yapılan karta, Havale/EFT ödemelerinde ' : '') . 'bildirdiğiniz banka hesabına' ?> iade edilir.</p>
 
                     <h2>Cayma Hakkı ve İade</h2>
                     <ul>
                         <li>Ürünü teslim aldığınız tarihten itibaren <strong>14 gün</strong> içinde hiçbir gerekçe göstermeden iade edebilirsiniz.</li>
                         <li>İade talebinizi telefon, e-posta veya <a href="contact.php">iletişim formu</a> ile sipariş numaranızı belirterek bildirmeniz yeterlidir.</li>
                         <li>Ürünü, bildiriminizden itibaren 10 gün içinde faturası/sipariş özeti ile birlikte mağaza adresimize (<?= e($address) ?>) gönderin. İade için size bildirdiğimiz anlaşmalı kargo firması ile yapılan gönderimlerde kargo ücreti tarafımıza aittir.</li>
-                        <li>İade edilen ürün bize ulaştıktan sonra, cayma bildiriminizin bize ulaştığı tarihten itibaren en geç 14 gün içinde ödemeniz <?= $card_enabled ? 'kartla ödemelerde ödeme yaptığınız karta, Havale/EFT ödemelerinde ' : '' ?>bildirdiğiniz IBAN'a iade edilir.</li>
+                        <li>İade edilen ürün bize ulaştıktan sonra, cayma bildiriminizin bize ulaştığı tarihten itibaren en geç 14 gün içinde ödemeniz <?= $card_only ? 'ödeme yaptığınız karta' : ($card_enabled ? 'kartla ödemelerde ödeme yaptığınız karta, Havale/EFT ödemelerinde ' : '') . 'bildirdiğiniz IBAN\'a' ?> iade edilir.</li>
                         <li>Ürünün olağan kullanımı dışında kullanılmış, yıpranmış veya zarar görmüş olması hâlinde oluşan değer kaybından alıcı sorumludur.</li>
                         <li>Yönetmelikte sayılan istisnalar (ör. ambalajı açılmış dijital içerikli ürünler, süreli yayınlar) için cayma hakkı kullanılamaz.</li>
                     </ul>

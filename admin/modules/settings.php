@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'company_legal_name', 'company_tax_office', 'company_tax_number', 'company_mersis',
         'payment_merchant_id', 'payment_api_key', 'payment_merchant_salt', 'paytr_test_mode',
         'nk_store_code', 'nk_api_key', 'nk_app_download_url', 'nk_hourly_limit', 'nk_request_interval_ms', 'store_import_hourly_limit',
-        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email', 'order_autocomplete_days'
+        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email', 'order_autocomplete_days', 'eft_enabled'
     ];
     // Gizli anahtarlar sayfada gösterilmez; alan boş bırakılırsa kayıtlı değer korunur
     $secret_keys = ['payment_api_key', 'payment_merchant_salt', 'smtp_pass'];
@@ -35,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
             }
             if ($key === 'paytr_test_mode') {
                 $val = ($val === '0') ? '0' : '1';
+            }
+            if ($key === 'eft_enabled') {
+                $val = ($val === '1') ? '1' : '0';
             }
             if ($key === 'domain_redirect') {
                 $val = ($val === '1') ? '1' : '0';
@@ -329,6 +332,18 @@ foreach ($setting_rows as $row) {
                         <div class="col-md-12 pt-2">
                             <h6 class="fw-bold text-dark mb-0"><i class="bi bi-bank text-danger me-1"></i> Havale / EFT Bilgileri</h6>
                             <small class="text-muted">Sipariş veren müşteriye bu bilgiler gösterilir.</small>
+                        </div>
+
+                        <div class="col-12">
+                            <input type="hidden" name="eft_enabled" value="0">
+                            <div class="form-check form-switch border rounded-3 bg-light p-3 ps-5">
+                                <input class="form-check-input" type="checkbox" name="eft_enabled" value="1" id="eftEnabled" <?= ($s['eft_enabled'] ?? '0') === '1' ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold fs-7" for="eftEnabled">Müşteriler Havale / EFT ile ödeyebilsin</label>
+                                <div class="text-muted fs-8">Kapalıyken ödeme sayfasında yalnızca kartla ödeme (PayTR) görünür; ödenmeden kitabı tutan havale siparişleri oluşmaz. Önceden verilmiş havale siparişleri etkilenmez.</div>
+                                <?php if (($s['eft_enabled'] ?? '0') !== '1' && !paytr_live_enabled()): ?>
+                                    <div class="alert alert-danger fs-7 mt-2 mb-0"><b>Dikkat:</b> PayTR canlı kartla ödeme kapalı ve Havale / EFT de kapalı: müşteriler şu anda sipariş veremez.</div>
+                                <?php endif; ?>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
