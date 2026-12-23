@@ -310,12 +310,12 @@ if ($tab === 'dukkan') {
                             <div class="col-lg-7">
                                 <?php foreach ($sitems as $it): ?>
                                     <div class="d-flex gap-2 align-items-center py-1 border-bottom fs-7">
-                                        <?php if (!empty($it['cover_image'])): $cu = cover_url($it['cover_image']); ?><img src="<?= e(preg_match('#^https?://#i', $cu) ? $cu : '../' . $cu) ?>" alt="" style="width:36px;height:50px;object-fit:cover" class="rounded border" loading="lazy"><?php endif; ?>
+                                        <?php if (!empty($it['cover_image'])): $cu = cover_url($it['cover_image']); $cu = preg_match('#^https?://#i', $cu) ? $cu : '../' . $cu; ?><img src="<?= e($cu) ?>" alt="<?= e($it['title'] ?? '') ?>" style="width:36px;height:50px;object-fit:cover;cursor:zoom-in" class="rounded border sp-zoom" loading="lazy" title="Büyütmek için tıklayın"><?php endif; ?>
                                         <div class="flex-grow-1">
                                             <div class="fw-semibold"><?= e($it['title'] ?: 'Kitap #' . $it['book_id']) ?> <span class="text-muted">× <?= (int)$it['quantity'] ?></span></div>
                                             <div class="fs-8 text-muted">
-                                                <?= trim((string)$it['shelf_code']) !== '' ? '<span class="badge bg-warning-subtle text-warning-emphasis border">Raf: ' . e($it['shelf_code']) . '</span> ' : '' ?>
-                                                <?= !empty($it['isbn']) ? 'ISBN ' . e($it['isbn']) . ' ' : '' ?><?= !empty($it['nadirkitap_code']) ? '· NK ' . e($it['nadirkitap_code']) : '' ?>
+                                                <?= trim((string)$it['shelf_code']) !== '' ? '<span class="badge bg-warning-subtle text-warning-emphasis border">Raf: ' . e($it['shelf_code']) . '</span> ' : '<span class="badge bg-light text-secondary border" title="Bu kitabın raf kodu sitede kayıtlı değil">Raf kodu yok</span> ' ?>
+                                                <?= !empty($it['isbn']) ? 'ISBN ' . e($it['isbn']) . ' ' : '' ?><?= preg_match('/^\d+$/', (string)($it['nadirkitap_code'] ?? '')) ? '· <a href="https://www.nadirkitap.com/banaozel_kitapekle.php?islem=kitapekleme&amp;kid=' . e($it['nadirkitap_code']) . '" target="_blank" rel="noopener" class="text-muted" title="NadirKitap\'taki kaydını aç (raf kodu orada)">NK ' . e($it['nadirkitap_code']) . ' <i class="bi bi-box-arrow-up-right"></i></a>' : (!empty($it['nadirkitap_code']) ? '· NK ' . e($it['nadirkitap_code']) : '') ?>
                                             </div>
                                         </div>
                                         <div class="fw-semibold text-nowrap"><?= format_price($it['total']) ?></div>
@@ -745,7 +745,7 @@ if ($tab === 'dukkan') {
                                         <td class="ps-3"><input type="checkbox" class="form-check-input bk-row" name="ids[]" value="<?= (int)$b['id'] ?>"></td>
                                         <td>
                                             <div class="d-flex align-items-center gap-2">
-                                                <img src="../<?= e(cover_url($b['cover_image'] ?? '')) ?>" alt="" width="34" height="50" style="width: 34px; height: 50px; object-fit: cover;" class="rounded border bg-white" loading="lazy">
+                                                <?php $bcu = cover_url($b['cover_image'] ?? ''); $bcu = preg_match('#^https?://#i', $bcu) ? $bcu : '../' . $bcu; ?><img src="<?= e($bcu) ?>" alt="<?= e($b['title']) ?>" width="34" height="50" style="width: 34px; height: 50px; object-fit: cover; cursor: zoom-in;" class="rounded border bg-white sp-zoom" loading="lazy" title="Büyütmek için tıklayın">
                                                 <div>
                                                     <div class="fw-semibold"><?= e($b['title']) ?></div>
                                                     <div class="text-muted fs-8"><?= e($b['author_name']) ?><?= $b['isbn'] ? ' • ISBN ' . e($b['isbn']) : '' ?><?= $b['nadirkitap_code'] ? ' • NK #' . e($b['nadirkitap_code']) : '' ?></div>
@@ -792,5 +792,33 @@ if ($tab === 'dukkan') {
         <?php endif; ?>
     </main>
 <script src="../assets/js/stock-edit.js?v=1" defer></script>
+<script>
+// Kitap fotoğrafına tıklayınca büyük gösterilir; arka plana, X'e ya da Esc'e basınca kapanır
+(function () {
+    var ov = null;
+    function close() { if (ov) { ov.remove(); ov = null; } }
+    document.addEventListener('click', function (e) {
+        var img = e.target.closest ? e.target.closest('img.sp-zoom') : null;
+        if (!img) return;
+        e.preventDefault();
+        close();
+        ov = document.createElement('div');
+        ov.className = 'sp-zoom-ov';
+        ov.setAttribute('role', 'dialog');
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+        var big = document.createElement('img');
+        big.src = img.currentSrc || img.src;
+        big.alt = img.alt || '';
+        big.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff';
+        var x = document.createElement('button');
+        x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Kapat');
+        x.style.cssText = 'position:absolute;top:8px;right:14px;font-size:36px;line-height:1;color:#fff;background:none;border:0';
+        ov.appendChild(big); ov.appendChild(x);
+        ov.addEventListener('click', close);
+        document.body.appendChild(ov);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+})();
+</script>
 </body>
 </html>
