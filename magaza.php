@@ -196,9 +196,15 @@ track_view('store', null, $store['id'] ?? null);
                 <div class="row align-items-center g-3">
                     <div class="col-md-8">
                         <div class="d-flex align-items-center gap-3">
+                            <?php if (($m_logo = store_logo_url($store['logo'] ?? '')) !== ''): ?>
+                                <div class="bg-white rounded-4 d-flex align-items-center justify-content-center shadow flex-shrink-0" style="width: 84px; height: 84px; overflow: hidden;">
+                                    <img src="<?= e($m_logo) ?>" alt="<?= e($store['name']) ?> logosu" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                                </div>
+                            <?php else: ?>
                             <div class="bg-danger text-white rounded-4 d-flex align-items-center justify-content-center shadow" style="width: 68px; height: 68px; font-size: 2rem;">
                                 <i class="bi bi-shop"></i>
                             </div>
+                            <?php endif; ?>
                             <div>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="badge bg-danger text-white rounded-pill px-3 py-1">Onaylı Alt Dükkan</span>
@@ -389,9 +395,15 @@ track_view('store', null, $store['id'] ?? null);
                         <div class="card border-0 shadow-sm rounded-4 h-100 p-4 d-flex flex-column justify-content-between">
                             <div>
                                 <div class="d-flex align-items-center gap-3 mb-3">
+                                    <?php if (($st_logo = store_logo_url($st['logo'] ?? '')) !== ''): ?>
+                                    <div class="bg-white border rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 52px; height: 52px; overflow: hidden;">
+                                        <img src="<?= e($st_logo) ?>" alt="<?= e($st['name']) ?> logosu" style="max-width: 100%; max-height: 100%; object-fit: contain;" loading="lazy">
+                                    </div>
+                                    <?php else: ?>
                                     <div class="bg-danger bg-opacity-10 text-danger rounded-3 d-flex align-items-center justify-content-center" style="width: 52px; height: 52px; font-size: 1.5rem;">
                                         <i class="bi bi-shop"></i>
                                     </div>
+                                    <?php endif; ?>
                                     <div>
                                         <h5 class="fw-bold text-dark mb-0"><?= e($st['name']) ?></h5>
                                         <?php if (!empty($st['city'])): ?>
