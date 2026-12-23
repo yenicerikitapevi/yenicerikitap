@@ -14,6 +14,7 @@ putenv('UPLOAD_DIR=' . $root . '/up');
 $_SERVER['HTTP_HOST'] = '127.0.0.1';
 define('NK_NO_SESSION', true);
 require __DIR__ . '/../config.php';
+require_once __DIR__ . '/../_tr_iller.php';
 
 $fails = 0;
 function check($ok, string $msg): void {
@@ -244,16 +245,27 @@ try {
     // Havale/EFT varsayılan kapalı (kart da kapalı): sipariş oluşmaz, formdan EFT gelse de
     $before = (int)db_fetch("SELECT COUNT(*) c FROM orders")['c'];
     $stock_before = (int)db_fetch("SELECT stock FROM books WHERE id = ?", [$bs])['stock'];
-    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
+    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'district' => 'Etimesgut', 'city' => 'Ankara', 'accept_terms' => '1',
         'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode($cart)]);
     check((int)db_fetch("SELECT COUNT(*) c FROM orders")['c'] === $before && (int)db_fetch("SELECT stock FROM books WHERE id = ?", [$bs])['stock'] === $stock_before
         && str_contains($r['body'], 'çevrimiçi sipariş alınamıyor') && !str_contains($r['body'], 'id="pmEft"'), 'Havale/EFT kapalıyken havale siparişi oluşmadı, stok düşmedi');
     set_setting('eft_enabled', '1');
     $c = [];
-    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
+    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'district' => 'Etimesgut', 'city' => 'Ankara', 'accept_terms' => '1',
         'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode($cart)]);
     $o = db_fetch("SELECT * FROM orders ORDER BY id DESC LIMIT 1");
     check($o && abs($o['shipping_amount'] - 80) < 0.01, 'Sipariş kargo toplamı: 0 (kampanya) + 40 (ana) + 40 (alıcı öder) = 80');
+    check($o && $o['shipping_address'] === "Test adres\nEtimesgut / Ankara", 'Teslimat adresine ilçe / il eklendi');
+    $lbl = label_data((int)$o['id']);
+    check($lbl && str_contains((string)$lbl['order']['shipping_address'], 'Etimesgut / Ankara'), 'Kargo etiketinde il/ilçe');
+    // İl seçilmeden sipariş verilemez
+    $cnt = (int)db_fetch("SELECT COUNT(*) c FROM orders")['c'];
+    $c2 = [];
+    $r2 = req($c2, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'district' => '', 'city' => 'Narnia', 'accept_terms' => '1',
+        'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode([['id' => $bb, 'qty' => 1]])]);
+    check((int)db_fetch("SELECT COUNT(*) c FROM orders")['c'] === $cnt && str_contains($r2['body'], 'teslimat ilini seçin') && str_contains($r2['body'], 'teslimat ilçesini yazın'), 'İl/ilçe olmadan sipariş oluşmadı');
+    // Üyenin kayıtlı adresi il/ilçeye geri ayrılır
+    check(tr_split_address("Test adres\nEtimesgut / Ankara") === ['Test adres', 'Etimesgut', 'Ankara'] && tr_split_address('Eski tek satır adres') === ['Eski tek satır adres', '', ''], 'Kayıtlı adres il/ilçeye ayrılıyor');
     $bd = order_shipping_breakdown($o ?: []);
     $fee = []; foreach ((array)$bd as $g) $fee[(int)$g['store_id']] = (float)$g['fee'];
     check($bd && count($bd) === 3 && abs($fee[$site]) < 0.01 && abs($fee[0] - 40) < 0.01 && abs($fee[$buyer] - 40) < 0.01, 'Paket dökümü siparişe yazıldı');
@@ -303,7 +315,7 @@ try {
     $r = req($c, '/checkout.php');
     check(str_contains($r['body'], 'name="payment_method" value="Kredi Kartı"') && !str_contains($r['body'], 'id="pmEft"') && !str_contains($r['body'], 'Havale / EFT</span>'), 'Ödeme sayfasında yalnızca kartla ödeme; Havale/EFT seçeneği ve rozeti yok');
     db_query("UPDATE books SET stock = 5 WHERE id IN (?, ?, ?)", [$bs, $bh, $bb]);
-    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'accept_terms' => '1',
+    $r = req($c, '/checkout.php', ['complete_checkout' => '1', 'name' => 'Test Alıcı', 'email' => 'alici@example.com', 'phone' => '05550000000', 'address' => 'Test adres', 'district' => 'Etimesgut', 'city' => 'Ankara', 'accept_terms' => '1',
         'payment_method' => 'EFT / Havale', 'shipping_option' => 'ptt', 'cart_data' => json_encode([['id' => $bh, 'qty' => 1]])]);
     $o = db_fetch("SELECT payment_method FROM orders ORDER BY id DESC LIMIT 1");
     check($o && $o['payment_method'] === 'Kredi Kartı', 'Formdan EFT gönderilse de sipariş kartla ödemeye yönlendi');

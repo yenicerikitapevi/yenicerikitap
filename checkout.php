@@ -3,17 +3,19 @@
  * STOREFRONT: Shopping Cart & Checkout Page (checkout.php)
  */
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/_tr_iller.php';
 
 $order_created = false;
 $new_order_number = '';
 $order_total = 0;
 $errors = [];
-$form = ['name' => '', 'email' => '', 'phone' => '', 'address' => '', 'coupon_code' => '', 'shipping_option' => ''];
+$form = ['name' => '', 'email' => '', 'phone' => '', 'address' => '', 'district' => '', 'city' => '', 'coupon_code' => '', 'shipping_option' => ''];
 // Üye girişi yapmış müşterinin bilgileri forma hazır gelir
 if (!empty($_SESSION['customer_user'])) {
     $cu = db_fetch("SELECT name, email, phone, address FROM users WHERE id = ? AND role = 'customer' AND status = 'active'", [(int)$_SESSION['customer_user']['id']]);
     if ($cu) {
         foreach (['name', 'email', 'phone', 'address'] as $k) $form[$k] = (string)$cu[$k];
+        [$form['address'], $form['district'], $form['city']] = tr_split_address($form['address']);
     }
 }
 $paytr_token = '';
@@ -46,6 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
     if ($form['name'] === '' || $form['phone'] === '' || $form['address'] === '') {
         $errors[] = 'Lütfen ad soyad, telefon ve teslimat adresi alanlarını doldurun.';
     }
+    // İl listeden seçilir, ilçe yazılır: kargo etiketinde il/ilçe eksik kalmaz
+    if (!in_array($form['city'], tr_provinces(), true)) {
+        $form['city'] = '';
+        $errors[] = 'Lütfen teslimat ilini seçin.';
+    }
+    $form['district'] = mb_substr(trim(str_replace('/', ' ', $form['district'])), 0, 60, 'UTF-8');
+    if (mb_strlen($form['district'], 'UTF-8') < 2) {
+        $errors[] = 'Lütfen teslimat ilçesini yazın.';
+    }
+    $ship_address = tr_compose_address($form['address'], $form['district'], $form['city']);
     if (!filter_var($form['email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Lütfen geçerli bir e-posta adresi girin.';
     }
@@ -96,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                     // Üye olmadan sipariş: rastgele parola atanır, müşteri hesap.php "Şifremi unuttum" ile şifre belirleyebilir
                     $pass_hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
                     db_query("INSERT INTO users (name, email, password_hash, role, status, phone, address) VALUES (?, ?, ?, 'customer', 'active', ?, ?)",
-                        [$form['name'], $form['email'], $pass_hash, $form['phone'], $form['address']]);
+                        [$form['name'], $form['email'], $pass_hash, $form['phone'], $ship_address]);
                     $user_id = db_last_id();
                 } else {
                     $user_id = $user['id'];
@@ -125,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                 } while (db_fetch("SELECT id FROM orders WHERE order_number = ?", [$new_order_number]));
 
                 db_query("INSERT INTO orders (order_number, user_id, total_amount, shipping_amount, status, payment_method, shipping_address, discount_amount, coupon_code, campaign_summary, shipping_carrier, shipping_breakdown) VALUES (?, ?, ?, ?, 'Ödeme Bekliyor', ?, ?, ?, ?, ?, ?, ?)",
-                    [$new_order_number, $user_id, $order_total, $shipping, $payment_method, $form['address'], $quote['discount'], $form['coupon_code'] !== '' ? mb_strtoupper($form['coupon_code'], 'UTF-8') : null, $applied_campaigns ? json_encode($applied_campaigns, JSON_UNESCAPED_UNICODE) : null, $quote['shipping_option'] !== '' ? $quote['shipping_option'] : null,
+                    [$new_order_number, $user_id, $order_total, $shipping, $payment_method, $ship_address, $quote['discount'], $form['coupon_code'] !== '' ? mb_strtoupper($form['coupon_code'], 'UTF-8') : null, $applied_campaigns ? json_encode($applied_campaigns, JSON_UNESCAPED_UNICODE) : null, $quote['shipping_option'] !== '' ? $quote['shipping_option'] : null,
                      // Paket başına kargo dökümü: hakedişte her satıcıya kendi paketinin kargo ücreti ödenir
                      json_encode(array_map(fn($g) => ['store_id' => $g['store_id'], 'name' => $g['name'], 'mode' => $g['mode'], 'fee' => $g['fee'], 'waived_by' => $g['waived_by']], $quote['shipping_groups']), JSON_UNESCAPED_UNICODE)]);
                 $order_id = db_last_id();
@@ -181,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                         'email'        => $form['email'],
                         'total'        => $order_total,
                         'user_name'    => $form['name'],
-                        'user_address' => $form['address'],
+                        'user_address' => str_replace("\n", ' ', $ship_address),
                         'user_phone'   => $form['phone'],
                         'basket'       => $basket,
                     ]);
@@ -354,9 +366,22 @@ track_view('checkout');
                                     <input type="tel" name="phone" class="form-control" placeholder="05xx xxx xx xx" value="<?= e($form['phone']) ?>" required>
                                 </div>
 
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold fs-7" for="coCity">İl *</label>
+                                    <select name="city" id="coCity" class="form-select" required autocomplete="address-level1">
+                                        <option value="">İl seçin</option>
+                                        <?php foreach (tr_provinces() as $il): ?><option value="<?= e($il) ?>" <?= $form['city'] === $il ? 'selected' : '' ?>><?= e($il) ?></option><?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold fs-7" for="coDistrict">İlçe *</label>
+                                    <input type="text" name="district" id="coDistrict" class="form-control" placeholder="Örn: Etimesgut" value="<?= e($form['district']) ?>" maxlength="60" required autocomplete="address-level2">
+                                </div>
+
                                 <div class="col-md-12">
-                                    <label class="form-label fw-semibold fs-7">Teslimat Adresi *</label>
-                                    <textarea name="address" class="form-control" rows="3" placeholder="Mahalle, cadde/sokak, bina no, daire, ilçe / il" required><?= e($form['address']) ?></textarea>
+                                    <label class="form-label fw-semibold fs-7">Açık Adres *</label>
+                                    <textarea name="address" class="form-control" rows="3" placeholder="Mahalle, cadde/sokak, bina no, kat, daire" required autocomplete="street-address"><?= e($form['address']) ?></textarea>
                                 </div>
                             </div>
 
