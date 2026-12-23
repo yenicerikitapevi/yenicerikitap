@@ -88,6 +88,50 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
 $report_base     = 'index.php?tab=rapor&';
 $tab             = in_array($_GET['tab'] ?? '', ['rapor', 'mesaj', 'siparis', 'hakedis', 'gorsel'], true) ? $_GET['tab'] : 'dukkan';
 
+// Dükkân logosu: sahaf kendi logosunu yükler / kaldırır (vitrin sayfasında ve sahaflar listesinde görünür)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['logo', 'logo_delete'], true)) {
+    if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
+        set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
+    } else {
+        $old_logo = basename((string)(db_fetch("SELECT logo FROM stores WHERE id = ?", [$report_store_id])['logo'] ?? ''));
+        $new_logo = null;
+        if ($_POST['action'] === 'logo') {
+            $f = $_FILES['logo'] ?? null;
+            $info = ($f && ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name'])) ? @getimagesize($f['tmp_name']) : false;
+            $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+            if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                set_flash('warning', 'Önce bir logo dosyası seçin.');
+            } elseif (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || (int)$f['size'] > 2 * 1024 * 1024) {
+                set_flash('danger', 'Logo en fazla 2 MB olabilir.');
+            } elseif ($f['error'] !== UPLOAD_ERR_OK) {
+                set_flash('danger', 'Logo yüklenemedi, lütfen tekrar deneyin.');
+            } elseif (!$info || !isset($types[$info[2]])) {
+                set_flash('danger', 'Logo JPG, PNG veya WEBP biçiminde bir resim olmalı.');
+            } elseif ($info[0] < 64 || $info[1] < 64 || $info[0] > 5000 || $info[1] > 5000) {
+                set_flash('danger', 'Logo en az 64×64, en çok 5000×5000 piksel olmalı.');
+            } else {
+                $name = 'logo_' . (int)$report_store_id . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)) . '.' . $types[$info[2]];
+                if ((is_dir(UPLOAD_DIR) || @mkdir(UPLOAD_DIR, 0775, true)) && move_uploaded_file($f['tmp_name'], UPLOAD_DIR . '/' . $name)) {
+                    $new_logo = $name;
+                    db_query("UPDATE stores SET logo = ? WHERE id = ?", [$new_logo, $report_store_id]);
+                    set_flash('success', 'Logonuz kaydedildi; vitrin sayfanızda görünüyor.');
+                } else {
+                    set_flash('danger', 'Logo kaydedilemedi, lütfen tekrar deneyin.');
+                }
+            }
+        } else {
+            db_query("UPDATE stores SET logo = NULL WHERE id = ?", [$report_store_id]);
+            $new_logo = '';
+            set_flash('success', 'Logo kaldırıldı.');
+        }
+        // Yerine geçen eski logo dosyası (yalnızca bu paneldeki yüklemeler) silinir
+        if ($new_logo !== null && $old_logo !== '' && $old_logo !== $new_logo && preg_match('/^logo_' . (int)$report_store_id . '_/', $old_logo)) {
+            @unlink(UPLOAD_DIR . '/' . $old_logo);
+        }
+    }
+    redirect('index.php#logo');
+}
+
 // Sipariş kargolandı: kargo firması + takip numarası (yalnızca bu dükkânın kitabı olan sipariş)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ship') {
     if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
@@ -673,6 +717,35 @@ if ($tab === 'dukkan') {
                             <div><i class="bi bi-person-badge text-danger me-1"></i>Kullanıcı adı: <code><?= e($store['username']) ?></code></div>
                         </div>
                         <a href="../magaza.php?s=<?= urlencode($store['slug']) ?>" target="_blank" class="btn btn-danger btn-sm mt-3"><i class="bi bi-box-arrow-up-right me-1"></i> Vitrin sayfamı aç</a>
+                        <div id="logo" class="border-top mt-3 pt-3">
+                            <div class="fw-semibold fs-7 mb-2"><i class="bi bi-image text-danger me-1"></i> Dükkân Logosu</div>
+                            <div class="d-flex align-items-center gap-3">
+                                <?php $lg = store_logo_url($store['logo'] ?? ''); ?>
+                                <div class="border rounded-3 bg-white d-flex align-items-center justify-content-center flex-shrink-0" style="width: 72px; height: 72px; overflow: hidden;">
+                                    <?php if ($lg !== ''): ?>
+                                        <img src="<?= e(preg_match('#^https?://#i', $lg) ? $lg : '../' . $lg) ?>" alt="<?= e($store['name']) ?> logosu" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                                    <?php else: ?>
+                                        <i class="bi bi-shop text-secondary fs-3"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <form method="POST" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+                                        <input type="hidden" name="action" value="logo">
+                                        <input type="hidden" name="token" value="<?= e($store_token) ?>">
+                                        <input type="file" name="logo" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" style="max-width: 240px;" required>
+                                        <button class="btn btn-sm btn-dark"><?= $lg !== '' ? 'Değiştir' : 'Yükle' ?></button>
+                                    </form>
+                                    <?php if ($lg !== ''): ?>
+                                        <form method="POST" class="mt-1" onsubmit="return confirm('Logo kaldırılsın mı?');">
+                                            <input type="hidden" name="action" value="logo_delete">
+                                            <input type="hidden" name="token" value="<?= e($store_token) ?>">
+                                            <button class="btn btn-link btn-sm text-danger p-0">Logoyu kaldır</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <div class="text-muted fs-8 mt-1">JPG, PNG veya WEBP; en fazla 2 MB. Kare (ör. 400×400) logo en iyi görünür.</div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="text-muted fs-8 mt-2">Dükkân bilgilerinizin değişmesi için site yöneticisiyle iletişime geçin.</div>
                     </div>
                 </div>

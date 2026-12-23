@@ -82,7 +82,7 @@ function req(array &$jar, string $path, ?array $post = null): array {
             if (stripos($l, 'set-cookie:') === 0) $set[] = trim(substr($l, 11));
             return strlen($l);
         }]);
-    if ($post !== null) { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post)); }
+    if ($post !== null) { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, array_filter($post, fn($v) => $v instanceof CURLFile) ? $post : http_build_query($post)); }
     $body = (string)curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
@@ -191,6 +191,35 @@ try {
     check(substr_count($r['body'], 'sp-zoom') >= 2 && strpos($r['body'], "closest('img.sp-zoom')") !== false, 'Sipariş fotoğrafları tıklayınca büyüyor');
     $r = req($s, '/satici/index.php?tab=kitap');
     check(strpos($r['body'], 'sp-zoom') !== false, 'Kitap listesinde fotoğraf büyütme');
+
+    // Dükkân logosu: sahaf yükler, vitrinde ve sahaflar listesinde görünür, kaldırır
+    $r = req($s, '/satici/index.php');
+    preg_match('/name="action" value="logo">\s*<input type="hidden" name="token" value="([^"]+)"/', $r['body'], $lt);
+    check(!empty($lt[1]) && strpos($r['body'], 'Dükkân Logosu') !== false, 'Panelde logo yükleme bölümü');
+    $png = $root . '/logo.png';
+    $im = imagecreatetruecolor(120, 120); imagefill($im, 0, 0, imagecolorallocate($im, 200, 30, 30)); imagepng($im, $png);
+    $txt = $root . '/logo.txt'; file_put_contents($txt, 'resim değil');
+    req($s, '/satici/index.php', ['action' => 'logo', 'token' => $lt[1] ?? '', 'logo' => new CURLFile($txt, 'image/png', 'x.png')]);
+    check(trim((string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo']) === '', 'Resim olmayan dosya logo olarak kaydedilmedi');
+    req($s, '/satici/index.php', ['action' => 'logo', 'token' => 'yanlis', 'logo' => new CURLFile($png, 'image/png', 'logo.png')]);
+    check(trim((string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo']) === '', 'Geçersiz anahtarla logo yüklenmedi');
+    req($s, '/satici/index.php', ['action' => 'logo', 'token' => $lt[1] ?? '', 'logo' => new CURLFile($png, 'image/png', 'logo.png')]);
+    $lg1 = (string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo'];
+    check(preg_match('/^logo_' . $umay . '_.*\.png$/', $lg1) && is_file($root . '/up/' . $lg1), 'Logo yüklendi');
+    $g = [];
+    $r = req($g, '/magaza.php?s=umay');
+    check(strpos($r['body'], 'cover.php?f=' . rawurlencode($lg1)) !== false && strpos($r['body'], 'Umay Sahaf logosu') !== false, 'Vitrin sayfasında logo');
+    $r = req($g, '/magaza.php');
+    check(strpos($r['body'], 'cover.php?f=' . rawurlencode($lg1)) !== false, 'Sahaflar listesinde logo');
+    req($s, '/satici/index.php', ['action' => 'logo', 'token' => $lt[1] ?? '', 'logo' => new CURLFile($png, 'image/png', 'logo2.png')]);
+    $lg2 = (string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo'];
+    clearstatcache();
+    check($lg2 !== $lg1 && is_file($root . '/up/' . $lg2) && !is_file($root . '/up/' . $lg1), 'Logo değiştirilince eski dosya silindi');
+    req($s, '/satici/index.php', ['action' => 'logo_delete', 'token' => $lt[1] ?? '']);
+    clearstatcache();
+    check(trim((string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo']) === '' && !is_file($root . '/up/' . $lg2), 'Logo kaldırıldı');
+    $r = req($g, '/magaza.php?s=umay');
+    check(strpos($r['body'], 'logosu') === false && strpos($r['body'], 'bi-shop') !== false, 'Logo yoksa dükkân simgesi');
 } finally {
     proc_terminate($srv);
     proc_terminate($smtp);

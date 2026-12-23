@@ -264,6 +264,15 @@ function cover_url($cover) {
     return 'assets/images/book_placeholder.svg?v=4';
 }
 
+/** Dükkân logosunun adresi (kök dizine göre); logo yoksa ya da dosya bulunamazsa '' (dükkân simgesi gösterilir) */
+function store_logo_url($logo) {
+    $raw = trim((string)$logo);
+    if ($raw === '') return '';
+    if (preg_match('#^https://#i', $raw)) return $raw;
+    $f = basename($raw);
+    return ($f !== '' && is_file(UPLOAD_DIR . '/' . $f)) ? 'cover.php?f=' . rawurlencode($f) : '';
+}
+
 /**
  * Admin panelinden yüklenen kapak resmini doğrulayıp kaydeder; yeni dosya adını döndürür
  */
