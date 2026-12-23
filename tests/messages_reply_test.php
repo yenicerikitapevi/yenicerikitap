@@ -170,6 +170,20 @@ try {
     check(db_fetch("SELECT reply FROM book_questions WHERE id = ?", [(int)($qm[1] ?? 0)])['reply'] === 'Evet, sağlam.', 'Sahaf soruyu panelden yanıtladı');
     $r = req($s, '/satici/index.php');
     check(strpos($r['body'], 'yanıtınızı bekliyor') === false, 'Yanıtlanınca uyarı kalkar');
+
+    // Sahaf siparişleri: raf kodu / "Raf kodu yok" + NadirKitap bağlantısı, fotoğraf büyütme
+    db_query("UPDATE books SET nadirkitap_code = '5254888', shelf_code = NULL WHERE id = ?", [$bu]);
+    $b2 = $mk('Raflı Kitap', $umay);
+    db_query("UPDATE books SET shelf_code = 'A-12' WHERE id = ?", [$b2]);
+    db_query("INSERT INTO orders (order_number, total_amount, shipping_amount, status, payment_method, shipping_address) VALUES ('YNC-T-1', 200, 0, 'Hazırlanıyor', 'Kredi Kartı', 'Adres')");
+    $oid = (int)db_last_id();
+    foreach ([$bu, $b2] as $bid) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, ?)", [$oid, $bid, $umay]);
+    $r = req($s, '/satici/index.php?tab=siparis');
+    check(strpos($r['body'], 'Raf: A-12') !== false && strpos($r['body'], 'Raf kodu yok') !== false, 'Sahaf siparişinde raf kodu (ya da "Raf kodu yok") görünüyor');
+    check(strpos($r['body'], 'banaozel_kitapekle.php?islem=kitapekleme&amp;kid=5254888') !== false, 'NK kodu NadirKitap kaydına bağlantı');
+    check(substr_count($r['body'], 'sp-zoom') >= 2 && strpos($r['body'], "closest('img.sp-zoom')") !== false, 'Sipariş fotoğrafları tıklayınca büyüyor');
+    $r = req($s, '/satici/index.php?tab=kitap');
+    check(strpos($r['body'], 'sp-zoom') !== false, 'Kitap listesinde fotoğraf büyütme');
 } finally {
     proc_terminate($srv);
     proc_terminate($smtp);
