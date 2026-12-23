@@ -311,6 +311,7 @@ try {
     check(!str_contains($r['body'], 'Havale/EFT yoluyla'), 'Sözleşmede Havale/EFT ödeme yolu yazmıyor');
     $r = req($a, '/admin/index.php?p=Settings');
     check(str_contains($r['body'], 'id="eftEnabled" ') && !str_contains($r['body'], 'id="eftEnabled" checked'), 'Ayarlarda Havale/EFT anahtarı kapalı');
+    check(str_contains($r['body'], 'Sitenin şu an kullandığı:</b> Mağaza No <code>1</code>') && str_contains($r['body'], 'bilgiler bu sayfadan okunuyor'), 'PayTR: kullanılan mağaza no ve kaynağı (panel) gösteriliyor');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');

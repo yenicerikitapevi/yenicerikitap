@@ -375,6 +375,28 @@ foreach ($setting_rows as $row) {
                                 <a class="btn btn-sm btn-outline-primary ms-2" href="paytr-test.php">PayTR yönetici testi</a>
                             </div>
                         </div>
+                        <?php
+                        // Render ortam değişkeni varsa paneldeki değeri ezer: hangisinin kullanıldığı açıkça gösterilir
+                        $pt_env = [];
+                        foreach (['PAYTR_MERCHANT_ID' => 'Mağaza No', 'PAYTR_MERCHANT_KEY' => 'Mağaza Parola', 'PAYTR_MERCHANT_SALT' => 'Mağaza Gizli Anahtar', 'PAYTR_TEST_MODE' => 'Ödeme Modu'] as $ev => $el) {
+                            $v = getenv($ev);
+                            if ($v !== false && $v !== '') $pt_env[$ev] = $el;
+                        }
+                        $pt_cfg = paytr_config();
+                        ?>
+                        <div class="col-12">
+                            <div class="border rounded-3 p-2 fs-8 <?= $pt_env ? 'border-danger bg-danger bg-opacity-10' : 'bg-light' ?>">
+                                <b>Sitenin şu an kullandığı:</b> Mağaza No <code><?= e($pt_cfg['merchant_id'] !== '' ? $pt_cfg['merchant_id'] : '—') ?></code>
+                                · Ödeme Modu <b><?= $pt_cfg['test_mode'] === '0' ? 'Canlı' : 'Test' ?></b>
+                                <?php if ($pt_env): ?>
+                                    <div class="mt-1 text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Şu bilgiler Render'daki ortam değişkenlerinden okunuyor ve bu sayfadaki değerleri ezer:
+                                        <?= e(implode(', ', array_map(fn($k, $l) => $l . ' (' . $k . ')', array_keys($pt_env), $pt_env))) ?>.
+                                        Değiştirmek için Render → servis → Environment bölümünde düzenleyin ya da silin (silerseniz bu sayfadaki değer kullanılır).</div>
+                                <?php else: ?>
+                                    <span class="text-muted">— bilgiler bu sayfadan okunuyor.</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
 
                         <div class="col-md-6">
                             <label class="form-label fw-semibold fs-7">Mağaza No (merchant_id)</label>
