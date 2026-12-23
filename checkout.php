@@ -25,6 +25,7 @@ $pts_discount = 0.0;
 
 // Test ödemesi müşterilere değil, yalnızca yönetim ekranına açılır.
 $card_enabled = paytr_live_enabled();
+$eft_enabled = eft_enabled();
 $payment_method = $card_enabled ? 'Kredi Kartı' : 'EFT / Havale';
 
 paytr_expire_pending_orders();
@@ -33,9 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
     foreach ($form as $key => $_) {
         $form[$key] = sanitize($_POST[$key] ?? '');
     }
-    $payment_method = ($card_enabled && ($_POST['payment_method'] ?? '') === 'Kredi Kartı') ? 'Kredi Kartı' : 'EFT / Havale';
+    // Havale/EFT kapalıyken yalnızca kartla ödeme kabul edilir (formdan ne gelirse gelsin)
+    $payment_method = ($card_enabled && (($_POST['payment_method'] ?? '') === 'Kredi Kartı' || !$eft_enabled)) ? 'Kredi Kartı' : 'EFT / Havale';
 
-    if (!$card_enabled && ($_POST['payment_method'] ?? '') === 'Kredi Kartı') {
+    if (!$card_enabled && !$eft_enabled) {
+        $errors[] = 'Şu anda çevrimiçi sipariş alınamıyor. Lütfen daha sonra tekrar deneyin.';
+    } elseif (!$card_enabled && ($_POST['payment_method'] ?? '') === 'Kredi Kartı') {
         $errors[] = 'Kartla ödeme şu anda kapalı. Ödeme yönteminizi yeniden seçin.';
     }
 
@@ -189,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_checkout']))
                         $pdo->beginTransaction();
                         paytr_cancel_order($order_id, $res['error']);
                         $pdo->commit();
-                        $errors[] = 'Kartla ödeme sayfası şu an açılamadı. Lütfen birkaç dakika sonra tekrar deneyin veya Havale / EFT ile ödeyin.';
+                        $errors[] = 'Kartla ödeme sayfası şu an açılamadı. Lütfen birkaç dakika sonra tekrar deneyin' . ($eft_enabled ? ' veya Havale / EFT ile ödeyin.' : '.');
                     }
                 } else {
                     $order_created = true;
@@ -311,7 +315,7 @@ track_view('checkout');
             <h1 class="h3 fw-extrabold text-dark mb-4"><i class="bi bi-bag-check-fill text-danger me-2"></i> Siparişi Tamamla</h1>
 
             <?php if ($payment_result === 'basarisiz'): ?>
-                <div class="alert alert-danger">Kartla ödemeniz tamamlanamadı ve kartınızdan ücret çekilmedi. Bilgilerinizi kontrol edip tekrar deneyebilir veya Havale / EFT ile ödeyebilirsiniz.</div>
+                <div class="alert alert-danger">Kartla ödemeniz tamamlanamadı ve kartınızdan ücret çekilmedi. Bilgilerinizi kontrol edip tekrar deneyebilir<?= $eft_enabled ? ' veya Havale / EFT ile ödeyebilirsiniz' : 'siniz' ?>.</div>
             <?php endif; ?>
 
             <?php if (!empty($errors)): ?>
@@ -371,7 +375,15 @@ track_view('checkout');
 
                             <h5 class="fw-bold text-dark mt-4 mb-3"><i class="bi bi-wallet2 text-danger me-2"></i> Ödeme Yöntemi</h5>
 
-                            <?php if ($card_enabled): ?>
+                            <?php if ($card_enabled && !$eft_enabled): ?>
+                                <input type="hidden" name="payment_method" value="Kredi Kartı">
+                                <div class="border rounded-3 p-3 mb-4 bg-light">
+                                    <div class="fw-semibold"><i class="bi bi-check-circle-fill text-success me-1"></i> <i class="bi bi-credit-card me-1"></i> Kredi / Banka Kartı</div>
+                                    <div class="fs-7 text-secondary mt-1">PayTR güvenli ödeme altyapısıyla ödenir; kart bilgileriniz sitemizde saklanmaz.</div>
+                                </div>
+                            <?php elseif (!$card_enabled && !$eft_enabled): ?>
+                                <div class="alert alert-warning fs-7 mb-4">Şu anda çevrimiçi sipariş alınamıyor. Lütfen daha sonra tekrar deneyin.</div>
+                            <?php elseif ($card_enabled): ?>
                                 <label class="d-block border rounded-3 p-3 mb-2 bg-light" for="pmCard">
                                     <div class="form-check mb-0">
                                         <input class="form-check-input" type="radio" name="payment_method" id="pmCard" value="Kredi Kartı" <?= $payment_method === 'Kredi Kartı' ? 'checked' : '' ?>>

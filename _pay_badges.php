@@ -1,7 +1,7 @@
 <?php
 /**
  * Alt bilgideki güvenli ödeme rozetleri. Kart logoları yalnızca kartla ödeme (PayTR) açıkken gösterilir;
- * Havale/EFT her zaman. Logolar metin tabanlı satır içi rozetlerdir (dış dosya/CDN yok).
+ * Havale/EFT yalnızca ayarlardan açıksa. Logolar metin tabanlı satır içi rozetlerdir (dış dosya/CDN yok).
  */
 $pb_card = function_exists('paytr_enabled') && paytr_enabled();
 ?>
@@ -13,7 +13,9 @@ $pb_card = function_exists('paytr_enabled') && paytr_enabled();
         <span class="pay-badge pay-troy" title="Troy">troy</span>
         <span class="pay-badge"><i class="bi bi-credit-card-2-front-fill me-1"></i>PayTR güvencesiyle</span>
     <?php endif; ?>
-    <span class="pay-badge"><i class="bi bi-bank me-1"></i>Havale / EFT</span>
+    <?php if (function_exists('eft_enabled') && eft_enabled()): ?>
+        <span class="pay-badge"><i class="bi bi-bank me-1"></i>Havale / EFT</span>
+    <?php endif; ?>
 </div>
 <style>
 .pay-badge{display:inline-flex;align-items:center;background:#fff;color:#333;border-radius:6px;padding:3px 10px;font-size:.75rem;font-weight:700;line-height:1.4;white-space:nowrap}
