@@ -220,6 +220,21 @@ try {
     check(trim((string)db_fetch("SELECT logo FROM stores WHERE id = ?", [$umay])['logo']) === '' && !is_file($root . '/up/' . $lg2), 'Logo kaldırıldı');
     $r = req($g, '/magaza.php?s=umay');
     check(strpos($r['body'], 'logosu') === false && strpos($r['body'], 'bi-shop') !== false, 'Logo yoksa dükkân simgesi');
+
+    // Dükkân bilgileri: sahaf kendisi düzenler; geçersiz e-posta reddedilir; ad/IBAN değişmez
+    $r = req($s, '/satici/index.php');
+    check(strpos($r['body'], 'Dükkân bilgilerini düzenle') !== false && strpos($r['body'], 'name="action" value="profile"') !== false, 'Panelde dükkân bilgileri formu');
+    $pf = ['action' => 'profile', 'token' => $lt[1] ?? '', 'description' => '<b>1985</b>ten beri nadir kitap', 'profile_text' => "📚 Hoş geldiniz!\n\n✅ Neden biz?\n• Özenli paketleme", 'city' => 'Ankara', 'phone' => '0312 000 00 00', 'address' => 'Kızılay', 'contact_name' => 'Umay', 'email' => 'yeni@example.com', 'name' => 'Başka Ad', 'iban' => 'TR00'];
+    req($s, '/satici/index.php', ['email' => 'gecersiz'] + $pf);
+    check(db_fetch("SELECT email FROM stores WHERE id = ?", [$umay])['email'] === 'umay@example.com', 'Geçersiz e-postada bilgiler kaydedilmedi');
+    req($s, '/satici/index.php', ['token' => 'yanlis'] + $pf);
+    check(trim((string)db_fetch("SELECT description FROM stores WHERE id = ?", [$umay])['description']) === '', 'Geçersiz anahtarla bilgiler kaydedilmedi');
+    req($s, '/satici/index.php', $pf);
+    $st = db_fetch("SELECT * FROM stores WHERE id = ?", [$umay]);
+    check($st['description'] === '1985ten beri nadir kitap' && $st['city'] === 'Ankara' && $st['phone'] === '0312 000 00 00' && $st['email'] === 'yeni@example.com' && $st['address'] === 'Kızılay' && $st['name'] === 'Umay Sahaf', 'Dükkân bilgileri kaydedildi (etiketler temizlendi, ad değişmedi)');
+    $r = req($g, '/magaza.php?s=umay');
+    check(strpos($r['body'], '1985ten beri nadir kitap') !== false, 'Açıklama vitrin sayfasında');
+    check($st['profile_text'] === "📚 Hoş geldiniz!\n\n✅ Neden biz?\n• Özenli paketleme" && strpos($r['body'], 'Satıcı Profili') !== false && strpos($r['body'], "📚 Hoş geldiniz!\n\n✅ Neden biz?") !== false, 'Satıcı profili (satırlar ve emoji) vitrinde');
 } finally {
     proc_terminate($srv);
     proc_terminate($smtp);
