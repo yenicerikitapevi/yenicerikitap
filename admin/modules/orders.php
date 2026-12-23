@@ -158,7 +158,7 @@ $items_by_order = [];
 $shipments_by_order = [];
 if ($orders) {
     $oids = array_map('intval', array_column($orders, 'id'));
-    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code, oi.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
+    foreach (db_fetch_all("SELECT oi.*, b.title, b.isbn, " . so_shelf_sql() . " AS shelf_code, b.cover_image, b.nadirkitap_code, oi.store_id AS book_store_id, s.name AS store_name, s.phone AS store_phone
                            FROM order_items oi
                            LEFT JOIN books b ON b.id = oi.book_id
                            LEFT JOIN stores s ON s.id = oi.store_id

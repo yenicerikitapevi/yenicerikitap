@@ -33,8 +33,18 @@ function so_row_ensure($order_id, $store_id) {
 }
 
 /** Siparişteki bu dükkânın kalemleri (raf kodu, kapak ile) */
+/**
+ * Sipariş kalemi için raf kodu (SQL ifadesi, books takma adı b): kitabın kendi raf kodu; boşsa aynı dükkânda aynı
+ * NadirKitap kodlu başka kaydın (ör. yeniden aktarılmış kopyası) raf kodu.
+ */
+function so_shelf_sql() {
+    return "COALESCE(NULLIF(TRIM(b.shelf_code), ''), (SELECT b2.shelf_code FROM books b2 WHERE b.nadirkitap_code IS NOT NULL AND TRIM(b.nadirkitap_code) != ''
+                AND b2.nadirkitap_code = b.nadirkitap_code AND (b2.store_id = b.store_id OR (b2.store_id IS NULL AND b.store_id IS NULL))
+                AND b2.id != b.id AND b2.shelf_code IS NOT NULL AND TRIM(b2.shelf_code) != '' ORDER BY b2.id DESC LIMIT 1))";
+}
+
 function so_store_items($order_id, $store_id) {
-    return db_fetch_all("SELECT oi.*, b.title, b.isbn, b.shelf_code, b.cover_image, b.nadirkitap_code FROM order_items oi JOIN books b ON b.id = oi.book_id
+    return db_fetch_all("SELECT oi.*, b.title, b.isbn, " . so_shelf_sql() . " AS shelf_code, b.cover_image, b.nadirkitap_code FROM order_items oi JOIN books b ON b.id = oi.book_id
                          WHERE oi.order_id = ? AND oi.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
 }
 

@@ -350,8 +350,8 @@ function nk_sync_store($store_id, $max_pages = 5) {
     foreach ($all_active_items as $code => $item) {
         $existing = db_fetch("SELECT id, is_active, price FROM books WHERE nadirkitap_code = ? AND store_id = ?", [$code, $store_id]);
         if ($existing) {
-            if ((int)$existing['is_active'] === 0) {
-                // Önceden pasif edilmiş ama şimdi Nadir'de tekrar vitrindeyse aktifleştir
+            if ((int)$existing['is_active'] === 0 && !nk_site_sold_qty([(int)$existing['id']])) {
+                // Önceden pasif edilmiş ama şimdi Nadir'de tekrar vitrindeyse aktifleştir (sitede yeni satılmadıysa)
                 db_query("UPDATE books SET is_active = 1, stock = 1 WHERE id = ?", [$existing['id']]);
                 $reactivated++;
             }
@@ -969,4 +969,42 @@ function nk_store_reset_undo($store_id) {
     db_query("UPDATE nk_store_resets SET undone_at = ? WHERE id = ?", [date('Y-m-d H:i:s'), (int)$last['id']]);
     log_action('Mağaza Sıfırlama Geri Alındı', 'Stores', $store_id, "{$n} kitap yeniden satışa açıldı.");
     return $n;
+}
+
+/**
+ * Sitede satılmış adetler (book_id => adet): ödeme bekleyen / hazırlanan siparişler süresiz, kargolanan ve
+ * tamamlananlar son NK_SITE_SALE_HOLD_DAYS gün; iptaller sayılmaz. Aynı dükkânda aynı NadirKitap kodlu öbür
+ * kayıtların (kopyaların) satışları da sayılır. NadirKitap eşitlemesi stoğu bu kadar eksik yazar: sahaf kitabı
+ * NadirKitap'tan kaldırana kadar eşitleme, sitede satılan nüshayı yeniden satışa açmaz (çifte satış önlemi).
+ * Bilinen ödünleşim: çok nüshalı kitapta sahaf NadirKitap stoğunu da düşürürse bu süre içinde bir nüsha eksik görünür.
+ */
+if (!defined('NK_SITE_SALE_HOLD_DAYS')) define('NK_SITE_SALE_HOLD_DAYS', 30);
+function nk_site_sold_qty(array $book_ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $book_ids))));
+    $out = [];
+    if (!$ids) return $out;
+    $from = gmdate('Y-m-d H:i:s', time() - NK_SITE_SALE_HOLD_DAYS * 86400);
+    // Siparişler az: önce sayılacak satışlar (kitap, dükkân, NK kodu) çekilir, sonra istenen kitaplara eşlenir
+    $by_id = [];
+    $by_code = [];
+    foreach (db_fetch_all("SELECT oi.book_id, SUM(oi.quantity) AS q, b.store_id, b.nadirkitap_code FROM order_items oi
+                           JOIN orders o ON o.id = oi.order_id LEFT JOIN books b ON b.id = oi.book_id
+                           WHERE o.status IN ('Ödeme Bekliyor', 'Hazırlanıyor') OR (o.status != 'İptal' AND o.created_at >= ?)
+                           GROUP BY oi.book_id, b.store_id, b.nadirkitap_code", [$from]) as $r) {
+        $q = (int)$r['q'];
+        $by_id[(int)$r['book_id']] = ($by_id[(int)$r['book_id']] ?? 0) + $q;
+        $c = trim((string)$r['nadirkitap_code']);
+        if ($c !== '') $by_code[(int)$r['store_id'] . '|' . $c][(int)$r['book_id']] = $q;
+    }
+    if (!$by_id) return $out;
+    foreach (array_chunk($ids, 500) as $part) {
+        foreach (db_fetch_all("SELECT id, store_id, nadirkitap_code FROM books WHERE id IN (" . implode(',', $part) . ")") as $b) {
+            $bid = (int)$b['id'];
+            $c = trim((string)$b['nadirkitap_code']);
+            // Aynı dükkânda aynı NK kodlu bütün kayıtların satışları (kopya kayıtlar), yoksa yalnızca kitabın kendi satışları
+            $q = $c !== '' && isset($by_code[(int)$b['store_id'] . '|' . $c]) ? array_sum($by_code[(int)$b['store_id'] . '|' . $c]) + ($by_id[$bid] ?? 0) - ($by_code[(int)$b['store_id'] . '|' . $c][$bid] ?? 0) : ($by_id[$bid] ?? 0);
+            if ($q > 0) $out[$bid] = $q;
+        }
+    }
+    return $out;
 }

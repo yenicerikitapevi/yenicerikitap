@@ -180,6 +180,13 @@ try {
     foreach ([$bu, $b2] as $bid) db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, ?)", [$oid, $bid, $umay]);
     $r = req($s, '/satici/index.php?tab=siparis');
     check(strpos($r['body'], 'Raf: A-12') !== false && strpos($r['body'], 'Raf kodu yok') !== false, 'Sahaf siparişinde raf kodu (ya da "Raf kodu yok") görünüyor');
+    // Siparişteki kayıtta raf yok ama aynı NK kodlu (yeniden aktarılmış) kaydında var: o raf gösterilir
+    $b3 = $mk('Kopya Kitap', $umay);
+    db_query("UPDATE books SET shelf_code = 'x30üst', nadirkitap_code = '5254888', is_active = 0 WHERE id = ?", [$b3]);
+    $r = req($s, '/satici/index.php?tab=siparis');
+    check(strpos($r['body'], 'Raf: x30üst') !== false && strpos($r['body'], 'Raf kodu yok') === false, 'Raf kodu aynı NK kodlu diğer kayıttan alındı');
+    $et = req($s, '/satici/etiket.php?id=' . $oid);
+    check(strpos($et['body'], 'x30üst') !== false, 'Kargo etiketinde de raf kodu');
     check(strpos($r['body'], 'banaozel_kitapekle.php?islem=kitapekleme&amp;kid=5254888') !== false, 'NK kodu NadirKitap kaydına bağlantı');
     check(substr_count($r['body'], 'sp-zoom') >= 2 && strpos($r['body'], "closest('img.sp-zoom')") !== false, 'Sipariş fotoğrafları tıklayınca büyüyor');
     $r = req($s, '/satici/index.php?tab=kitap');

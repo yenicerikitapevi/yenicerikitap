@@ -234,6 +234,39 @@ try {
     $r = api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => []], $token);
     check($r['status'] === 200, 'kilit bırakılınca 200');
 
+    // Sitede satılan kitap: NadirKitap'ta hâlâ stok 1 görünse de eşitleme yeniden satışa açmaz
+    $mk('810090', 40, 1, 'nk_s.jpg');
+    $b90 = (int)$book('810090')['id'];
+    db_query("UPDATE books SET stock = 0 WHERE id = ?", [$b90]);
+    db_query("INSERT INTO orders (order_number, total_amount, shipping_amount, status, payment_method, shipping_address) VALUES ('YNC-S-1', 40, 0, 'Hazırlanıyor', 'Kredi Kartı', 'A')");
+    $o90 = (int)db_last_id();
+    db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 40, 40, ?)", [$o90, $b90, $sid]);
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810090', 'price' => '40 TL', 'stock' => 1]]], $token);
+    check((int)$book('810090')['stock'] === 0, 'page: sitede satılan kitabın stoğu NadirKitap stoğuyla geri artmadı');
+    db_query("UPDATE books SET stock = 0, is_active = 0 WHERE id = ?", [$b90]);
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810090', 'price' => '40 TL', 'stock' => 1]]], $token);
+    check((int)$book('810090')['is_active'] === 0, 'page: sitede satılan kitap yeniden satışa açılmadı');
+    db_query("UPDATE books SET is_active = 1 WHERE id = ?", [$b90]);
+    $m90 = ['sourceProductCode' => '810090', 'name' => 'Sentetik 810090 (güncel)', 'author' => 'Yazar', 'publisher' => 'Yayınevi', 'price' => '40 TL', 'stockCount' => '1', 'category1' => 'Roman'];
+    $sv = nk_save_items($sid, [['meta' => $m90]], false);
+    $after = db_fetch_all("SELECT id, stock, title FROM books WHERE store_id = ? AND nadirkitap_code = '810090'", [$sid]);
+    check(($sv['saved'] ?? 0) === 1 && count($after) === 1 && (int)$after[0]['id'] === $b90 && $after[0]['title'] === 'Sentetik 810090 (güncel)' && (int)$after[0]['stock'] === 0, 'books: tam aktarım kitabı güncelledi ama sitede satılan nüshanın stoğunu artırmadı');
+    // Eski ama hâlâ hazırlanan sipariş süre sınırına takılmaz; kopya kaydın satışı da sayılır
+    db_query("UPDATE orders SET created_at = '2020-01-01 00:00:00' WHERE id = ?", [$o90]);
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810090', 'price' => '40 TL', 'stock' => 1]]], $token);
+    check((int)$book('810090')['stock'] === 0, 'page: 30 günden eski ama hazırlanan sipariş de sayıldı');
+    $mk('810091', 40, 0, 'nk_t.jpg');
+    $old91 = (int)db_fetch("SELECT id FROM books WHERE nadirkitap_code = '810091'")['id'];
+    db_query("INSERT INTO orders (order_number, total_amount, shipping_amount, status, payment_method, shipping_address) VALUES ('YNC-S-2', 40, 0, 'Kargolandı', 'Kredi Kartı', 'A')");
+    db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 40, 40, ?)", [(int)db_last_id(), $old91, $sid]);
+    db_query("UPDATE books SET is_active = 0 WHERE id = ?", [$old91]);
+    $mk('810091', 40, 0, 'nk_u.jpg'); // aynı kodun yeni kaydı (eşitleme en yenisini günceller)
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810091', 'price' => '40 TL', 'stock' => 1]]], $token);
+    check((int)db_fetch("SELECT stock FROM books WHERE nadirkitap_code = '810091' ORDER BY id DESC LIMIT 1")['stock'] === 0, 'page: aynı NK kodlu eski kaydın sitedeki satışı da sayıldı');
+    db_query("UPDATE orders SET status = 'İptal' WHERE id = ?", [$o90]);
+    api(['op' => 'page', 'mode' => 'new', 'page' => 1, 'rows' => [['code' => '810090', 'price' => '40 TL', 'stock' => 1]]], $token);
+    check((int)$book('810090')['stock'] === 1, 'page: sipariş iptal edilince NadirKitap stoğu yeniden yazıldı');
+
     // İptal edilen anahtar
     nk_token_revoke_all($sid);
     $r = api(['op' => 'hello'], $token);
