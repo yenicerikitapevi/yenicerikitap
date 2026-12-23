@@ -231,6 +231,28 @@ track_view('store', null, $store['id'] ?? null);
             </div>
         </section>
 
+        <?php if (trim((string)($store['profile_text'] ?? '')) !== ''): ?>
+        <div class="container pt-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4" id="saticiProfili">
+                <h2 class="h6 fw-bold text-dark mb-3"><i class="bi bi-person-vcard text-danger me-1"></i> Satıcı Profili</h2>
+                <div id="spText" class="text-secondary fs-7" style="white-space: pre-line; max-height: 14em; overflow: hidden; position: relative;"><?= e($store['profile_text']) ?></div>
+                <button type="button" id="spMore" class="btn btn-link btn-sm text-danger p-0 mt-2 d-none">Devamını göster</button>
+            </div>
+        </div>
+        <script>
+        (function () {
+            var t = document.getElementById('spText'), b = document.getElementById('spMore');
+            if (!t || !b) return;
+            if (t.scrollHeight > t.clientHeight + 4) b.classList.remove('d-none');
+            b.addEventListener('click', function () {
+                var open = t.style.maxHeight === 'none';
+                t.style.maxHeight = open ? '14em' : 'none';
+                b.textContent = open ? 'Devamını göster' : 'Daha az göster';
+            });
+        })();
+        </script>
+        <?php endif; ?>
+
         <div class="container pt-4">
             <?= condition_guide_html() ?>
         </div>

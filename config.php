@@ -148,6 +148,7 @@ $store_apply_cols = [
     'tax_office'       => $is_sqlite_db ? 'TEXT' : 'VARCHAR(120) NULL',
     'tax_number'       => $is_sqlite_db ? 'TEXT' : 'VARCHAR(20) NULL',
     'address'          => $is_sqlite_db ? 'TEXT' : 'TEXT NULL',
+    'profile_text'     => $is_sqlite_db ? 'TEXT' : 'TEXT NULL', // sahafın kendi yazdığı uzun satıcı profili (vitrin sayfası)
     'iban'             => $is_sqlite_db ? 'TEXT' : 'VARCHAR(40) NULL',
     'applied_at'       => $is_sqlite_db ? 'TEXT' : 'DATETIME NULL',
     'reviewed_at'      => $is_sqlite_db ? 'TEXT' : 'DATETIME NULL',

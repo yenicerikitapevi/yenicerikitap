@@ -88,6 +88,38 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
 $report_base     = 'index.php?tab=rapor&';
 $tab             = in_array($_GET['tab'] ?? '', ['rapor', 'mesaj', 'siparis', 'hakedis', 'gorsel'], true) ? $_GET['tab'] : 'dukkan';
 
+// Dükkân bilgileri: sahaf açıklama, şehir, telefon, adres, yetkili ve bildirim e-postasını kendisi düzenler
+// (dükkân adı, kullanıcı adı, IBAN, vergi bilgileri ve komisyon yalnızca yönetimden değişir)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'profile') {
+    if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
+        set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
+    } else {
+        $cut = fn($k, $n) => mb_substr(trim((string)sanitize(is_string($_POST[$k] ?? null) ? $_POST[$k] : '')), 0, $n, 'UTF-8');
+        $pf = [
+            'description'  => $cut('description', 300),
+            'profile_text' => $cut('profile_text', 5000),
+            'city'         => $cut('city', 60),
+            'phone'        => $cut('phone', 30),
+            'address'      => $cut('address', 300),
+            'contact_name' => $cut('contact_name', 100),
+        ];
+        $em = trim((string)($_POST['email'] ?? ''));
+        if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) {
+            set_flash('danger', 'E-posta adresi geçerli değil; bilgiler kaydedilmedi.');
+        } elseif ($pf['phone'] !== '' && !preg_match('/^[0-9+() \-]{7,30}$/', $pf['phone'])) {
+            set_flash('danger', 'Telefon numarası yalnızca rakam, boşluk, +, - ve parantez içerebilir; bilgiler kaydedilmedi.');
+        } else {
+            $pf['email'] = $em !== '' ? mb_substr($em, 0, 190) : '';
+            $pf = array_map(fn($v) => $v === '' ? null : $v, $pf);
+            db_query("UPDATE stores SET description = ?, profile_text = ?, city = ?, phone = ?, address = ?, contact_name = ?, email = ? WHERE id = ?",
+                [$pf['description'], $pf['profile_text'], $pf['city'], $pf['phone'], $pf['address'], $pf['contact_name'], $pf['email'], $report_store_id]);
+            log_action('Dükkân Bilgileri Güncellendi', 'Stores', $report_store_id, 'Sahaf kendi panelinden güncelledi.');
+            set_flash('success', 'Dükkân bilgileriniz kaydedildi; vitrin sayfanızda görünüyor.');
+        }
+    }
+    redirect('index.php#profil');
+}
+
 // Dükkân logosu: sahaf kendi logosunu yükler / kaldırır (vitrin sayfasında ve sahaflar listesinde görünür)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['logo', 'logo_delete'], true)) {
     if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
@@ -746,7 +778,43 @@ if ($tab === 'dukkan') {
                                 </div>
                             </div>
                         </div>
-                        <div class="text-muted fs-8 mt-2">Dükkân bilgilerinizin değişmesi için site yöneticisiyle iletişime geçin.</div>
+                        <div id="profil" class="border-top mt-3 pt-3">
+                            <details <?= trim((string)($store['description'] ?? '')) === '' && trim((string)($store['profile_text'] ?? '')) === '' ? 'open' : '' ?>>
+                                <summary class="fw-semibold fs-7 mb-2" style="cursor: pointer;"><i class="bi bi-pencil-square text-danger me-1"></i> Dükkân bilgilerini düzenle</summary>
+                                <form method="POST" class="fs-7">
+                                    <input type="hidden" name="action" value="profile">
+                                    <input type="hidden" name="token" value="<?= e($store_token) ?>">
+                                    <label class="form-label fw-semibold fs-8 mb-1" for="pfDesc">Kısa açıklama (vitrin başlığında ve sahaflar listesinde, tek cümle)</label>
+                                    <input type="text" name="description" id="pfDesc" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Örn: Nadir ve ikinci el kitap koleksiyonu" value="<?= e($store['description'] ?? '') ?>">
+                                    <label class="form-label fw-semibold fs-8 mb-1" for="pfProfile">Satıcı profili (vitrin sayfanızda "Satıcı Profili" kartında; satır boşlukları ve emoji korunur)</label>
+                                    <textarea name="profile_text" id="pfProfile" class="form-control form-control-sm mb-2" rows="8" maxlength="5000" placeholder="Hoş geldiniz! Kargo ve paketleme, kondisyon rehberi, iade koşulları..."><?= e($store['profile_text'] ?? '') ?></textarea>
+                                    <div class="row g-2">
+                                        <div class="col-sm-6">
+                                            <label class="form-label fw-semibold fs-8 mb-1" for="pfCity">Şehir</label>
+                                            <input type="text" name="city" id="pfCity" class="form-control form-control-sm" maxlength="60" value="<?= e($store['city'] ?? '') ?>">
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label fw-semibold fs-8 mb-1" for="pfPhone">Telefon</label>
+                                            <input type="tel" name="phone" id="pfPhone" class="form-control form-control-sm" maxlength="30" value="<?= e($store['phone'] ?? '') ?>">
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label fw-semibold fs-8 mb-1" for="pfContact">Yetkili adı</label>
+                                            <input type="text" name="contact_name" id="pfContact" class="form-control form-control-sm" maxlength="100" value="<?= e($store['contact_name'] ?? '') ?>">
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label fw-semibold fs-8 mb-1" for="pfEmail">Sipariş bildirim e-postası</label>
+                                            <input type="email" name="email" id="pfEmail" class="form-control form-control-sm" maxlength="190" value="<?= e($store['email'] ?? '') ?>">
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label fw-semibold fs-8 mb-1" for="pfAddr">Adres (kargo etiketinde gönderici adresi)</label>
+                                            <textarea name="address" id="pfAddr" class="form-control form-control-sm" rows="2" maxlength="300"><?= e($store['address'] ?? '') ?></textarea>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-sm btn-dark mt-2">Kaydet</button>
+                                </form>
+                            </details>
+                            <div class="text-muted fs-8 mt-2">Dükkân adı, IBAN ve vergi bilgilerinin değişmesi için site yöneticisiyle iletişime geçin.</div>
+                        </div>
                     </div>
                 </div>
                 <div class="col-lg-7">
