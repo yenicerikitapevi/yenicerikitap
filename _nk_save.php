@@ -334,6 +334,8 @@ function nk_save_items(?int $store_id, array $items, bool $claim_unowned = true)
                     }
                 }
                 $final_shelf = $shelf_code ?: ($existing_book['shelf_code'] ?? null);
+                // Sitede satılan nüsha NadirKitap stoğundan düşülür (sahaf NadirKitap'tan kaldırana kadar yeniden satılmasın)
+                $stock = max(0, $stock - (nk_site_sold_qty([(int)$book_id])[(int)$book_id] ?? 0));
                 db_query(
                     "UPDATE books SET store_id = ?, title = ?, isbn = ?, author_id = ?, publisher_id = ?, category_id = ?, price = ?, stock = ?, pages = ?, year = ?, summary = ?, cover_image = ?, is_active = 1, shelf_code = ?, condition_text = ?, cover_type = ?, dimensions = ?, language = ?, translator = ?, publish_place = ?, extra_images = ?, source_url = ? WHERE id = ?",
                     [$store_id, $title, $db_isbn, $author_id, $publisher_id, $category_id, $price, $stock, $pages, $year, $summary, $final_cover, $final_shelf, $condition_text, $cover_type, $dimensions, $language, $translator, $publish_place, $extra_images_json, $source_url, $book_id]

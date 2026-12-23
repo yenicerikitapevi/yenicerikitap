@@ -76,7 +76,7 @@ function label_sender($store_id = null) {
 function label_data($order_id, $store_id = null) {
     $o = db_fetch("SELECT o.*, u.name AS customer_name, u.phone AS customer_phone FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?", [(int)$order_id]);
     if (!$o) return null;
-    $sql = "SELECT oi.book_id, oi.quantity, b.title, b.shelf_code, b.isbn FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ?";
+    $sql = "SELECT oi.book_id, oi.quantity, b.title, " . so_shelf_sql() . " AS shelf_code, b.isbn FROM order_items oi LEFT JOIN books b ON b.id = oi.book_id WHERE oi.order_id = ?";
     if ($store_id) {
         $items = db_fetch_all($sql . " AND oi.store_id = ? ORDER BY oi.id", [(int)$order_id, (int)$store_id]);
         if (!$items) return null;

@@ -374,6 +374,8 @@ try {
             }
         }
         $guard_from = date('Y-m-d H:i:s', time() - NKB_REOPEN_GUARD_DAYS * 86400);
+        // Sitede satılan adetler NadirKitap stoğundan düşülür: satılan nüsha eşitlemeyle yeniden satışa açılmaz
+        $site_sold = nk_site_sold_qty(array_column($known, 'id'));
         $updated = 0;
         $pdo->beginTransaction();
         $unknown = [];
@@ -394,8 +396,9 @@ try {
             if ($price_changed) { $set[] = 'price = ?'; $args[] = $price; }
             $active_after = (int)$b['is_active'] === 1;
             if ($r['stock'] !== null && $r['stock'] >= 0) {
-                if ((int)$r['stock'] !== (int)$b['stock']) { $set[] = 'stock = ?'; $args[] = (int)$r['stock']; }
-                if ((int)$r['stock'] > 0 && (int)$b['is_active'] !== 1 && ($price > 0 || (float)$b['price'] > 0)
+                $eff_stock = max(0, (int)$r['stock'] - ($site_sold[(int)$b['id']] ?? 0));
+                if ($eff_stock !== (int)$b['stock']) { $set[] = 'stock = ?'; $args[] = $eff_stock; }
+                if ($eff_stock > 0 && (int)$b['is_active'] !== 1 && ($price > 0 || (float)$b['price'] > 0)
                     && !db_fetch("SELECT id FROM nk_bm_sold WHERE store_id = ? AND code = ? AND action = 'drop' AND created_at >= ? LIMIT 1", [$store_id, $code, $guard_from])) {
                     $set[] = 'is_active = 1'; // NadirKitap'ta yeniden satışta: sitede de satışa açılır
                     $active_after = true;
