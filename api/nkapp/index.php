@@ -159,7 +159,7 @@ if ($username !== '') {
         nk_json_response(null, false, ['Sahaf üyelik başvurunuz henüz onaylanmadı. Onaylandıktan sonra kitap aktarabilirsiniz.'], 'STORE_NOT_APPROVED', 403);
     }
     if ((int)$store_row['is_active'] !== 1) {
-        nk_json_response(null, false, ['Bu alt dükkan hesabı şu anda pasif durumdadır.'], 'STORE_INACTIVE', 403);
+        nk_json_response(null, false, ['Bu sahaf hesabı şu anda pasif durumdadır.'], 'STORE_INACTIVE', 403);
     }
     $pass_ok = password_verify($password, (string)$store_row['password_hash']);
     if (!$pass_ok) {
@@ -207,7 +207,7 @@ if ($route === '/conn') {
     nk_json_response(
         (string)$store_code,
         true,
-        ["{$auth_store_name} alt dükkanına başarıyla bağlanıldı (Kaynak: {$store_code})."]
+        ["{$auth_store_name} sahaf hesabına başarıyla bağlanıldı (Kaynak: {$store_code})."]
     );
 }
 
@@ -283,7 +283,7 @@ if (preg_match('#^/pbatch/([^/]+)/finish$#i', $route, $m)) {
     $run_id = sanitize($body['runId'] ?? '');
     nk_run_finish($run_id, $auth_store_id, $total, (string)($body['error'] ?? ''));
     log_action('Alt Dükkan NadirKitap Aktarımı', 'Stores', $auth_store_id, "Alt Dükkan: {$auth_store_name}, RunID: {$run_id}, Aktarılan Ürün: {$total}");
-    nk_json_response(null, true, ["{$auth_store_name} alt dükkanına toplam {$total} ürün başarıyla aktarıldı."]);
+    nk_json_response(null, true, ["{$auth_store_name} sahaf hesabına toplam {$total} ürün başarıyla aktarıldı."]);
 }
 
 // 4b. POST /sync-sold veya POST /pbatch/{storeCode}/sync-sold -> Satılan kitapları tespit edip düşürür
@@ -302,7 +302,7 @@ if ($route === '/sync-sold' || preg_match('#^/pbatch/([^/]+)/sync-sold$#i', $rou
         nk_json_response([
             'droppedCount' => $count,
             'droppedBooks' => $dropped
-        ], true, ["{$auth_store_name} alt dükkanından {$count} adet satılan kitap başarıyla düşürüldü."]);
+        ], true, ["{$auth_store_name} sahaf hesabından {$count} adet satılan kitap başarıyla düşürüldü."]);
     }
 }
 

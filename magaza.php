@@ -119,7 +119,7 @@ track_view('store', null, $store['id'] ?? null);
         if (($_GET['q'] ?? '') !== '' || !empty($_GET['cat']) || !empty($_GET['sort']) || !empty($_GET['tur'])) $m_head['robots'] = 'noindex,follow';
         $m_head['jsonld'] = [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', 'magaza.php'], [$store['name'], null]])];
     } else {
-        $m_head = ['title' => seo_title('Alt Dükkanlar & Sahaflar'), 'description' => seo_description('Kitapların Efendisi\'ndeki sahaflar: ikinci el, nadir ve eski basım kitaplar tek adreste. Sahaf vitrinlerini keşfedin.'), 'canonical' => 'magaza.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', null]])]];
+        $m_head = ['title' => seo_title('Sahaflar'), 'description' => seo_description('Kitapların Efendisi\'ndeki sahaflar: ikinci el, nadir ve eski basım kitaplar tek adreste. Sahaf vitrinlerini keşfedin.'), 'canonical' => 'magaza.php', 'jsonld' => [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', null]])]];
     }
     echo seo_head($m_head);
     ?>
@@ -133,9 +133,9 @@ track_view('store', null, $store['id'] ?? null);
 <body class="store">
     <div class="top-bar py-2 border-bottom border-dark">
         <div class="container d-flex align-items-center justify-content-between">
-            <div><i class="bi bi-shop text-danger me-1"></i> Kitapların Efendisi — Sahaf & Alt Dükkan Platformu</div>
+            <div><i class="bi bi-shop text-danger me-1"></i> Kitapların Efendisi — Sahaf Platformu</div>
             <div class="d-flex gap-3">
-                <a href="magaza.php" class="text-white text-decoration-none"><i class="bi bi-grid me-1"></i> Tüm Alt Dükkanlar</a>
+                <a href="magaza.php" class="text-white text-decoration-none"><i class="bi bi-grid me-1"></i> Tüm Sahaflar</a>
                 <a href="index.php" class="text-white text-decoration-none"><i class="bi bi-house-door me-1"></i> Anasayfa</a>
                 <?= customer_nav_link('text-white text-decoration-none') ?>
                 <?php if (isset($_SESSION['store_user'])): ?>
@@ -207,7 +207,7 @@ track_view('store', null, $store['id'] ?? null);
                             <?php endif; ?>
                             <div>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-danger text-white rounded-pill px-3 py-1">Onaylı Alt Dükkan</span>
+                                    <span class="badge bg-danger text-white rounded-pill px-3 py-1">Onaylı Sahaf</span>
                                     <?php if (!empty($store['city'])): ?>
                                         <span class="badge bg-secondary bg-opacity-50 text-light rounded-pill px-3 py-1"><i class="bi bi-geo-alt-fill text-danger me-1"></i><?= e($store['city']) ?></span>
                                     <?php endif; ?>
@@ -341,7 +341,7 @@ track_view('store', null, $store['id'] ?? null);
                     <?php if (empty($books)): ?>
                         <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
                             <i class="bi bi-book display-1 text-muted opacity-25 d-block mb-3"></i>
-                            <h5>Bu alt dükkanda aramanıza uygun kitap bulunamadı.</h5>
+                            <h5>Bu sahafta aramanıza uygun kitap bulunamadı.</h5>
                             <p class="text-muted fs-7">Henüz kitap aktarımı tamamlanmamış olabilir veya filtreyi temizleyerek tüm kitaplara göz atabilirsiniz.</p>
                             <a href="magaza.php?s=<?= urlencode($store['slug']) ?>" class="btn btn-danger font-semibold">Tüm Dükkan Kitaplarını Gör</a>
                         </div>
@@ -406,7 +406,7 @@ track_view('store', null, $store['id'] ?? null);
         <div class="container py-5">
             <div class="text-center max-w-xl mx-auto mb-5">
                 <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-2 font-bold mb-2"><i class="bi bi-shop me-1"></i> Sahaf & Satıcı Mağazaları</span>
-                <h1 class="fw-extrabold text-dark">Alt Dükkanlar & Sahaflar</h1>
+                <h1 class="fw-extrabold text-dark">Sahaflar</h1>
                 <p class="text-muted">Kitapların Efendisi bünyesinde satış yapan anlaşmalı sahaflar ve özel koleksiyon dükkanları.</p>
                 <a href="satici/kayit.php" class="btn btn-outline-danger rounded-pill px-4 fw-bold"><i class="bi bi-shop-window me-1"></i> Siz de sahaf olun — Dükkân açın</a>
             </div>

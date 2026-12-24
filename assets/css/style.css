@@ -626,3 +626,36 @@ body.store .book-card-body > .mb-2[style*="margin-top"] { margin-top: -.35rem !i
 body.store .book-card .btn-add-cart,
 body.store .book-card .btn-secondary { padding: .42rem .5rem; font-size: .82rem; border-radius: 8px; }
 body.store .book-card .badge { font-size: .68rem !important; }
+
+/* Ana sayfa: sahaf şeridi (logolu yuvarlaklar) */
+.store-rail { display: flex; align-items: center; }
+.store-rail-track { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; padding: 4px 2px 10px; flex: 1; scroll-padding-left: 2px; }
+@media (min-width: 768px) { .store-rail-track { padding-left: 34px; padding-right: 34px; scroll-padding-left: 34px; } }
+.store-rail-item { display: flex; flex-direction: column; align-items: center; width: 108px; flex: 0 0 auto; scroll-snap-align: start; color: #13233d; }
+.store-rail-ring { width: 96px; height: 96px; border-radius: 50%; border: 2px solid #c0392b; padding: 3px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease; }
+.store-rail-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: contain; background: #fff; }
+.store-rail-initials { width: 100%; height: 100%; border-radius: 50%; background: linear-gradient(135deg, #13233d, #1e3a64); color: #fff; font-weight: 800; font-size: 1.6rem; display: flex; align-items: center; justify-content: center; letter-spacing: .5px; }
+.store-rail-item:hover .store-rail-ring { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(19, 35, 61, .18); }
+.store-rail-name { margin-top: 8px; font-size: .78rem; font-weight: 600; text-align: center; line-height: 1.2; max-width: 108px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.store-rail-btn { position: absolute; top: 34px; z-index: 2; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #dee2e6; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.12); align-items: center; justify-content: center; color: #13233d; }
+.store-rail-prev { left: -6px; }
+.store-rail-next { right: -6px; }
+
+/* Ana sayfa: kategori kartları */
+.cat-card { background: #fff; border: 1px solid #e6e8ec; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; transition: box-shadow .15s ease; }
+.cat-card:hover { box-shadow: 0 8px 22px rgba(19, 35, 61, .10); }
+.cat-card-head { display: flex; flex-direction: column; align-items: center; padding: 18px 14px 12px; color: #13233d; }
+.cat-card-covers { position: relative; height: 112px; width: 150px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.cat-card-covers img, .cat-card-covers picture img { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.22); position: absolute; background: #f1f1f1; }
+.cat-card-covers .cat-card-cover-0 { transform: rotate(-8deg) translateX(-38px); z-index: 1; }
+.cat-card-covers .cat-card-cover-1 { z-index: 3; transform: translateY(-4px); }
+.cat-card-covers .cat-card-cover-2 { transform: rotate(8deg) translateX(38px); z-index: 2; }
+.cat-card-title { font-weight: 700; font-size: 1.02rem; }
+.cat-card-count { font-size: .75rem; color: #6c757d; }
+.cat-card-subs { border-top: 1px solid #eef0f3; background: #fafbfc; padding: 6px 0; flex: 1; }
+.cat-card-subs a { display: flex; justify-content: space-between; align-items: center; padding: 6px 16px; font-size: .85rem; color: #343a40; text-decoration: none; }
+.cat-card-subs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+.cat-card-subs a i { color: #c0392b; font-size: .8rem; }
+.cat-card-subs a:hover { color: #c0392b; background: #fff; }
+.cat-card-more { display: block; padding: 10px 16px; font-size: .85rem; font-weight: 600; color: #c0392b; text-decoration: none; border-top: 1px solid #eef0f3; }
+.cat-card-more:hover { text-decoration: underline; }
