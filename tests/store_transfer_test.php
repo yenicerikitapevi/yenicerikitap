@@ -55,8 +55,12 @@ get_settings(true);
 
 // Kitap kartındaki başlık (Sahaflarımız bölümündeki kapak alt yazısı sayılmaz)
 $card = function ($html, $title) { return (bool)preg_match('/>\s*' . preg_quote($title, '/') . '\s*</u', $html); };
-// Ana sayfanın Kitapların Efendisi vitrinleri (sahaf şeritleri bu bölümün dışında)
-$house_part = function ($html) { $i = strpos($html, '<!-- KE-VITRIN-BASLA -->'); $j = strpos($html, '<!-- KE-VITRIN-BITIS -->'); return ($i === false || $j === false) ? '' : substr($html, $i, $j - $i); };
+// Ana sayfa, sahaf bölümleri (sahaflardan yeni eklenenler, sahaf şeridi, dergiler, kategori kartları) çıkarılarak: vitrinler, öne çıkan kitap ve koleksiyonlar
+$house_part = function ($html) {
+    $n = 0;
+    $out = preg_replace('#<!-- SAHAF-BLOK -->.*?<!-- /SAHAF-BLOK -->#s', '', $html, -1, $n);
+    return $n === 2 && str_contains($out, '<!-- KE-VITRIN-BASLA -->') ? $out : '';
+};
 $book = function ($id) { return db_fetch("SELECT store_id, condition_text, is_active FROM books WHERE id = ?", [$id]); };
 
 $port = 18000 + random_int(9501, 11000);

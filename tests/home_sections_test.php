@@ -30,7 +30,7 @@ foreach ([1, 1, 1, 2, 3, 1] as $i => $sid) $rows[] = ['id' => $i, 'store_id' => 
 $pick = home_diverse_pick($rows, 4, 2);
 check(array_column($pick, 'id') === [0, 1, 3, 4], 'çeşitli seçim: aynı sahaftan en fazla 2');
 check(count(home_diverse_pick($rows, 6, 1)) === 6, 'az sahaf varsa liste kalanlarla tamamlanır');
-check(home_store_initials('Umay Sahaf') === 'US' && home_store_initials('kuş') === 'K' && home_store_initials('') === '?', 'baş harfler');
+check(home_store_initials('Umay Sahaf') === 'US' && home_store_initials('kuş') === 'K' && home_store_initials('ilk ışık') === 'İI' && home_store_initials('') === '?', 'baş harfler');
 
 db_query("DELETE FROM book_showcase");
 db_query("DELETE FROM books");
@@ -112,6 +112,16 @@ try {
     check(!preg_match('/Alt Dükkan/u', $m), 'sahaflar sayfasında "Alt Dükkan" yok');
     // Önbellek: ikinci istek de aynı bölümleri gösterir
     check(str_contains(req($v, '/index.php')['body'], 'Umay Romanı'), 'önbellekten ikinci istek');
+    // Önbellekteki kitap satılınca (stok 0) ana sayfada görünmez
+    db_query("UPDATE books SET stock = 0 WHERE title = 'Umay Romanı'");
+    $h2 = req($v, '/index.php')['body'];
+    $i2 = strpos($h2, 'id="sahaflardan"'); $h2 = substr($h2, $i2, strpos($h2, '</section>', $i2) - $i2);
+    check(!str_contains($h2, 'Umay Romanı') && str_contains($h2, 'Kuş Ene Kitabı'), 'satılan kitap önbellekten düşüldü');
+    // Bir sahafın toplu aktarımı şeridi doldurmaz: sahaf başına en fazla 2
+    for ($i = 0; $i < 6; $i++) $mk('Toplu Kuş ' . $i, $kus, $tar_sub);
+    $rows = home_sections_build()['store_books'];
+    $per = array_count_values(array_map(fn($r) => (int)$r['store_id'], $rows));
+    check(($per[$kus] ?? 0) === 2 && isset($per[$umay]), 'sahaf başına en fazla 2 kitap');
 } finally {
     proc_terminate($srv);
     if ($fails) echo @file_get_contents($root . '/srv.log');

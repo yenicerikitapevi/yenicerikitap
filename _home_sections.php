@@ -70,16 +70,29 @@ function home_book_rows(string $where, array $params = [], int $limit = 60): arr
 }
 
 function home_sections_build(): array {
-    $data = ['store_books' => [], 'magazines' => [], 'magazine_url' => '', 'stores' => [], 'cat_cards' => []];
+    $data = ['store_books' => [], 'magazines' => [], 'magazine_url' => '', 'stores' => [], 'cat_cards' => [], 'failed' => false];
     $home = function_exists('home_store_id') ? (int)home_store_id() : 0;
+    $fail = function (Throwable $e, string $where) use (&$data) {
+        $data['failed'] = true;
+        error_log('[home_sections] ' . $where . ': ' . $e->getMessage());
+    };
 
-    // 1) Sahaflardan yeni eklenenler (ana dükkân dışındaki sahaflar)
+    // 1) Sahaflardan yeni eklenenler: her etkin sahafın en yeni 2 kitabı (toplu aktarımda tek sahaf şeridi doldurmasın), en yeniler önde
     try {
-        $rows = home_book_rows("b.store_id IS NOT NULL AND b.store_id != ?", [$home], 80);
-        $data['store_books'] = home_diverse_pick($rows, 12, 2);
-    } catch (Throwable $e) {}
+        $rows = [];
+        foreach (db_fetch_all("SELECT id FROM stores WHERE is_active = 1 AND id != ?", [$home]) as $st) {
+            foreach (home_book_rows("b.store_id = ?", [(int)$st['id']], 2) as $r) $rows[] = $r;
+        }
+        usort($rows, function ($a, $b) { return (int)$b['id'] <=> (int)$a['id']; });
+        $data['store_books'] = array_slice($rows, 0, 12);
+    } catch (Throwable $e) { $fail($e, 'store_books'); }
 
-    [$cats, $children] = home_category_tree();
+    try {
+        [$cats, $children] = home_category_tree();
+    } catch (Throwable $e) {
+        $fail($e, 'categories');
+        $cats = $children = [];
+    }
 
     // 2) Dergiler (ana "Dergiler" kategorisi ve alt kategorileri; tüm satıcılar)
     try {
@@ -90,16 +103,16 @@ function home_sections_build(): array {
             $data['magazines'] = home_diverse_pick($rows, 12, 3);
             $data['magazine_url'] = category_path($mag_root);
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { $fail($e, 'magazines'); }
 
     // 3) Sahaf şeridi: kitabı olan etkin sahaflar, logolarıyla
     try {
         $data['stores'] = db_fetch_all("SELECT s.id, s.name, s.slug, s.city, s.logo, COUNT(b.id) AS book_count
                                         FROM stores s JOIN books b ON b.store_id = s.id AND b.is_active = 1
-                                        WHERE s.is_active = 1
+                                        WHERE s.is_active = 1 AND s.id != ? AND s.slug IS NOT NULL AND s.slug != ''
                                         GROUP BY s.id, s.name, s.slug, s.city, s.logo
-                                        ORDER BY book_count DESC");
-    } catch (Throwable $e) {}
+                                        ORDER BY book_count DESC", [$home]);
+    } catch (Throwable $e) { $fail($e, 'stores'); }
 
     // 4) Kategori kartları: en çok kitabı olan ana kategoriler, en dolu 5 alt kategori ve 3 kapak
     try {
@@ -138,16 +151,51 @@ function home_sections_build(): array {
                                     ORDER BY b.id DESC LIMIT 3");
             $data['cat_cards'][] = ['cat' => $root, 'subs' => array_slice($subs, 0, 5), 'covers' => $covers];
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) { $fail($e, 'cat_cards'); }
 
     return $data;
 }
 
 function home_sections_data(): array {
-    $key = 'home_sections_v1';
-    if (function_exists('reports_cache_get') && ($hit = reports_cache_get($key, HOME_SECTIONS_TTL))) return $hit['data'];
-    $data = home_sections_build();
-    if (function_exists('reports_cache_put')) reports_cache_put($key, $data);
+    // Anahtar veritabanına özgü: aynı sunucudaki başka kurulumlar birbirinin önbelleğini kullanmasın
+    $key = 'home_sections_v2_' . substr(sha1(implode('|', [defined('DB_DRIVER') ? DB_DRIVER : '', defined('DB_HOST') ? DB_HOST : '', defined('DB_NAME') ? DB_NAME : '', defined('SQLITE_PATH') ? SQLITE_PATH : '', __DIR__])), 0, 12);
+    $hit = function_exists('reports_cache_get') ? reports_cache_get($key, HOME_SECTIONS_TTL) : null;
+    if ($hit) {
+        $data = $hit['data'];
+    } else {
+        $data = home_sections_build();
+        if (empty($data['failed']) && function_exists('reports_cache_put')) reports_cache_put($key, $data); // hatalı sonuç önbelleğe yazılmaz
+    }
+    return home_sections_refresh($data);
+}
+
+/** Önbellekteki kitapların güncel durumu: satılan, kaldırılan ya da sahafı kapatılan kitaplar gösterilmez, stok güncel yazılır */
+function home_sections_refresh(array $data): array {
+    $ids = [];
+    foreach (['store_books', 'magazines'] as $k) foreach ($data[$k] ?? [] as $r) $ids[(int)$r['id']] = true;
+    if ($ids) {
+        try {
+            $live = [];
+            foreach (db_fetch_all("SELECT b.id, b.stock, b.price, b.old_price FROM books b LEFT JOIN stores s ON s.id = b.store_id
+                                   WHERE b.id IN (" . implode(',', array_keys($ids)) . ") AND b.is_active = 1 AND b.stock > 0 AND (b.store_id IS NULL OR s.is_active = 1)") as $r) {
+                $live[(int)$r['id']] = $r;
+            }
+            foreach (['store_books', 'magazines'] as $k) {
+                $out = [];
+                foreach ($data[$k] ?? [] as $r) {
+                    if (!isset($live[(int)$r['id']])) continue;
+                    $out[] = array_merge($r, $live[(int)$r['id']]);
+                }
+                $data[$k] = $out;
+            }
+        } catch (Throwable $e) {}
+    }
+    if (!empty($data['stores'])) {
+        try {
+            $active = array_flip(array_map('intval', array_column(db_fetch_all("SELECT id FROM stores WHERE is_active = 1"), 'id')));
+            $data['stores'] = array_values(array_filter($data['stores'], function ($st) use ($active) { return isset($active[(int)$st['id']]); }));
+        } catch (Throwable $e) {}
+    }
     return $data;
 }
 
@@ -157,7 +205,7 @@ function home_store_initials(string $name): string {
     $s = '';
     foreach ($words as $w) {
         if ($w === '') continue;
-        $s .= mb_strtoupper(mb_substr($w, 0, 1, 'UTF-8'), 'UTF-8');
+        $s .= mb_strtoupper(strtr(mb_substr($w, 0, 1, 'UTF-8'), ['i' => 'İ', 'ı' => 'I']), 'UTF-8');
         if (mb_strlen($s, 'UTF-8') >= 2) break;
     }
     return $s !== '' ? $s : '?';

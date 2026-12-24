@@ -192,6 +192,7 @@ track_view('home');
         </div>
     </section>
 
+    <!-- SAHAF-BLOK -->
     <?php
     // Yatay kitap şeridi (sahaflardan yeni eklenenler, dergiler)
     $home_strip = function (string $id, string $icon, string $title, string $sub, array $books, string $url) {
@@ -261,6 +262,7 @@ track_view('home');
     })();
     </script>
     <?php endif; ?>
+    <!-- /SAHAF-BLOK -->
 
     <!-- KE-VITRIN-BASLA -->
     <!-- 5. DİNAMİK ÜRÜN VİTRİNLERİ -->
@@ -301,6 +303,7 @@ track_view('home');
 
     <!-- KE-VITRIN-BITIS -->
 
+    <!-- SAHAF-BLOK -->
     <?php $home_strip('dergiler', 'bi-newspaper', 'Dergiler', 'Eski sayılar, koleksiyonluk dergiler', $home_sec['magazines'], $home_sec['magazine_url'] ?: 'category.php'); ?>
 
     <!-- KATEGORİ KARTLARI: alt kategorilerle -->
@@ -338,6 +341,8 @@ track_view('home');
         </div>
     </section>
     <?php endif; ?>
+
+    <!-- /SAHAF-BLOK -->
 
     <!-- BLOGDAN SON YAZILAR (yayında yazı yoksa hiç görünmez) -->
     <?= blog_home_section($blog_home_posts) ?>
