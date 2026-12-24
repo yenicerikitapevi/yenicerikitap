@@ -646,7 +646,8 @@ body.store .book-card .badge { font-size: .68rem !important; }
 .cat-card:hover { box-shadow: 0 8px 22px rgba(19, 35, 61, .10); }
 .cat-card-head { display: flex; flex-direction: column; align-items: center; padding: 18px 14px 12px; color: #13233d; }
 .cat-card-covers { position: relative; height: 112px; width: 150px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
-.cat-card-covers img, .cat-card-covers picture img { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.22); position: absolute; background: #f1f1f1; }
+.cat-card-covers picture { display: contents; }
+.cat-card-covers img, .cat-card-covers picture img { width: 70px; height: 100px; object-fit: cover; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.22); position: absolute; left: 50%; top: 6px; margin-left: -35px; background: #f1f1f1; }
 .cat-card-covers .cat-card-cover-0 { transform: rotate(-8deg) translateX(-38px); z-index: 1; }
 .cat-card-covers .cat-card-cover-1 { z-index: 3; transform: translateY(-4px); }
 .cat-card-covers .cat-card-cover-2 { transform: rotate(8deg) translateX(38px); z-index: 2; }
