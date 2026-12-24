@@ -55,6 +55,8 @@ get_settings(true);
 
 // Kitap kartındaki başlık (Sahaflarımız bölümündeki kapak alt yazısı sayılmaz)
 $card = function ($html, $title) { return (bool)preg_match('/>\s*' . preg_quote($title, '/') . '\s*</u', $html); };
+// Ana sayfanın Kitapların Efendisi vitrinleri (sahaf şeritleri bu bölümün dışında)
+$house_part = function ($html) { $i = strpos($html, '<!-- KE-VITRIN-BASLA -->'); $j = strpos($html, '<!-- KE-VITRIN-BITIS -->'); return ($i === false || $j === false) ? '' : substr($html, $i, $j - $i); };
 $book = function ($id) { return db_fetch("SELECT store_id, condition_text, is_active FROM books WHERE id = ?", [$id]); };
 
 $port = 18000 + random_int(9501, 11000);
@@ -103,7 +105,7 @@ try {
 
     // Ana sayfa taşımadan önce ev kitabını gösteriyor
     $v = [];
-    $home = req($v, '/index.php')['body'];
+    $home = $house_part(req($v, '/index.php')['body']);
     check($card($home, 'Ev Kitabı Bir') && !$card($home, 'Umay Kitabı'), 'taşımadan önce ana sayfa: yalnızca ana mağaza kitapları');
 
     db_query("UPDATE stores SET is_active = 1, approval_status = 'approved' WHERE id = ?", [$yen]);
@@ -154,7 +156,7 @@ try {
     get_settings(true);
     check($book($h4)['store_id'] === null && (int)$book($h1)['store_id'] === $yen && home_store_id() === $yen, 'son taşıma geri alındı, ilk taşıma ve ana dükkân yerinde');
 
-    $home = req($v, '/index.php')['body'];
+    $home = $house_part(req($v, '/index.php')['body']);
     check($card($home, 'Ev Kitabı Bir') && !$card($home, 'Umay Kitabı'), 'taşımadan sonra ana sayfa aynı kitapları gösteriyor, diğer sahaflar yok');
     $bk = db_fetch("SELECT id, title, price, stock, store_id, category_id, author_id, publisher_id FROM books WHERE id = ?", [$h1]);
     $camp = db_fetch("SELECT * FROM campaigns WHERE scope_type = 'main_store'");

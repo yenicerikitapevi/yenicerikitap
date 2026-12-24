@@ -16,7 +16,7 @@ $nav_active = isset($nav_active) ? (string)$nav_active : '';
                     <a class="nav-link <?= $nav_active === 'home' ? 'active' : '' ?>" href="index.php"><i class="bi bi-house-door-fill me-1"></i> Anasayfa</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link fw-bold" href="magaza.php"><i class="bi bi-shop me-1 text-danger"></i> Alt Dükkanlar (Sahaflar)</a>
+                    <a class="nav-link fw-bold" href="magaza.php"><i class="bi bi-shop me-1 text-danger"></i> Sahaflar</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link <?= $nav_active === 'blog' ? 'active' : '' ?>" href="/blog"><i class="bi bi-journal-text me-1 text-danger"></i> Blog</a>

@@ -8,7 +8,7 @@ if (!defined('SITE_URL')) exit;
     <footer>
         <div class="container">
             <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
-                <div class="col-lg-4">
+                <div class="col-lg-3">
                     <div class="d-inline-block mb-3">
                         <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;">
                     </div>
@@ -21,23 +21,35 @@ if (!defined('SITE_URL')) exit;
                 </div>
 
                 <div class="col-lg-2 col-6">
-                    <h5>Hızlı Bağlantılar</h5>
+                    <h5>Kurumsal</h5>
                     <ul class="list-unstyled fs-7">
                         <li class="mb-2"><a href="index.php">Anasayfa</a></li>
-                        <li class="mb-2"><a href="category.php">Tüm Kitaplar</a></li>
-                        <li class="mb-2"><a href="/blog">Blog</a></li>
                         <li class="mb-2"><a href="contact.php">İletişim & Konum</a></li>
+                        <li class="mb-2"><a href="/blog">Blog</a></li>
+                        <li class="mb-2"><a href="legal.php?p=gizlilik">Gizlilik & Çerez Politikası</a></li>
+                        <li class="mb-2"><a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a></li>
                     </ul>
                 </div>
 
-                <div class="col-lg-3 col-6">
-                    <h5>Yasal & Kurumsal</h5>
+                <div class="col-lg-2 col-6">
+                    <h5>Alıcı Rehberi</h5>
                     <ul class="list-unstyled fs-7">
+                        <li class="mb-2"><a href="category.php">Tüm Kitaplar</a></li>
+                        <li class="mb-2"><a href="siparis-takip.php">Sipariş Takibi</a></li>
+                        <li class="mb-2"><a href="hesap.php">Hesabım</a></li>
                         <li class="mb-2"><a href="legal.php?p=teslimat-iade">Teslimat & İade Şartları</a></li>
                         <li class="mb-2"><a href="legal.php?p=mesafeli-satis">Mesafeli Satış Sözleşmesi</a></li>
                         <li class="mb-2"><a href="legal.php?p=on-bilgilendirme">Ön Bilgilendirme Formu</a></li>
-                        <li class="mb-2"><a href="legal.php?p=gizlilik">Gizlilik & Çerez Politikası</a></li>
-                        <li class="mb-2"><a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-lg-2 col-6">
+                    <h5>Satıcı Rehberi</h5>
+                    <ul class="list-unstyled fs-7">
+                        <li class="mb-2"><a href="magaza.php">Sahaflar</a></li>
+                        <li class="mb-2"><a href="satici/kayit.php">Sahaf Olarak Satış Yap</a></li>
+                        <li class="mb-2"><a href="satici/login.php">Sahaf Paneli Girişi</a></li>
+                        <li class="mb-2"><a href="blog-yaz-kazan.php">Blog Yaz, Puan Kazan</a></li>
                     </ul>
                 </div>
 

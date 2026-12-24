@@ -119,7 +119,7 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
                 </a>
 
                 <a href="index.php?p=Stores" class="nav-link <?= $current_p === 'Stores' ? 'active' : '' ?>">
-                    <i class="bi bi-shop"></i> Alt Dükkanlar (Sahaflar)
+                    <i class="bi bi-shop"></i> Sahaflar
                     <?php if ($pending_sellers > 0): ?><span class="badge bg-warning text-dark rounded-pill ms-1" title="Onay bekleyen başvuru"><?= (int)$pending_sellers ?></span><?php endif; ?>
                 </a>
 
@@ -208,7 +208,7 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
                             'Showcases' => 'Ana Sayfa Vitrinleri',
                             'BulkImport' => "Excel'den Toplu Kitap Ekle",
                             'BulkImages' => 'Toplu Görsel Yükleme',
-                            'Stores' => 'Alt Dükkanlar & Satıcı Yönetimi',
+                            'Stores' => 'Sahaflar & Satıcı Yönetimi',
                             'Campaigns' => 'Kampanyalar & Kuponlar',
                             'Blog' => 'Blog Yönetimi',
                             'BlogCategories' => 'Blog Kategorileri',

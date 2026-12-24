@@ -48,13 +48,9 @@ $featured = $featured
     ?: db_fetch($featured_sql . " ORDER BY b.id DESC LIMIT 1");
 // Kitabı olmayan koleksiyonlar gösterilmez
 $collections = array_values(array_filter($collections, function ($col) use ($collection_books) { return !empty($collection_books[$col['id']]); }));
-// Sahaflar bölümü: her sahaf kendi sayfasına gider
-$home_stores = db_fetch_all("SELECT s.id, s.name, s.slug, s.city, (SELECT COUNT(*) FROM books b WHERE b.store_id = s.id AND b.is_active = 1) as book_count FROM stores s WHERE s.is_active = 1 ORDER BY book_count DESC");
-$home_stores = array_values(array_filter($home_stores, function ($st) { return $st['book_count'] > 0; }));
-foreach ($home_stores as &$hs) {
-    $hs['covers'] = db_fetch_all("SELECT id, title, slug, cover_image FROM books WHERE store_id = ? AND is_active = 1 AND cover_image IS NOT NULL AND cover_image != '' ORDER BY id DESC LIMIT 4", [$hs['id']]);
-}
-unset($hs);
+// Sahaflardan yeni eklenenler, dergiler, sahaf şeridi ve kategori kartları (15 dk önbellekli)
+require_once __DIR__ . '/_home_sections.php';
+$home_sec = home_sections_data();
 $blog_home_posts = blog_home_posts(3);
 track_view('home');
 ?>
@@ -196,6 +192,77 @@ track_view('home');
         </div>
     </section>
 
+    <?php
+    // Yatay kitap şeridi (sahaflardan yeni eklenenler, dergiler)
+    $home_strip = function (string $id, string $icon, string $title, string $sub, array $books, string $url) {
+        if (!$books) return;
+        ?>
+        <section class="py-4 home-strip" id="<?= e($id) ?>">
+            <div class="container">
+                <div class="d-flex align-items-end justify-content-between mb-3 gap-2">
+                    <div>
+                        <h2 class="section-title h3 mb-0"><i class="bi <?= e($icon) ?> text-danger me-2"></i><?= e($title) ?></h2>
+                        <?php if ($sub !== ''): ?><small class="text-muted"><?= e($sub) ?></small><?php endif; ?>
+                    </div>
+                    <a href="<?= e($url) ?>" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold flex-shrink-0">Tümünü Gör</a>
+                </div>
+                <div class="d-flex gap-3 overflow-x-auto pb-3 scrollbar-custom">
+                    <?php foreach ($books as $b): ?>
+                        <div style="min-width: 170px; max-width: 185px;">
+                            <?php include __DIR__ . '/_book_card.php'; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </section>
+        <?php
+    };
+    $home_strip('sahaflardan', 'bi-stars', 'Sahaflardan Yeni Eklenenler', 'İkinci el ve nadir kitaplar, sahaflarımızın raflarından', $home_sec['store_books'], 'category.php?satici=sahaf&sirala=yeni');
+    ?>
+
+    <!-- SAHAFLAR: logolu yuvarlak şerit -->
+    <?php if ($home_sec['stores']): ?>
+    <section class="py-4 bg-white border-top border-bottom">
+        <div class="container">
+            <div class="d-flex align-items-end justify-content-between mb-3 gap-2">
+                <div>
+                    <h2 class="section-title h3 mb-0"><i class="bi bi-shop text-danger me-2"></i>Sahaflar</h2>
+                    <small class="text-muted"><?= count($home_sec['stores']) ?> sahaf, her biri kendi vitrininde</small>
+                </div>
+                <a href="magaza.php" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold flex-shrink-0">Tüm Sahaflar</a>
+            </div>
+            <div class="store-rail position-relative">
+                <button type="button" class="store-rail-btn store-rail-prev d-none d-md-flex" aria-label="Önceki sahaflar"><i class="bi bi-chevron-left"></i></button>
+                <div class="store-rail-track scrollbar-custom">
+                    <?php foreach ($home_sec['stores'] as $st): $st_logo = store_logo_url($st['logo'] ?? ''); ?>
+                        <a href="magaza.php?s=<?= urlencode($st['slug']) ?>" class="store-rail-item text-decoration-none" title="<?= e($st['name']) ?> · <?= number_format((int)$st['book_count'], 0, ',', '.') ?> kitap">
+                            <span class="store-rail-ring">
+                                <?php if ($st_logo !== ''): ?>
+                                    <img src="<?= e($st_logo) ?>" alt="<?= e($st['name']) ?> logosu" loading="lazy" width="96" height="96">
+                                <?php else: ?>
+                                    <span class="store-rail-initials"><?= e(home_store_initials((string)$st['name'])) ?></span>
+                                <?php endif; ?>
+                            </span>
+                            <span class="store-rail-name"><?= e($st['name']) ?></span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+                <button type="button" class="store-rail-btn store-rail-next d-none d-md-flex" aria-label="Sonraki sahaflar"><i class="bi bi-chevron-right"></i></button>
+            </div>
+        </div>
+    </section>
+    <script>
+    (function () {
+        var rail = document.currentScript.previousElementSibling.querySelector('.store-rail');
+        if (!rail) return;
+        var t = rail.querySelector('.store-rail-track');
+        rail.querySelector('.store-rail-prev').addEventListener('click', function () { t.scrollBy({ left: -t.clientWidth * 0.8, behavior: 'smooth' }); });
+        rail.querySelector('.store-rail-next').addEventListener('click', function () { t.scrollBy({ left: t.clientWidth * 0.8, behavior: 'smooth' }); });
+    })();
+    </script>
+    <?php endif; ?>
+
+    <!-- KE-VITRIN-BASLA -->
     <!-- 5. DİNAMİK ÜRÜN VİTRİNLERİ -->
     <?php foreach ($showcases as $sc): ?>
         <?php 
@@ -232,42 +299,48 @@ track_view('home');
         </section>
     <?php endforeach; ?>
 
-    <!-- 5a. BLOGDAN SON YAZILAR (yayında yazı yoksa hiç görünmez) -->
-    <?= blog_home_section($blog_home_posts) ?>
+    <!-- KE-VITRIN-BITIS -->
 
-    <!-- 5b. SAHAFLAR (her biri kendi sayfasında) -->
-    <?php if ($home_stores): ?>
-    <section class="py-5 bg-white border-top">
+    <?php $home_strip('dergiler', 'bi-newspaper', 'Dergiler', 'Eski sayılar, koleksiyonluk dergiler', $home_sec['magazines'], $home_sec['magazine_url'] ?: 'category.php'); ?>
+
+    <!-- KATEGORİ KARTLARI: alt kategorilerle -->
+    <?php if ($home_sec['cat_cards']): ?>
+    <section class="py-5">
         <div class="container">
-            <div class="d-flex align-items-center justify-content-between mb-4">
-                <div>
-                    <h2 class="section-title h3 mb-0"><i class="bi bi-shop text-danger me-2"></i>Sahaflarımız</h2>
-                    <small class="text-muted">İkinci el ve nadir kitaplar, her sahafın kendi vitrininde</small>
-                </div>
-                <a href="magaza.php" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold">Tüm Sahaflar</a>
-            </div>
-            <div class="row g-3">
-                <?php foreach ($home_stores as $hs): ?>
-                    <div class="col-md-6 col-lg-4">
-                        <a href="magaza.php?s=<?= urlencode($hs['slug']) ?>" class="d-block border rounded-4 p-3 h-100 text-decoration-none text-dark shadow-sm bg-light">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div><div class="fw-bold fs-5"><?= e($hs['name']) ?></div><small class="text-muted"><?= $hs['city'] ? '<i class="bi bi-geo-alt me-1"></i>' . e($hs['city']) . ' • ' : '' ?><?= (int)$hs['book_count'] ?> kitap</small></div>
-                                <span class="btn btn-sm btn-danger rounded-pill">Vitrine Git</span>
-                            </div>
-                            <?php if ($hs['covers']): ?>
-                                <div class="d-flex gap-2">
-                                    <?php foreach ($hs['covers'] as $cv): ?>
-                                        <?= cover_picture($cv['cover_image'], $cv['title'] . ' kitap kapağı', 'rounded border bg-white', 70, 100, true, 'style="width: 23%; height: auto; aspect-ratio: 2/3; object-fit: cover;"') ?>
+            <h2 class="section-title h3 mb-4"><i class="bi bi-grid-3x3-gap-fill text-danger me-2"></i>Kategorileri Keşfedin</h2>
+            <div class="row g-3 row-cols-1 row-cols-sm-2 row-cols-lg-4">
+                <?php foreach ($home_sec['cat_cards'] as $cc): $ccat = $cc['cat']; ?>
+                    <div class="col">
+                        <div class="cat-card h-100">
+                            <a href="<?= e(category_path($ccat)) ?>" class="cat-card-head text-decoration-none">
+                                <span class="cat-card-covers">
+                                    <?php $cc_pos = [1 => [1], 2 => [0, 2], 3 => [0, 1, 2]][count($cc['covers'])] ?? []; ?>
+                                    <?php foreach (array_values($cc['covers']) as $ci => $cv): ?>
+                                        <?= cover_picture($cv['cover_image'], $cv['title'] . ' kitap kapağı', 'cat-card-cover cat-card-cover-' . ($cc_pos[$ci] ?? 1), 70, 100, true) ?>
                                     <?php endforeach; ?>
-                                </div>
+                                    <?php if (!$cc['covers']): ?><i class="bi <?= e(($ccat['icon'] ?? '') ?: 'bi-book') ?> text-danger fs-1"></i><?php endif; ?>
+                                </span>
+                                <span class="cat-card-title"><?= e($ccat['name']) ?></span>
+                                <span class="cat-card-count"><?= number_format((int)$ccat['book_count'], 0, ',', '.') ?> kitap</span>
+                            </a>
+                            <?php if ($cc['subs']): ?>
+                                <ul class="cat-card-subs list-unstyled mb-0">
+                                    <?php foreach ($cc['subs'] as $sub): ?>
+                                        <li><a href="<?= e(category_path($sub)) ?>"><span><?= e($sub['name']) ?></span><i class="bi bi-arrow-right"></i></a></li>
+                                    <?php endforeach; ?>
+                                </ul>
                             <?php endif; ?>
-                        </a>
+                            <a href="<?= e(category_path($ccat)) ?>" class="cat-card-more">Daha Fazla</a>
+                        </div>
                     </div>
                 <?php endforeach; ?>
             </div>
         </div>
     </section>
     <?php endif; ?>
+
+    <!-- BLOGDAN SON YAZILAR (yayında yazı yoksa hiç görünmez) -->
+    <?= blog_home_section($blog_home_posts) ?>
 
     <!-- 6. TEMATİK KOLEKSİYONLAR -->
     <?php if ($collections): ?>
@@ -309,82 +382,4 @@ track_view('home');
 
     <?php endif; ?>
 
-    <!-- 8. FOOTER -->
-    <footer>
-        <div class="container">
-            <div class="row g-4 pb-5 border-bottom border-secondary border-opacity-25">
-                <div class="col-lg-4">
-                    <div class="d-inline-block mb-3">
-                        <img src="assets/images/logo_horizontal_light.png?v=4" onerror="this.onerror=null;this.src='assets/images/logo_horizontal.png?v=4'" alt="Kitapların Efendisi" style="height: 64px; object-fit: contain;">
-                    </div>
-                    <p class="fs-7 opacity-75 mb-3">Kitapların Efendisi, binlerce edebi eser, tarih araştırması ve çocuk kitabı ile Ankara Etimesgut merkezli okurlarına hızlı ve güvenli hizmet vermektedir.</p>
-                    <div class="d-flex gap-2">
-                        <a href="<?= e(whatsapp_link($site['site_whatsapp'] ?? '05550000000')) ?>" target="_blank" rel="noopener" class="btn btn-danger btn-sm rounded-pill font-bold px-3">
-                            <i class="bi bi-whatsapp me-1"></i> WhatsApp Sipariş
-                        </a>
-                    </div>
-                </div>
-
-                <div class="col-lg-2 col-6">
-                    <h5>Hızlı Bağlantılar</h5>
-                    <ul class="list-unstyled fs-7">
-                        <li class="mb-2"><a href="index.php">Anasayfa</a></li>
-                        <li class="mb-2"><a href="category.php">Tüm Kitaplar</a></li>
-                        <li class="mb-2"><a href="/blog">Blog</a></li>
-                        <li class="mb-2"><a href="contact.php">İletişim & Konum</a></li>
-                    </ul>
-                </div>
-
-                <div class="col-lg-3 col-6">
-                    <h5>Yasal & Kurumsal</h5>
-                    <ul class="list-unstyled fs-7">
-                        <li class="mb-2"><a href="legal.php?p=teslimat-iade">Teslimat & İade Şartları</a></li>
-                        <li class="mb-2"><a href="legal.php?p=mesafeli-satis">Mesafeli Satış Sözleşmesi</a></li>
-                        <li class="mb-2"><a href="legal.php?p=on-bilgilendirme">Ön Bilgilendirme Formu</a></li>
-                        <li class="mb-2"><a href="legal.php?p=gizlilik">Gizlilik & Çerez Politikası</a></li>
-                        <li class="mb-2"><a href="legal.php?p=kvkk">KVKK Aydınlatma Metni</a></li>
-                    </ul>
-                </div>
-
-                <div class="col-lg-3">
-                    <h5>Mağaza Lokasyon Bilgisi</h5>
-                    <div class="fs-7 opacity-75">
-                        <p class="mb-2"><i class="bi bi-geo-alt-fill text-danger me-1"></i> <?= e($site['site_address'] ?? 'İstasyon Mah. Hikmet Özer Cad. No:48/A Etimesgut / Ankara') ?></p>
-                        <p class="mb-2"><i class="bi bi-telephone-fill text-danger me-1"></i> <?= e($site['site_phone'] ?? '0312 245 00 00') ?></p>
-                        <p class="mb-0"><i class="bi bi-envelope-fill text-danger me-1"></i> <?= e($site['site_email'] ?? 'iletisim@kitaplarinefendisi.com') ?></p>
-                    </div>
-                </div>
-            </div>
-
-            <?php include __DIR__ . '/_pay_badges.php'; ?>
-            <div class="pt-3 text-center fs-7 opacity-50">
-                &copy; <?= date('Y') ?> Kitapların Efendisi. Tüm hakları saklıdır.
-            </div>
-        </div>
-    </footer>
-
-    <!-- 9. SEPET OFFCANVAS -->
-    <div class="offcanvas offcanvas-end rounded-start-4" tabindex="-1" id="cartDrawer">
-        <div class="offcanvas-header border-bottom">
-            <h5 class="offcanvas-title fw-bold"><i class="bi bi-bag-fill text-danger me-2"></i> Alışveriş Sepetim</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-        </div>
-        <div class="offcanvas-body p-4 d-flex flex-column">
-            <div id="cartDrawerList" class="flex-grow-1"></div>
-            <div class="border-top pt-3 mt-auto">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="fw-bold text-dark">Toplam Tutar:</span>
-                    <span class="fs-4 fw-extrabold text-danger" id="cartDrawerTotal">₺0,00</span>
-                </div>
-                <a href="checkout.php" class="btn btn-danger w-100 py-2.5 fw-bold rounded-3 shadow">
-                    Sepeti Onayla ve Öde <i class="bi bi-arrow-right ms-1"></i>
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="<?= asset_v('assets/js/app.js') ?>"></script>
-    <?= track_script() ?>
-</body>
-</html>
+    <?php include __DIR__ . '/_site_footer.php'; ?>
