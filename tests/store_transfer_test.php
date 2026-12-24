@@ -51,6 +51,8 @@ db_query("INSERT INTO orders (order_number, user_id, total_amount, status, payme
 $old_order = (int)db_last_id();
 db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, NULL)", [$old_order, $h1]);
 db_query("INSERT INTO campaigns (name, type, scope_type, value, is_active) VALUES ('Ana mağaza %10', 'percent', 'main_store', 10, 1)");
+// Bu senaryo vitrinlerin yalnızca ana mağaza kipini sınar (varsayılan karışık kip home_sections_test'te)
+db_query("INSERT INTO settings (setting_key, setting_value) VALUES ('home_mix_store_books', '0')");
 get_settings(true);
 
 // Kitap kartındaki başlık (Sahaflarımız bölümündeki kapak alt yazısı sayılmaz)

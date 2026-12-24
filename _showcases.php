@@ -85,9 +85,42 @@ function showcase_rules() {
     ];
 }
 
-/** Ana sayfada gösterilecek kitapların kapsamı (varsayılan: yalnızca ana mağazanın kitapları; ana dükkân tanımlıysa onunkiler de) */
+/**
+ * Ana sayfa vitrinlerinin kapsamı. Varsayılan: karışık (Kitapların Efendisi + açık sahafların kitapları; sahaflar sırayla dağıtılır).
+ * Site Ayarları'nda kapatılırsa yalnızca ana mağazanın (ve ana dükkânın) kitapları.
+ */
 function showcase_home_scope() {
-    return setting('home_show_store_books', '0') === '1' ? '' : ' AND ' . house_books_sql('b');
+    return showcase_home_mixed()
+        ? ' AND (b.store_id IS NULL OR b.store_id IN (SELECT ms.id FROM stores ms WHERE ms.is_active = 1))'
+        : ' AND ' . house_books_sql('b');
+}
+function showcase_home_mixed(): bool {
+    return setting('home_mix_store_books', '1') === '1';
+}
+
+/**
+ * Saf fonksiyon (birim testli): sıralı listeyi satıcılara göre karıştırır. Önce her satıcıdan en fazla $per_round kitap
+ * (sıra korunur), sonra tur tur kalanlar; tek bir sahafın toplu aktarımı vitrini doldurmasın.
+ * $owner: [kitap_id => satıcı anahtarı] (ana mağaza için 0)
+ */
+function showcase_mix_ids(array $ids, array $owner, int $per_round = 2): array {
+    $queues = [];
+    $order = [];
+    foreach ($ids as $id) {
+        $k = (string)($owner[$id] ?? 0);
+        if (!isset($queues[$k])) { $queues[$k] = []; $order[] = $k; }
+        $queues[$k][] = $id;
+    }
+    $out = [];
+    while ($queues) {
+        foreach ($order as $k) {
+            if (empty($queues[$k])) { unset($queues[$k]); continue; }
+            foreach (array_splice($queues[$k], 0, $per_round) as $id) $out[] = $id;
+        }
+        $order = array_values(array_filter($order, function ($k) use ($queues) { return !empty($queues[$k]); }));
+        if (!$order) break;
+    }
+    return $out;
 }
 
 /** Kural değeri için okunur ad (kategori/yazar/yayınevi adı) */
@@ -173,12 +206,23 @@ function showcase_rule_ids($rule, $value, $sc_id, $home_scope, $only_cover, $lim
 function showcase_compute_candidates($sc, $home_scope, $limit = 80) {
     $rule = (string)$sc['auto_rule'];
     $chain = ['bestsellers' => ['bestsellers', 'most_viewed', 'newest'], 'most_viewed' => ['most_viewed', 'newest']][$rule] ?? [$rule];
+    // Karışık kapsamda (sahaflar dahil) daha geniş aday havuzu alınır ve satıcılara göre dağıtılır
+    $mix = $home_scope === showcase_home_scope() && showcase_home_mixed();
+    $pool = $mix ? $limit * 6 : $limit;
     $out = [];
     foreach ($chain as $r) {
-        foreach (showcase_rule_ids($r, $sc['rule_value'] ?? '', $sc['id'] ?? 0, $home_scope, !empty($sc['only_cover']), $limit) as $id) $out[$id] = true;
-        if (count($out) >= $limit) break;
+        foreach (showcase_rule_ids($r, $sc['rule_value'] ?? '', $sc['id'] ?? 0, $home_scope, !empty($sc['only_cover']), $pool) as $id) $out[$id] = true;
+        if (count($out) >= $pool) break;
     }
-    return array_slice(array_keys($out), 0, $limit);
+    $ids = array_keys($out);
+    if ($mix && $ids) {
+        $owner = [];
+        foreach (db_fetch_all("SELECT id, store_id FROM books WHERE id IN (" . implode(',', array_map('intval', $ids)) . ")") as $r) {
+            $owner[(int)$r['id']] = (int)($r['store_id'] ?? 0);
+        }
+        $ids = showcase_mix_ids($ids, $owner, 2);
+    }
+    return array_slice($ids, 0, $limit);
 }
 
 /** Aday listesi: en yeni dışındaki kurallarda 1 saatlik önbellekten (süresi dolmuşsa eskisi sunulur, yenisi yanıttan sonra hazırlanır) */

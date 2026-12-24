@@ -30,6 +30,7 @@ foreach ([1, 1, 1, 2, 3, 1] as $i => $sid) $rows[] = ['id' => $i, 'store_id' => 
 $pick = home_diverse_pick($rows, 4, 2);
 check(array_column($pick, 'id') === [0, 1, 3, 4], 'çeşitli seçim: aynı sahaftan en fazla 2');
 check(count(home_diverse_pick($rows, 6, 1)) === 6, 'az sahaf varsa liste kalanlarla tamamlanır');
+check(showcase_mix_ids([1, 2, 3, 4, 5, 6, 7], [1 => 9, 2 => 9, 3 => 9, 4 => 9, 5 => 0, 6 => 8, 7 => 9], 2) === [1, 2, 5, 6, 3, 4, 7], 'vitrin karıştırma: satıcılar sırayla');
 check(home_store_initials('Umay Sahaf') === 'US' && home_store_initials('kuş') === 'K' && home_store_initials('ilk ışık') === 'İI' && home_store_initials('') === '?', 'baş harfler');
 
 db_query("DELETE FROM book_showcase");
@@ -112,6 +113,9 @@ try {
     check(!preg_match('/Alt Dükkan/u', $m), 'sahaflar sayfasında "Alt Dükkan" yok');
     // Önbellek: ikinci istek de aynı bölümleri gösterir
     check(str_contains(req($v, '/index.php')['body'], 'Umay Romanı'), 'önbellekten ikinci istek');
+    // Vitrinler varsayılan olarak karışık: sahaf kitapları da (vitrin bölümünde)
+    $vi = strpos($h, '<!-- KE-VITRIN-BASLA -->'); $vt = substr($h, $vi, strpos($h, '<!-- KE-VITRIN-BITIS -->') - $vi);
+    check(str_contains($vt, 'Ev Kitabı') && preg_match('/(Umay Romanı|Kuş Ene Kitabı|Hayat Dergisi)/u', $vt), 'vitrinlerde ana mağaza ve sahaf kitapları karışık');
     // Önbellekteki kitap satılınca (stok 0) ana sayfada görünmez
     db_query("UPDATE books SET stock = 0 WHERE title = 'Umay Romanı'");
     $h2 = req($v, '/index.php')['body'];
