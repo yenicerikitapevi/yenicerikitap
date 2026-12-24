@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
         'company_legal_name', 'company_tax_office', 'company_tax_number', 'company_mersis',
         'payment_merchant_id', 'payment_api_key', 'payment_merchant_salt', 'paytr_test_mode',
         'nk_store_code', 'nk_api_key', 'nk_app_download_url', 'nk_hourly_limit', 'nk_request_interval_ms', 'store_import_hourly_limit',
-        'home_show_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email', 'order_autocomplete_days', 'eft_enabled'
+        'home_mix_store_books', 'isbn_autosave', 'domain_redirect', 'isbn_store_photo_daily', 'isbn_store_lookup_hourly', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'mail_from_email', 'mail_from_name', 'order_notify_email', 'order_autocomplete_days', 'eft_enabled'
     ];
     // Gizli anahtarlar sayfada gösterilmez; alan boş bırakılırsa kayıtlı değer korunur
     $secret_keys = ['payment_api_key', 'payment_merchant_salt', 'smtp_pass'];
@@ -228,11 +228,11 @@ foreach ($setting_rows as $row) {
                             <div class="text-muted fs-8">Satıcı Paneli'ndeki "Excel'den Toplu Ekle" sayfasında "ISBN ile kapak ve bilgi tamamla" seçeneği dış sitelere istek attığı için bir sahaf 1 saatte en fazla bu kadar satır için arama yapabilir (varsayılan 300). 0 = seçenek kapalı. Seçenek kapalıyken Excel'deki bilgilerle ekleme her zaman çalışır.</div>
                         </div>
                         <div class="col-12">
-                            <input type="hidden" name="home_show_store_books" value="0">
+                            <input type="hidden" name="home_mix_store_books" value="0">
                             <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="home_show_store_books" value="1" id="homeStore" <?= ($s['home_show_store_books'] ?? '0') === '1' ? 'checked' : '' ?>>
-                                <label class="form-check-label fw-semibold fs-7" for="homeStore">Ana sayfa vitrinlerinde sahaf kitaplarını da göster</label>
-                                <div class="text-muted fs-8">Kapalıyken ana sayfada yalnızca Kitapların Efendisi'nin kendi kitapları görünür; sahaf kitapları "Sahaflarımız" bölümünden ve her sahafın kendi sayfasından açılır. Arama ve kategorilerde tüm kitaplar listelenir.</div>
+                                <input class="form-check-input" type="checkbox" name="home_mix_store_books" value="1" id="homeStore" <?= ($s['home_mix_store_books'] ?? '1') === '1' ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold fs-7" for="homeStore">Ana sayfa vitrinleri karışık olsun (sahaf kitapları da)</label>
+                                <div class="text-muted fs-8">Açıkken Vitrindekiler, Çok Satanlar, Yeni Ürünler, Seçtiklerimiz gibi bölümlerde Kitapların Efendisi'nin ve açık sahafların kitapları karışık görünür; bir sahafın toplu yüklemesi bölümü doldurmasın diye sahaflar sırayla dağıtılır. Kapalıyken vitrinlerde yalnızca Kitapların Efendisi'nin kendi kitapları görünür. Arama ve kategorilerde her zaman tüm kitaplar listelenir.</div>
                             </div>
                         </div>
                         <div class="col-12">

@@ -11,13 +11,16 @@ foreach ($settings_rows as $row) {
 }
 
 
-// Ana sayfa yalnızca Kitapların Efendisi'nin kendi kitaplarını gösterir; sahaf kitapları kendi vitrin sayfalarında
-// (Site Ayarları → "Ana sayfada sahaf kitaplarını da göster" ile değiştirilebilir)
-$home_scope = showcase_home_scope(); // yalnızca ana mağaza (+ ana dükkân) kitapları; ayarla tüm dükkânlar
+$home_scope = showcase_home_scope(); // varsayılan karışık: ana mağaza + açık sahaflar; Site Ayarları'ndan yalnızca ana mağazaya alınabilir
 // Bölümler sıra numarasına göre; her biri elle eklenenler + kurala göre otomatik kitaplarla dolar (boş bölüm gösterilmez)
 $showcases = db_fetch_all("SELECT * FROM showcases WHERE is_active = 1 ORDER BY sort_order ASC, id ASC");
 $showcase_books = [];
 $GLOBALS['showcase_shown'] = [];
+// Sahaflardan yeni eklenenler, dergiler, sahaf şeridi ve kategori kartları (15 dk önbellekli)
+require_once __DIR__ . '/_home_sections.php';
+$home_sec = home_sections_data();
+// Üstteki "Sahaflardan Yeni Eklenenler" şeridindeki kitaplar vitrinlerde mümkünse tekrarlanmaz
+foreach ($home_sec['store_books'] as $hb) $GLOBALS['showcase_shown'][(int)$hb['id']] = true;
 foreach ($showcases as $sc) {
     $showcase_books[$sc['id']] = showcase_books($sc, $home_scope);
 }
@@ -48,9 +51,6 @@ $featured = $featured
     ?: db_fetch($featured_sql . " ORDER BY b.id DESC LIMIT 1");
 // Kitabı olmayan koleksiyonlar gösterilmez
 $collections = array_values(array_filter($collections, function ($col) use ($collection_books) { return !empty($collection_books[$col['id']]); }));
-// Sahaflardan yeni eklenenler, dergiler, sahaf şeridi ve kategori kartları (15 dk önbellekli)
-require_once __DIR__ . '/_home_sections.php';
-$home_sec = home_sections_data();
 $blog_home_posts = blog_home_posts(3);
 track_view('home');
 ?>
