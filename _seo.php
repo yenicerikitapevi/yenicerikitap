@@ -301,6 +301,18 @@ function jsonld_home() {
     return ['@context' => 'https://schema.org', '@graph' => [jsonld_organization(), $store, $site]];
 }
 
+/**
+ * Kitap yeni (sıfır) olarak mı satılıyor? Ürün sayfasındaki "Yeni / Sıfır" rozetiyle aynı kural: "Yeni" kondisyonu sıfırdır;
+ * kondisyonu girilmemiş Kitapların Efendisi kitabı (ya da dükkâna taşınmış kitabı) da sıfır sayılır.
+ * Yapısal veri ve Merchant feed kullanır. is_transferred verilmişse ayrı sorgu yapılmaz.
+ */
+function book_is_sold_as_new($b): bool {
+    $cond = trim((string)($b['condition_text'] ?? ''));
+    if ($cond !== '') return book_is_new($cond);
+    if (empty($b['store_id'])) return true;
+    return isset($b['is_transferred']) ? (bool)$b['is_transferred'] : is_admin_managed_book($b['id'], $b['store_id']);
+}
+
 function jsonld_book($b) {
     $url = abs_url(book_path($b));
     $data = [
@@ -326,8 +338,7 @@ function jsonld_book($b) {
         'price' => number_format((float)$b['price'], 2, '.', ''),
         'priceCurrency' => 'TRY',
         'availability' => (int)$b['stock'] > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        // Kitapların Efendisi'nin kitapları ve sahafın "Yeni" işaretlediği kitaplar yeni; diğer sahaf kitapları ikinci el
-        'itemCondition' => (empty($b['store_id']) || book_is_new($b['condition_text'] ?? '')) ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition',
+        'itemCondition' => book_is_sold_as_new($b) ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition',
         'seller' => ['@type' => 'Organization', 'name' => !empty($b['store_name']) ? $b['store_name'] : SEO_BRAND],
     ];
     return array_filter($data, function ($v) { return $v !== null && $v !== ''; });
