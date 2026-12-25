@@ -601,7 +601,7 @@ if ($tab === 'dukkan') {
             $app_bundle = is_file(__DIR__ . '/../downloads/kitapaktar-guncel.zip');
             $app_ver = $app_bundle ? trim((string)@file_get_contents(__DIR__ . '/../downloads/kitapaktar-guncel.txt')) : '';
             $app_url = $app_bundle ? '/downloads/kitapaktar-guncel.zip?v=' . rawurlencode($app_ver)
-                : (trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip');
+                : (trim(setting('nk_app_download_url', '')) ?: 'https://github.com/yenicerikitapevi/kitapaktar-dagitim/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip'); // kod deposu gizli olsa da açık dağıtım deposu
             $app_size = $app_bundle ? round(filesize(__DIR__ . '/../downloads/kitapaktar-guncel.zip') / 1048576) . ' MB' : '370 MB';
             // Tam paket yoksa en yeni güncelleme dosyası (downloads/kitapaktar-<sürüm>-guncelleme.zip)
             $app_upd_ver = '';
