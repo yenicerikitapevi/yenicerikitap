@@ -13,15 +13,17 @@ RUN set -e; z=$(ls downloads/kitapaktar-*-guncelleme.zip | sort -V | tail -1); e
 # kitapaktar-<sürüm>-guncelleme.zip ile kitapaktar-<sürüm>/ klasörünü kurar → /downloads/kitapaktar-guncel.zip (+ .txt sürüm).
 # Release adı ve zip içindeki klasör adı (kitapekapp-1.4.2) değişmez. İndirme ya da betik başarısız olursa yapı durmaz
 # (paket üretilmez, Satıcı Paneli eski "1.4.2 + güncelleme" düğmelerine döner).
+# Adresler sırayla denenir: önce yalnızca bu dosyayı barındıran herkese açık dağıtım deposu (kod deposu gizli olsa da girişsiz
+# indirilir), sonra kod deposunun eski Release'i (depo herkese açıkken çalışır).
 FROM alpine:3.20 AS app-bundle
-ARG KITAPEKAPP_BASE_URL=https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip
+ARG KITAPEKAPP_BASE_URLS="https://github.com/yenicerikitapevi/kitapaktar-dagitim/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip https://github.com/yenicerikitapevi/yenicerikitap/releases/download/kitapekapp-v1.4.2/kitapekapp-1.4.2-dagitim.zip"
 RUN apk add --no-cache bash curl unzip zip
 COPY downloads/ /src/
 COPY tools/kitapaktar-yama/paketle.sh /paketle.sh
 # Adımlar && ile bağlı: herhangi biri başarısız olursa paket dosyaları silinir ve yapı sürer.
 RUN mkdir -p /out && cd /tmp \
     && { upd=$(ls /src/kitapaktar-*-guncelleme.zip | sort -V | tail -1) \
-         && curl -fsSL --retry 3 -o base.zip "$KITAPEKAPP_BASE_URL" \
+         && { ok=; for u in $KITAPEKAPP_BASE_URLS; do echo "tam paket: $u"; if curl -fsSL --retry 3 -o base.zip "$u"; then ok=1; break; fi; done; [ -n "$ok" ]; } \
          && bash /paketle.sh base.zip "$upd" /out /tmp/pk; } \
     || { echo "UYARI: aktarim uygulamasi tam paketi hazirlanamadi"; rm -f /out/kitapaktar-guncel.* /out/.kitapaktar-guncel.zip.tmp; }; \
     rm -rf /tmp/base.zip /tmp/pk; ls -la /out
