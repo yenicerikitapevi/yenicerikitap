@@ -192,6 +192,31 @@ try {
     $r = req($s, '/satici/index.php?tab=kitap');
     check(strpos($r['body'], 'sp-zoom') !== false, 'Kitap listesinde fotoğraf büyütme');
 
+    // Raf kodu yoksa sahaf siparişin içinden yazar; aynı NK kodlu kendi kopyalarına da yazılır, başka dükkânın kitabına yazamaz
+    $b4 = $mk('Rafsız Kitap', $umay);
+    $b5 = $mk('Rafsız Kopya', $umay);
+    db_query("UPDATE books SET nadirkitap_code = '7770001', shelf_code = NULL WHERE id IN (?, ?)", [$b4, $b5]);
+    db_query("INSERT INTO orders (order_number, total_amount, shipping_amount, status, payment_method, shipping_address) VALUES ('YNC-T-2', 100, 0, 'Hazırlanıyor', 'Kredi Kartı', 'Adres')");
+    $oid2 = (int)db_last_id();
+    db_query("INSERT INTO order_items (order_id, book_id, quantity, price, total, store_id) VALUES (?, ?, 1, 100, 100, ?)", [$oid2, $b4, $umay]);
+    $r = req($s, '/satici/index.php?tab=siparis');
+    preg_match('/name="action" value="shelf">\s*<input type="hidden" name="token" value="([^"]+)"/', $r['body'], $st);
+    check(!empty($st[1]) && strpos($r['body'], 'placeholder="Raf kodu yaz"') !== false && strpos($r['body'], 'id="so' . $oid2 . '"') !== false, 'Siparişte raf kodu yazma kutusu');
+    req($s, '/satici/index.php', ['action' => 'shelf', 'token' => 'yanlis', 'book_id' => $b4, 'shelf' => 'Z-1', 'back' => 'tab=siparis', 'anchor' => 'so' . $oid2]);
+    check(db_fetch("SELECT shelf_code FROM books WHERE id = ?", [$b4])['shelf_code'] === null, 'Geçersiz anahtarla raf kodu yazılmadı');
+    $r = req($s, '/satici/index.php', ['action' => 'shelf', 'token' => $st[1] ?? '', 'book_id' => $b4, 'shelf' => '<b>B-7</b>', 'back' => 'tab=siparis', 'anchor' => 'so' . $oid2]);
+    check(db_fetch("SELECT shelf_code FROM books WHERE id = ?", [$b4])['shelf_code'] === 'B-7' && db_fetch("SELECT shelf_code FROM books WHERE id = ?", [$b5])['shelf_code'] === 'B-7', 'Raf kodu kitaba ve aynı NK kodlu kopyasına yazıldı');
+    check(strpos((string)$r['loc'], 'index.php?tab=siparis#so' . $oid2) !== false, 'Kayıttan sonra aynı siparişe dönülüyor');
+    $et2 = req($s, '/satici/etiket.php?id=' . $oid2);
+    check(strpos($et2['body'], 'B-7') !== false, 'Yazılan raf kodu etikette');
+    db_query("INSERT INTO stores (name, slug, username, password_hash, is_active, approval_status) VALUES ('Başka', 'baska-raf', 'baska-raf', 'x', 1, 'approved')");
+    $other = (int)db_last_id();
+    $b6 = $mk('Başkasının Kitabı', $other);
+    req($s, '/satici/index.php', ['action' => 'shelf', 'token' => $st[1] ?? '', 'book_id' => $b6, 'shelf' => 'H-1']);
+    check(trim((string)db_fetch("SELECT shelf_code FROM books WHERE id = ?", [$b6])['shelf_code']) === '', 'Başka dükkânın kitabına raf kodu yazılamaz');
+    $r = req($s, '/satici/index.php?durum=rafsiz');
+    check(strpos($r['body'], 'raf kodu sitede kayıtlı değil') !== false && strpos($r['body'], 'Rafsız Kitap') === false && strpos($r['body'], 'Satışta, raf kodu olmayanlar') !== false, 'Kitaplarım: rafsız kitap uyarısı ve süzgeci');
+
     // Dükkân logosu: sahaf yükler, vitrinde ve sahaflar listesinde görünür, kaldırır
     $r = req($s, '/satici/index.php');
     preg_match('/name="action" value="logo">\s*<input type="hidden" name="token" value="([^"]+)"/', $r['body'], $lt);
