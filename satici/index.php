@@ -90,6 +90,33 @@ $tab             = in_array($_GET['tab'] ?? '', ['rapor', 'mesaj', 'siparis', 'h
 
 // Dükkân bilgileri: sahaf açıklama, şehir, telefon, adres, yetkili ve bildirim e-postasını kendisi düzenler
 // (dükkân adı, kullanıcı adı, IBAN, vergi bilgileri ve komisyon yalnızca yönetimden değişir)
+// Raf kodu: sahaf, raf kodu kayıtlı olmayan kitaba siparişin içinden ya da Kitaplarım'dan raf kodu yazar.
+// Aynı NadirKitap kodlu kendi kopyalarından raf kodu boş olanlara da yazılır; sonraki NadirKitap eşitlemesi boş raf koduyla bunu silmez.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'shelf') {
+    $back = preg_replace('/[^A-Za-z0-9_=&%.\-]/', '', (string)($_POST['back'] ?? ''));
+    $anchor = preg_replace('/[^A-Za-z0-9_\-]/', '', (string)($_POST['anchor'] ?? ''));
+    if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
+        set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
+    } else {
+        $bid = (int)($_POST['book_id'] ?? 0);
+        $shelf = mb_substr(trim((string)sanitize(is_string($_POST['shelf'] ?? null) ? $_POST['shelf'] : '')), 0, 50, 'UTF-8');
+        $bk = $bid > 0 ? db_fetch("SELECT id, title, nadirkitap_code FROM books WHERE id = ? AND store_id = ?", [$bid, $report_store_id]) : null;
+        if (!$bk) {
+            set_flash('danger', 'Kitap bulunamadı.');
+        } elseif ($shelf === '') {
+            set_flash('warning', 'Raf kodu boş olamaz.');
+        } else {
+            db_query("UPDATE books SET shelf_code = ? WHERE id = ?", [$shelf, $bid]);
+            $nk = trim((string)$bk['nadirkitap_code']);
+            if ($nk !== '') {
+                db_query("UPDATE books SET shelf_code = ? WHERE store_id = ? AND nadirkitap_code = ? AND id != ? AND (shelf_code IS NULL OR TRIM(shelf_code) = '')", [$shelf, $report_store_id, $nk, $bid]);
+            }
+            set_flash('success', '"' . $bk['title'] . '" için raf kodu kaydedildi: ' . $shelf);
+        }
+    }
+    redirect('index.php' . ($back !== '' ? '?' . $back : '') . ($anchor !== '' ? '#' . $anchor : ''));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'profile') {
     if (!hash_equals($store_token, (string)($_POST['token'] ?? ''))) {
         set_flash('warning', 'Oturum süresi doldu, tekrar deneyin.');
@@ -244,7 +271,7 @@ if ($tab === 'dukkan') {
                          WHERE oi.store_id = ? AND o.status NOT IN ('İptal', 'Ödeme Bekliyor') AND o.created_at >= ?", [$report_store_id, gmdate('Y-m-d H:i:s', strtotime('-30 days'))]);
 
     $q = trim(sanitize($_GET['q'] ?? ''));
-    $status = in_array($_GET['durum'] ?? '', ['aktif', 'pasif', 'tukendi'], true) ? $_GET['durum'] : '';
+    $status = in_array($_GET['durum'] ?? '', ['aktif', 'pasif', 'tukendi', 'rafsiz'], true) ? $_GET['durum'] : '';
     $where = ["b.store_id = ?"];
     $params = [$report_store_id];
     if ($q !== '') {
@@ -254,6 +281,8 @@ if ($tab === 'dukkan') {
     if ($status === 'aktif') $where[] = "b.is_active = 1 AND b.stock > 0";
     if ($status === 'pasif') $where[] = "b.is_active = 0";
     if ($status === 'tukendi') $where[] = "b.is_active = 1 AND b.stock <= 0";
+    if ($status === 'rafsiz') $where[] = "b.is_active = 1 AND b.stock > 0 AND (b.shelf_code IS NULL OR TRIM(b.shelf_code) = '')";
+    $no_shelf_count = (int)(db_fetch("SELECT COUNT(*) AS c FROM books WHERE store_id = ? AND is_active = 1 AND stock > 0 AND (shelf_code IS NULL OR TRIM(shelf_code) = '')", [$report_store_id])['c'] ?? 0);
     $wsql = implode(' AND ', $where);
     $per = 30;
     $total = (int)(db_fetch("SELECT COUNT(*) as cnt FROM books b LEFT JOIN authors a ON a.id = b.author_id WHERE {$wsql}", $params)['cnt'] ?? 0);
@@ -361,7 +390,7 @@ if ($tab === 'dukkan') {
                 $single = so_order_is_single_store($so['id'], $report_store_id);
                 $ssum = array_sum(array_map(function ($it) { return (float)$it['total']; }, $sitems));
                 $scom = array_sum(array_map(function ($it) { return (float)$it['commission_amount']; }, $sitems)); ?>
-                <div class="card border-0 shadow-sm rounded-4 mb-3 <?= $so['status'] === 'Hazırlanıyor' && !$shipped ? 'border-start border-4 border-warning' : '' ?>">
+                <div id="so<?= (int)$so['id'] ?>" class="card border-0 shadow-sm rounded-4 mb-3 <?= $so['status'] === 'Hazırlanıyor' && !$shipped ? 'border-start border-4 border-warning' : '' ?>">
                     <div class="card-header bg-white p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
                             <b><?= e($so['order_number']) ?></b>
@@ -390,7 +419,20 @@ if ($tab === 'dukkan') {
                                         <div class="flex-grow-1">
                                             <div class="fw-semibold"><?= e($it['title'] ?: 'Kitap #' . $it['book_id']) ?> <span class="text-muted">× <?= (int)$it['quantity'] ?></span></div>
                                             <div class="fs-8 text-muted">
-                                                <?= trim((string)$it['shelf_code']) !== '' ? '<span class="badge bg-warning-subtle text-warning-emphasis border">Raf: ' . e($it['shelf_code']) . '</span> ' : '<span class="badge bg-light text-secondary border" title="Bu kitabın raf kodu sitede kayıtlı değil">Raf kodu yok</span> ' ?>
+                                                <?php if (trim((string)$it['shelf_code']) !== ''): ?>
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border">Raf: <?= e($it['shelf_code']) ?></span>
+                                                <?php else: ?>
+                                                    <form method="POST" class="d-inline-flex align-items-center gap-1 my-1" title="Bu kitabın raf kodu sitede kayıtlı değil; yazın, etikette ve sonraki siparişlerde görünsün">
+                                                        <input type="hidden" name="action" value="shelf">
+                                                        <input type="hidden" name="token" value="<?= e($store_token) ?>">
+                                                        <input type="hidden" name="book_id" value="<?= (int)$it['book_id'] ?>">
+                                                        <input type="hidden" name="back" value="<?= e((string)($_SERVER['QUERY_STRING'] ?? '')) ?>">
+                                                        <input type="hidden" name="anchor" value="so<?= (int)$so['id'] ?>">
+                                                        <span class="badge bg-light text-secondary border">Raf kodu yok</span>
+                                                        <input type="text" name="shelf" maxlength="50" required class="form-control form-control-sm py-0" style="width: 110px; height: 24px; font-size: .75rem;" placeholder="Raf kodu yaz" aria-label="Raf kodu">
+                                                        <button class="btn btn-sm btn-dark py-0 px-2" style="height: 24px; font-size: .72rem;">Kaydet</button>
+                                                    </form>
+                                                <?php endif; ?>
                                                 <?= !empty($it['isbn']) ? 'ISBN ' . e($it['isbn']) . ' ' : '' ?><?= preg_match('/^\d+$/', (string)($it['nadirkitap_code'] ?? '')) ? '· <a href="https://www.nadirkitap.com/banaozel_kitapekle.php?islem=kitapekleme&amp;kid=' . e($it['nadirkitap_code']) . '" target="_blank" rel="noopener" class="text-muted" title="NadirKitap\'taki kaydını aç (raf kodu orada)">NK ' . e($it['nadirkitap_code']) . ' <i class="bi bi-box-arrow-up-right"></i></a>' : (!empty($it['nadirkitap_code']) ? '· NK ' . e($it['nadirkitap_code']) : '') ?>
                                             </div>
                                         </div>
@@ -854,11 +896,20 @@ if ($tab === 'dukkan') {
                                 <option value="aktif" <?= $status === 'aktif' ? 'selected' : '' ?>>Satışta</option>
                                 <option value="tukendi" <?= $status === 'tukendi' ? 'selected' : '' ?>>Stokta yok</option>
                                 <option value="pasif" <?= $status === 'pasif' ? 'selected' : '' ?>>Satıştan kaldırılmış</option>
+                                <option value="rafsiz" <?= $status === 'rafsiz' ? 'selected' : '' ?>>Satışta, raf kodu olmayanlar</option>
                             </select>
                         </div>
                         <div class="col-md-3 d-flex gap-2"><button class="btn btn-dark w-100">Filtrele</button><?php if ($q !== '' || $status !== ''): ?><a href="index.php" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i></a><?php endif; ?></div>
                     </form>
                 </div>
+                <?php if ($no_shelf_count > 0): ?>
+                    <div class="alert alert-warning border-0 rounded-0 fs-7 mb-0 px-3 py-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Satıştaki <b><?= number_format($no_shelf_count, 0, ',', '.') ?></b> kitabınızın raf kodu sitede kayıtlı değil; bu kitaplar siparişte ve kargo etiketinde rafsız görünür.
+                        <a href="index.php?durum=rafsiz" class="alert-link">Listele</a>.
+                        Toplu düzeltmek için: NadirKitap'ta <b>Kitaplarım</b> sayfasını açıp yer imiyle <b>Tüm mağazayı eşitle</b>'yi çalıştırın (raf kodları NadirKitap listesinden otomatik gelir). Masaüstü uygulamasını kullanıyorsanız <b>Raf Kodu</b> seçeneğini işaretleyip aktarın. Tek tek yazmak için siparişteki <b>Raf kodu yaz</b> kutusunu kullanabilirsiniz.
+                    </div>
+                <?php endif; ?>
                 <div class="card-body p-0">
                     <form method="POST" action="index.php" id="bulkForm">
                     <input type="hidden" name="action" value="bulk">
