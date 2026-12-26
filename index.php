@@ -228,7 +228,7 @@ track_view('home');
             <div class="d-flex align-items-end justify-content-between mb-3 gap-2">
                 <div>
                     <h2 class="section-title h3 mb-0"><i class="bi bi-shop text-danger me-2"></i>Sahaflar</h2>
-                    <small class="text-muted"><?= count($home_sec['stores']) ?> sahaf, her biri kendi vitrininde</small>
+                    <small class="text-muted">Her sahaf kendi vitrininde</small>
                 </div>
                 <a href="magaza.php" class="btn btn-sm btn-outline-dark rounded-pill px-3 font-semibold flex-shrink-0">Tüm Sahaflar</a>
             </div>

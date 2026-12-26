@@ -115,7 +115,9 @@ track_view('store', null, $store['id'] ?? null);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php
     if ($store) {
-        $m_head = ['title' => seo_title($store['name'] . ' - Sahaf'), 'description' => seo_description(trim(($store['description'] ?: $store['name'] . ' sahaf kitapları') . ($store['city'] ? ', ' . $store['city'] : '') . '. İkinci el ve nadir kitaplar Kitapların Efendisi\'nde.')), 'canonical' => 'magaza.php?s=' . rawurlencode($store['slug']) . ((int)($_GET['page'] ?? 1) > 1 ? '&page=' . (int)$_GET['page'] : '')];
+        // Ana dükkân (Kitapların Efendisi'nin kendi dükkânı, ör. Yeniçeri Kitabevi) sahaf / ikinci el diye tanıtılmaz
+        $m_is_home = (int)$store['id'] === home_store_id();
+        $m_head = ['title' => seo_title($store['name'] . ($m_is_home ? '' : ' - Sahaf')), 'description' => seo_description(trim(($store['description'] ?: $store['name'] . ($m_is_home ? ' kitapları' : ' sahaf kitapları')) . ($store['city'] ? ', ' . $store['city'] : '') . ($m_is_home ? '. Sıfır kitaplar kendi stoğumuzdan, Kitapların Efendisi\'nde.' : '. İkinci el ve nadir kitaplar Kitapların Efendisi\'nde.'))), 'canonical' => 'magaza.php?s=' . rawurlencode($store['slug']) . ((int)($_GET['page'] ?? 1) > 1 ? '&page=' . (int)$_GET['page'] : '')];
         if (($_GET['q'] ?? '') !== '' || !empty($_GET['cat']) || !empty($_GET['sort']) || !empty($_GET['tur'])) $m_head['robots'] = 'noindex,follow';
         $m_head['jsonld'] = [jsonld_breadcrumb([['Ana Sayfa', ''], ['Sahaflar', 'magaza.php'], [$store['name'], null]])];
     } else {
@@ -207,7 +209,7 @@ track_view('store', null, $store['id'] ?? null);
                             <?php endif; ?>
                             <div>
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-danger text-white rounded-pill px-3 py-1">Onaylı Sahaf</span>
+                                    <span class="badge bg-danger text-white rounded-pill px-3 py-1"><?= $m_is_home ? 'Kitapların Efendisi Dükkânı' : 'Onaylı Sahaf' ?></span>
                                     <?php if (!empty($store['city'])): ?>
                                         <span class="badge bg-secondary bg-opacity-50 text-light rounded-pill px-3 py-1"><i class="bi bi-geo-alt-fill text-danger me-1"></i><?= e($store['city']) ?></span>
                                     <?php endif; ?>

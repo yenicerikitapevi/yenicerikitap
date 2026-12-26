@@ -96,6 +96,8 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
             ? 'Kargo ' . format_price($ship_min) . ' (' . implode(', ', array_column($ship_opts, 'name')) . ')'
             : 'Kargo ' . format_price($ship_min) . '\'den başlayan (' . implode(', ', array_column($ship_opts, 'name')) . ')';
         $is_sahaf = !empty($book['store_name']);
+        // Kitapların Efendisi'nin kendi kitabı: ana mağaza, ana dükkân (ör. Yeniçeri Kitabevi) ya da dükkâna taşınmış kitap
+        $is_house_book = empty($book['store_id']) || (int)$book['store_id'] === home_store_id() || is_admin_managed_book($book['id'], $book['store_id']);
         $seller_books = $is_sahaf ? (int)(db_fetch("SELECT COUNT(*) as cnt FROM books WHERE store_id = ? AND is_active = 1", [$book['store_id']])['cnt'] ?? 0) : 0;
         $specs = array_filter([
             'ISBN' => $book['isbn'], 'Yazar' => $book['author_name'], 'Yayınevi' => $book['publisher_name'], 'Kategori' => is_numeric_category_name($book['category_name']) ? '' : $book['category_name'],
@@ -196,7 +198,7 @@ track_view('detail', $book['id'], $book['store_id'] ?? null);
                         <ul class="list-unstyled fs-8 text-secondary mt-3 mb-0">
                             <?php $ship_rule = store_ship_rule($book['store_id'] ?? 0); $ship_carriers = implode(', ', array_column($ship_opts, 'name')); ?>
                             <li class="mb-1"><i class="bi bi-truck text-danger me-1"></i><?php if ($ship_rule['mode'] === 'site'): ?><?php if ($book['price'] >= $free_limit || $ship_min <= 0): ?><b class="text-success">Kargo bedava</b><?php else: ?><?= e($ship_line) ?> · <b><?= format_price($free_limit) ?> ve üzeri ücretsiz</b><?php endif; ?><?php elseif ($ship_rule['mode'] === 'free' && ($ship_rule['free_min'] <= 0 || $book['price'] >= $ship_rule['free_min'] || $ship_min <= 0)): ?><b class="text-success">Kargo bedava</b> <span class="text-muted">(satıcı karşılar)</span><?php else: ?><?= e(ship_rule_text($ship_rule, $ship_min, $ship_carriers)) ?><?php endif; ?></li>
-                            <li class="mb-1"><i class="bi bi-box-seam text-danger me-1"></i><?= $is_sahaf ? 'Sahaf tarafından hazırlanıp kargolanır' : '1-3 iş günü içinde kargoda' ?></li>
+                            <li class="mb-1"><i class="bi bi-box-seam text-danger me-1"></i><?= $is_house_book ? 'Kendi stoğumuzdan gönderilir · <b>1-3 iş günü içinde kargoda</b>' : 'Sahaf tarafından hazırlanıp kargolanır · <b>genellikle 1-3 iş günü içinde kargoda</b>' ?></li>
                             <li><i class="bi bi-shield-check text-danger me-1"></i>Güvenli ödeme • 14 gün içinde iade</li>
                         </ul>
                     </div>

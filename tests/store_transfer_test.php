@@ -161,6 +161,16 @@ try {
     req($a, '/admin/index.php?p=Stores&action=transfer_undo', ['batch' => $field($r['body'], 'batch')]);
     get_settings(true);
     check($book($h4)['store_id'] === null && (int)$book($h1)['store_id'] === $yen && home_store_id() === $yen, 'son taşıma geri alındı, ilk taşıma ve ana dükkân yerinde');
+    // Ana dükkândaki (taşınmış) kitap: "Kendi stoğumuzdan"; sahaf kitabı: "Sahaf tarafından"; ikisinde de teslim süresi
+    $slug = fn($id) => db_fetch("SELECT slug FROM books WHERE id = ?", [$id])['slug'];
+    $dh = req($v, '/detail.php?slug=' . rawurlencode($slug($h1)))['body'];
+    check(str_contains($dh, 'Kendi stoğumuzdan gönderilir') && !str_contains($dh, 'Sahaf tarafından hazırlanıp') && str_contains($dh, '1-3 iş günü içinde kargoda'), 'ana dükkân kitabı: kendi stoğumuzdan, teslim süresi');
+    $du = req($v, '/detail.php?slug=' . rawurlencode($slug($u1)))['body'];
+    check(str_contains($du, 'Sahaf tarafından hazırlanıp kargolanır') && str_contains($du, '1-3 iş günü içinde kargoda'), 'sahaf kitabı: sahaf tarafından, teslim süresi');
+    $mh = req($v, '/magaza.php?s=yenicerikitabevi')['body'];
+    check(!preg_match('/<title>[^<]*- Sahaf/u', $mh) && !str_contains($mh, 'İkinci el ve nadir kitaplar') && str_contains($mh, 'Kitapların Efendisi Dükkânı'), 'ana dükkân sayfası sahaf / ikinci el diye tanıtılmıyor');
+    $mu = req($v, '/magaza.php?s=umay')['body'];
+    check(preg_match('/<title>[^<]*- Sahaf/u', $mu) && str_contains($mu, 'Onaylı Sahaf'), 'sahaf sayfası yine sahaf');
 
     $home = $house_part(req($v, '/index.php')['body']);
     check($card($home, 'Ev Kitabı Bir') && !$card($home, 'Umay Kitabı'), 'taşımadan sonra ana sayfa aynı kitapları gösteriyor, diğer sahaflar yok');
